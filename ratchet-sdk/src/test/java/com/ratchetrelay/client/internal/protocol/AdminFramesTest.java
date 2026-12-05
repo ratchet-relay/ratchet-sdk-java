@@ -92,6 +92,7 @@ class AdminFramesTest {
         assertEquals(0x80000000L, t.settingsVersion());
         assertEquals(2L, t.extensionVersion());
         assertEquals("orders.v1", t.name());
+        assertEquals("orders-eu", t.group());
         assertEquals(Arrays.asList("rr_protobuf", "audit"), t.extensions());
         sameFrame("topic_info", FrameType.TOPIC_INFO, t.encode());
 
@@ -99,6 +100,7 @@ class AdminFramesTest {
         assertEquals(0L, end.total());
         assertEquals(0L, end.topicId());
         assertEquals("", end.name());
+        assertEquals("", end.group());
         assertTrue(end.extensions().isEmpty());
     }
 
@@ -116,6 +118,23 @@ class AdminFramesTest {
         byte[] nineExts = good.clone();
         nineExts[49] = 9;
         assertThrows(ConnectionException.class, () -> TopicListing.decode(nineExts));
+
+        List<FrameVectors.CheckVector> cs = VECTORS.checks("topic_info");
+        for (FrameVectors.CheckVector c : cs) {
+            if (c.cAccepts) {
+                TopicListing.decode(c.body);
+            } else {
+                assertThrows(ConnectionException.class, () -> TopicListing.decode(c.body), c.toString());
+            }
+        }
+        for (String n : new String[] {"group_256", "group_past_end", "old_layout"}) {
+            assertTrue(cs.stream().anyMatch(c -> c.name.equals(n) && !c.cAccepts), n);
+        }
+        for (String n : new String[] {"valid", "group_255", "group_empty"}) {
+            assertTrue(cs.stream().anyMatch(c -> c.name.equals(n) && c.cAccepts), n);
+        }
+        assertEquals(255, TopicListing.decode(cs.stream().filter(c -> c.name.equals("group_255")).findFirst()
+            .orElseThrow(AssertionError::new).body).group().length());
     }
 
     @Test

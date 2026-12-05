@@ -6,8 +6,8 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * The ACL rules as one node saw them, with the version of the whole table. Build a change from it
- * with {@link AclChange#from(AclTable)}.
+ * The ACL rules as one node saw them, limited to those the client may see (see {@link Acls}), with
+ * the version of the whole table. Build a change from it with {@link AclChange#from(AclTable)}.
  */
 public final class AclTable {
 
@@ -24,8 +24,8 @@ public final class AclTable {
     }
 
     /**
-     * The version of the whole table, also when the list was filtered by principal. It goes up with
-     * each change.
+     * The version of the whole table, also when the list was filtered by principal or limited to the
+     * rules the client may see. It goes up with each change.
      *
      * @return the version
      */

@@ -90,7 +90,7 @@ class AdminTest {
 
     private static byte[] info(int id, long total, long index, long topicId, String name, long retentionMs) {
         return new TopicListing(id, total, index, topicId, 2, 1048576, 64L << 20, retentionMs, 17, false, 1, 1, name,
-            Collections.<String>emptyList()).encode();
+            topicId == 0 ? "" : "default", Collections.<String>emptyList()).encode();
     }
 
     private static byte[] dropOk(int id, boolean dry, String group) {

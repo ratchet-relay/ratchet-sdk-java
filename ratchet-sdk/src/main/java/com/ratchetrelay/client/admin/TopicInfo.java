@@ -24,11 +24,12 @@ public final class TopicInfo {
     private final boolean encrypted;
     private final long settingsVersion;
     private final long extensionVersion;
+    private final String group;
     private final List<String> extensions;
 
     private TopicInfo(String name, long id, int partitions, long maxMessageBytes, long segmentBytes,
                       Retention retention, long messageCount, boolean encrypted, long settingsVersion,
-                      long extensionVersion, List<String> extensions) {
+                      long extensionVersion, String group, List<String> extensions) {
         this.name = name;
         this.id = id;
         this.partitions = partitions;
@@ -39,6 +40,7 @@ public final class TopicInfo {
         this.encrypted = encrypted;
         this.settingsVersion = settingsVersion;
         this.extensionVersion = extensionVersion;
+        this.group = group;
         this.extensions = extensions;
     }
 
@@ -144,6 +146,17 @@ public final class TopicInfo {
         return extensions;
     }
 
+    /**
+     * The data group that holds the topic: {@code default} for the default group, else the name it
+     * was made with ({@link TopicOptions.Builder#createGroup(String)}). Empty only in the rare case
+     * where the answering node has no name for the group yet.
+     *
+     * @return the group name
+     */
+    public String group() {
+        return group;
+    }
+
     @Override
     public boolean equals(Object o) {
         if (this == o) {
@@ -157,13 +170,13 @@ public final class TopicInfo {
             && segmentBytes == other.segmentBytes && messageCount == other.messageCount
             && encrypted == other.encrypted && settingsVersion == other.settingsVersion
             && extensionVersion == other.extensionVersion && name.equals(other.name)
-            && retention.equals(other.retention) && extensions.equals(other.extensions);
+            && retention.equals(other.retention) && group.equals(other.group) && extensions.equals(other.extensions);
     }
 
     @Override
     public int hashCode() {
         return Objects.hash(name, id, partitions, maxMessageBytes, segmentBytes, retention, messageCount, encrypted,
-            settingsVersion, extensionVersion, extensions);
+            settingsVersion, extensionVersion, group, extensions);
     }
 
     @Override
@@ -171,6 +184,6 @@ public final class TopicInfo {
         return "TopicInfo{name=" + name + ", id=" + id + ", partitions=" + partitions + ", maxMessageBytes="
             + maxMessageBytes + ", segmentBytes=" + segmentBytes + ", retention=" + retention + ", messageCount="
             + messageCount + ", encrypted=" + encrypted + ", settingsVersion=" + settingsVersion
-            + ", extensionVersion=" + extensionVersion + ", extensions=" + extensions + "}";
+            + ", extensionVersion=" + extensionVersion + ", group=" + group + ", extensions=" + extensions + "}";
     }
 }

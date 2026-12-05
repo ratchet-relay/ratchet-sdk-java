@@ -32,6 +32,8 @@ public final class LocalRrd implements AutoCloseable {
 
     /** The SPIFFE ID of the client certificate; also the bootstrap admin. */
     public static final String CLIENT_ID = "spiffe://example.org/sdk/test";
+    /** A second trusted client, with no rights until a test grants them. */
+    public static final String PEER_ID = "spiffe://example.org/sdk/peer";
     private static final String DOMAIN = "example.org";
     private static final long READY_TIMEOUT_MS = 20_000;
 
@@ -146,6 +148,7 @@ public final class LocalRrd implements AutoCloseable {
         makeCa(root, openssl, "clients-ca");
         makeCa(root, openssl, "other-clients-ca");
         clientCert(root, certgen, "client", "clients-ca", CLIENT_ID);
+        clientCert(root, certgen, "peer", "clients-ca", PEER_ID);
         clientCert(root, certgen, "stranger", "other-clients-ca", "spiffe://example.org/sdk/stranger");
     }
 
@@ -201,6 +204,11 @@ public final class LocalRrd implements AutoCloseable {
     /** The client TLS files of the trusted client. */
     public TlsConfig clientTls() {
         return TlsConfig.fromPem(file("client/client.crt"), file("client/client.key"), file("client/server-ca.crt"));
+    }
+
+    /** The client TLS files of the second trusted client ({@link #PEER_ID}). */
+    public TlsConfig peerTls() {
+        return TlsConfig.fromPem(file("client/peer.crt"), file("client/peer.key"), file("client/server-ca.crt"));
     }
 
     /** A client certificate from a CA the server does not trust. */

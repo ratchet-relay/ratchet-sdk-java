@@ -90,6 +90,12 @@ static bool seek_ok_ok(const uint8_t *body, size_t len)
 	return rr_net_seek_ok_decode(body, len, &m) == RR_OK;
 }
 
+static bool topic_info_ok(const uint8_t *body, size_t len)
+{
+	static rr_net_topic_info_t m;
+	return rr_net_topic_info_decode(body, len, &m) == RR_OK;
+}
+
 static bool group_info_ok(const uint8_t *body, size_t len)
 {
 	static rr_net_group_info_t m;
@@ -272,7 +278,8 @@ int main(void)
 	rr_net_topic_list_encode(&tl, body, &n);
 	frame("topic_list_all", RR_NET_FRAME_TOPIC_LIST, body, n);
 
-	/* topic_info: request 10, total 5, index 2, id 0xFFFFFFFE, high bits where allowed, two extensions */
+	/* topic_info: request 10, total 5, index 2, id 0xFFFFFFFE, high bits where allowed, group
+	 * orders-eu, two extensions */
 	rr_net_topic_info_t ti;
 	memset(&ti, 0, sizeof(ti));
 	ti.request_id = 10u;
@@ -288,11 +295,47 @@ int main(void)
 	ti.settings_version = 0x80000000u;
 	ti.ext_version = 2u;
 	snprintf(ti.name, sizeof(ti.name), "%s", "orders.v1");
+	snprintf(ti.group, sizeof(ti.group), "%s", "orders-eu");
 	ti.exts.count = 2;
 	snprintf(ti.exts.name[0], sizeof(ti.exts.name[0]), "%s", "rr_protobuf");
 	snprintf(ti.exts.name[1], sizeof(ti.exts.name[1]), "%s", "audit");
 	rr_net_topic_info_encode(&ti, body, &n);
 	frame("topic_info", RR_NET_FRAME_TOPIC_INFO, body, n);
+	check("topic_info", "valid", topic_info_ok(body, n), body, n);
+	{
+		/* The same topic with a group name of 255 bytes (the most) and of 256 bytes. */
+		static uint8_t big[RR_NET_TOPIC_INFO_MAX_BYTES + 1u];
+		size_t bn = 0;
+		rr_net_topic_info_t tg = ti;
+
+		memset(tg.group, 'g', RR_NET_TOPIC_NAME_BYTES);
+		tg.group[RR_NET_TOPIC_NAME_BYTES] = '\0';
+		rr_net_topic_info_encode(&tg, big, &bn);
+		check("topic_info", "group_255", topic_info_ok(big, bn), big, bn);
+		big[60] = 0x00;
+		big[61] = 0x01; /* group length 256: the bytes are there, the length is above the limit */
+		big[bn] = 'g';
+		check("topic_info", "group_256", topic_info_ok(big, bn + 1u), big, bn + 1u);
+
+		/* No group name: C accepts it (a node with no row for the group sends one). */
+		tg.group[0] = '\0';
+		rr_net_topic_info_encode(&tg, big, &bn);
+		check("topic_info", "group_empty", topic_info_ok(big, bn), big, bn);
+
+		/* A group length that runs past the end of the body. */
+		memcpy(big, body, n);
+		big[60] = 0xFF;
+		big[61] = 0x00;
+		check("topic_info", "group_past_end", topic_info_ok(big, n), big, n);
+
+		/* The old 60-byte layout: the name length is read again at 60 and nothing fits. */
+		rr_net_topic_info_t old = ti;
+		old.group[0] = '\0';
+		old.exts.count = 0;
+		rr_net_topic_info_encode(&old, big, &bn);
+		memmove(big + 60, big + 62, bn - 62u);
+		check("topic_info", "old_layout", topic_info_ok(big, bn - 2u), big, bn - 2u);
+	}
 
 	/* topic_info_end: request 11, total 0, index 0, past the end */
 	memset(&ti, 0, sizeof(ti));

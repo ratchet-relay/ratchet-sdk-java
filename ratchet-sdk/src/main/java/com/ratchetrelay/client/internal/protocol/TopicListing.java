@@ -9,13 +9,14 @@ import java.util.List;
  * And its reply {@code TOPIC_INFO}: request id (4), filtered topic count (4), topic index (4), topic
  * id (4), partitions (4), max message bytes (4), segment bytes (8), retention ms (8, 0 keeps for
  * ever), messages (8), encrypted (1), extension count (1), name length (2), settings version (4),
- * extension version (4), name, then the extension names as length (1) and bytes. An index past the
- * end has topic id 0. Unsigned 32-bit fields are kept as {@code long}.
+ * extension version (4), group name length (2), name, group name, then the extension names as length
+ * (1) and bytes. An index past the end has topic id 0 and no group name. Unsigned 32-bit fields are
+ * kept as {@code long}.
  */
 public final class TopicListing {
 
     private static final int LIST_FIXED = 12;
-    private static final int INFO_FIXED = 60;
+    private static final int INFO_FIXED = 62;
 
     private final int requestId;
     private final long total;
@@ -30,6 +31,7 @@ public final class TopicListing {
     private final long settingsVersion;
     private final long extensionVersion;
     private final String name;
+    private final String group;
     private final List<String> extensions;
 
     /**
@@ -37,7 +39,7 @@ public final class TopicListing {
      */
     public TopicListing(int requestId, long total, long index, long topicId, long partitions, long maxMessageBytes,
                         long segmentBytes, long retentionMs, long messages, boolean encrypted, long settingsVersion,
-                        long extensionVersion, String name, List<String> extensions) {
+                        long extensionVersion, String name, String group, List<String> extensions) {
         this.requestId = requestId;
         this.total = total;
         this.index = index;
@@ -51,6 +53,7 @@ public final class TopicListing {
         this.settingsVersion = settingsVersion;
         this.extensionVersion = extensionVersion;
         this.name = name;
+        this.group = group;
         this.extensions = Collections.unmodifiableList(new ArrayList<>(extensions));
     }
 
@@ -84,10 +87,13 @@ public final class TopicListing {
             throw FrameCodec.corrupt("TOPIC_INFO of " + body.length + " bytes");
         }
         int nameLength = LittleEndian.getShort(body, 50);
-        if (nameLength > Protocol.TOPIC_NAME_MAX || body.length < INFO_FIXED + nameLength) {
-            throw FrameCodec.corrupt("TOPIC_INFO with a name of " + nameLength + " bytes");
+        int groupLength = LittleEndian.getShort(body, 60);
+        if (nameLength > Protocol.TOPIC_NAME_MAX || groupLength > Protocol.TOPIC_NAME_MAX
+            || body.length < INFO_FIXED + nameLength + groupLength) {
+            throw FrameCodec.corrupt("TOPIC_INFO with a name of " + nameLength + " bytes and a group name of "
+                + groupLength + " bytes");
         }
-        int at = INFO_FIXED + nameLength;
+        int at = INFO_FIXED + nameLength + groupLength;
         List<String> extensions = ExtensionNames.decode(body, at, body[49] & 0xFF, "TOPIC_INFO");
         at += ExtensionNames.size(extensions);
         if (at != body.length) {
@@ -107,6 +113,7 @@ public final class TopicListing {
             LittleEndian.getUnsignedInt(body, 52),
             LittleEndian.getUnsignedInt(body, 56),
             Names.text(body, INFO_FIXED, nameLength),
+            Names.text(body, INFO_FIXED + nameLength, groupLength),
             extensions);
     }
 
@@ -117,7 +124,8 @@ public final class TopicListing {
      */
     public byte[] encode() {
         byte[] n = Names.bytes(name);
-        byte[] out = new byte[INFO_FIXED + n.length + ExtensionNames.size(extensions)];
+        byte[] g = Names.bytes(group);
+        byte[] out = new byte[INFO_FIXED + n.length + g.length + ExtensionNames.size(extensions)];
         LittleEndian.putInt(out, 0, requestId);
         LittleEndian.putInt(out, 4, (int) total);
         LittleEndian.putInt(out, 8, (int) index);
@@ -132,8 +140,10 @@ public final class TopicListing {
         LittleEndian.putShort(out, 50, n.length);
         LittleEndian.putInt(out, 52, (int) settingsVersion);
         LittleEndian.putInt(out, 56, (int) extensionVersion);
+        LittleEndian.putShort(out, 60, g.length);
         System.arraycopy(n, 0, out, INFO_FIXED, n.length);
-        ExtensionNames.encode(extensions, out, INFO_FIXED + n.length);
+        System.arraycopy(g, 0, out, INFO_FIXED + n.length, g.length);
+        ExtensionNames.encode(extensions, out, INFO_FIXED + n.length + g.length);
         return out;
     }
 
@@ -190,6 +200,11 @@ public final class TopicListing {
 
     public String name() {
         return name;
+    }
+
+    /** The name of the topic's data group; empty past the end, or when the node has no name for it. */
+    public String group() {
+        return group;
     }
 
     /** The enabled extensions, unmodifiable. */

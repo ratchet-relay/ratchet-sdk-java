@@ -9,6 +9,7 @@ import com.ratchetrelay.client.admin.AclAction;
 import com.ratchetrelay.client.admin.AclChange;
 import com.ratchetrelay.client.admin.AclRule;
 import com.ratchetrelay.client.admin.AclTable;
+import com.ratchetrelay.client.admin.Acls;
 import com.ratchetrelay.client.admin.DropImpact;
 import com.ratchetrelay.client.admin.Encryption;
 import com.ratchetrelay.client.admin.Retention;
@@ -32,12 +33,14 @@ import org.junit.jupiter.api.Timeout;
 
 /**
  * Slice 2 end to end: topics and ACL rules against a real {@code rrd}. The client is the bootstrap
- * admin; no test grants full admin ({@code admin} on {@code *}), which would end the bootstrap.
+ * admin; no test grants full admin ({@code admin} on {@code *}), which would end the bootstrap. A
+ * second trusted client ({@link LocalRrd#PEER_ID}) checks what a client without full admin sees.
  */
 @Timeout(60)
 class AdminIT {
 
     private static final String OTHER = "spiffe://example.org/sdk/other";
+    private static final String THIRD = "spiffe://example.org/sdk/third";
 
     private static LocalRrd rrd;
     private static RatchetClient client;
@@ -81,6 +84,7 @@ class AdminIT {
         assertFalse(t.encrypted());
         assertEquals(0L, t.messageCount());
         assertEquals(1L, t.settingsVersion());
+        assertEquals("default", t.group());
         assertTrue(t.maxMessageBytes() > 0 && t.segmentBytes() > 0, t.toString());
 
         assertEquals(Optional.of(t), topics.get("sdk-it.orders"));
@@ -117,7 +121,14 @@ class AdminIT {
     @Test
     void aNewGroupGoesWithItsLastTopic() {
         Topics topics = client.admin().topics();
-        topics.create("sdk-it-grouped", TopicOptions.builder().createGroup("sdk-it-group").build());
+        TopicInfo made = topics.create("sdk-it-grouped", TopicOptions.builder().createGroup("sdk-it-group").build());
+        assertEquals("sdk-it-group", made.group());
+        TopicInfo joined = topics.create("sdk-it-grouped2", TopicOptions.builder().group("sdk-it-group").build());
+        assertEquals("sdk-it-group", joined.group());
+        assertEquals(List.of("sdk-it-group", "sdk-it-group"),
+            List.of(topics.get("sdk-it-grouped").orElseThrow().group(), topics.list("sdk-it-grouped2").get(0).group()));
+        assertFalse(topics.drop("sdk-it-grouped2").droppedGroup().isPresent());
+
         DropImpact preview = topics.previewDrop("sdk-it-grouped");
         assertEquals(Optional.of("sdk-it-group"), preview.droppedGroup());
         DropImpact dropped = topics.drop("sdk-it-grouped");
@@ -163,5 +174,61 @@ class AdminIT {
         assertEquals(ErrorCode.NOT_FOUND, none.errorCode());
 
         client.admin().acls().change(AclChange.from(client.admin().acls().list()).removePrincipal(LocalRrd.CLIENT_ID));
+    }
+
+    @Test
+    void aClientWithoutFullAdminSeesItsOwnRulesAndThoseItAdministers() {
+        Acls acls = client.admin().acls();
+        acls.change(AclChange.from(acls.list())
+            .grant(LocalRrd.PEER_ID, "sdk-it-scope.a", AclAction.CONSUME)
+            .grant(THIRD, "sdk-it-scope.x.y", AclAction.CONSUME)
+            .grant(THIRD, "sdk-it-scope.z", AclAction.PUBLISH)
+            .grant(THIRD, "sdk-it-scope2.q", AclAction.CONSUME)
+            .grant(THIRD, "sdk-it-scope*", AclAction.CONSUME)
+            .grant(THIRD, "*", AclAction.MONITOR));
+
+        try (RatchetClient peer = RatchetClient.builder().node(rrd.address().toString()).tls(rrd.peerTls()).build()) {
+            Acls peerAcls = peer.admin().acls();
+
+            // No admin anywhere: only the rule whose principal pattern matches the peer.
+            AclTable own = peerAcls.list();
+            assertEquals(List.of(rule(LocalRrd.PEER_ID, "sdk-it-scope.a", AclAction.CONSUME)), rules(own));
+            assertEquals(acls.list().version(), own.version());
+            assertTrue(peerAcls.list(THIRD).rules().isEmpty());
+            ServerException denied = assertThrows(ServerException.class,
+                () -> peerAcls.change(AclChange.from(own).grant(LocalRrd.PEER_ID, "x", AclAction.CONSUME)));
+            assertEquals(ErrorCode.DENIED, denied.errorCode());
+
+            // Admin on sdk-it-scope.*: also the rules of others inside that pattern, in table order.
+            long version = acls.change(AclChange.from(acls.list())
+                .grant(LocalRrd.PEER_ID, "sdk-it-scope.*", AclAction.ADMIN));
+            AclTable scoped = peerAcls.list();
+            assertEquals(version, scoped.version());
+            assertEquals(List.of(
+                rule(LocalRrd.PEER_ID, "sdk-it-scope.a", AclAction.CONSUME),
+                rule(THIRD, "sdk-it-scope.x.y", AclAction.CONSUME),
+                rule(THIRD, "sdk-it-scope.z", AclAction.PUBLISH),
+                rule(LocalRrd.PEER_ID, "sdk-it-scope.*", AclAction.ADMIN)), rules(scoped));
+
+            // The principal filter narrows what the peer may see; it never widens it.
+            assertEquals(List.of(
+                rule(THIRD, "sdk-it-scope.x.y", AclAction.CONSUME),
+                rule(THIRD, "sdk-it-scope.z", AclAction.PUBLISH)), rules(peerAcls.list(THIRD)));
+            assertEquals(5, acls.list(THIRD).rules().size());
+        } finally {
+            acls.change(AclChange.from(acls.list()).removePrincipal(LocalRrd.PEER_ID).removePrincipal(THIRD));
+        }
+    }
+
+    private static String rule(String principal, String topic, AclAction action) {
+        return principal + " " + topic + " " + EnumSet.of(action);
+    }
+
+    private static List<String> rules(AclTable table) {
+        List<String> out = new ArrayList<>();
+        for (AclRule r : table.rules()) {
+            out.add(r.principalPattern() + " " + r.topicPattern() + " " + r.actions());
+        }
+        return out;
     }
 }

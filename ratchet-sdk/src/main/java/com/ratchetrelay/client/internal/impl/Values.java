@@ -65,7 +65,7 @@ public final class Values {
     public interface TopicInfoFactory {
         TopicInfo create(String name, long id, int partitions, long maxMessageBytes, long segmentBytes,
                          Retention retention, long messageCount, boolean encrypted, long settingsVersion,
-                         long extensionVersion, List<String> extensions);
+                         long extensionVersion, String group, List<String> extensions);
     }
 
     /** Makes a {@link DropImpact}. */

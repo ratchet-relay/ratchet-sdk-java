@@ -303,7 +303,7 @@ final class TopicsImpl implements Topics {
             ? Retention.forever() : Retention.of(Duration.ofMillis(r.retentionMs()));
         return Values.topicInfo().create(r.name(), r.topicId(), partitions(node, r.partitions()), r.maxMessageBytes(),
             r.segmentBytes(), retention, r.messages(), r.encrypted(), r.settingsVersion(), r.extensionVersion(),
-            r.extensions());
+            r.group(), r.extensions());
     }
 
     private static int partitions(NodeAddress node, long partitions) {
