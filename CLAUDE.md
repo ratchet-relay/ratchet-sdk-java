@@ -7,7 +7,7 @@ The Java client for Ratchet Server (`~/projects/ratchet-relay/ratchet-server`). 
 A Maven multi-module build. The root `pom.xml` is `ratchet-parent` (plugin versions, Java release, shared rules). Modules:
 
 - `ratchet-sdk/`: the SDK (artifactId `ratchet-sdk`, JPMS module `com.ratchetrelay.client`). Paths in the rules below (`src/...`, `spec/...`) are inside it.
-- `ratchet-spring/` (Spring library; Spring Framework only, no Boot), `ratchet-spring-boot-autoconfigure/` (only auto-configuration, properties, health) and `ratchet-spring-boot-starter/` (no code). Built against Spring Boot 4.2 (its BOM is imported in the Spring modules only). Design and state: `spring.md` next to the SDK notes.
+- `ratchet-spring/` (Spring library; Spring Framework only, no Boot), `ratchet-spring-boot-autoconfigure/` (only auto-configuration, properties, health) and `ratchet-spring-boot-starter/` (no code). Built against Spring Boot 4.2 (its BOM is imported in the Spring modules only); the `boot-4.1` profile (`mvn -Pboot-4.1 clean verify`) tests them against the latest 4.1.x. Design and state: `spring.md` next to the SDK notes.
 
 ## Working rules
 
