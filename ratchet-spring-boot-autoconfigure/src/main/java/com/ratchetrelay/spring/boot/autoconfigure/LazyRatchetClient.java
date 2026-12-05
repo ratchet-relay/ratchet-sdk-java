@@ -47,14 +47,21 @@ final class LazyRatchetClient implements RatchetClient {
         this.nodes = nodes;
     }
 
-    /** Connects once; a failure to reach Ratchet is logged, any other failure is thrown. */
-    void connectAtStart() {
+    /**
+     * Connects once. A failure to reach Ratchet is thrown when {@code failFast}, else logged; any other
+     * failure is thrown.
+     */
+    void connectAtStart(boolean failFast) {
         try {
             client();
         } catch (RatchetException e) {
+            if (failFast) {
+                throw e;
+            }
             LOG.error(e, () -> "COULD NOT CONNECT TO RATCHET at " + nodes + ". The application starts without it:"
                 + " Ratchet calls throw until a node answers, and each call tries to connect again (at most once a"
-                + " second). Check that the nodes run and that ratchet.nodes and the SSL bundle are right.");
+                + " second). Check that the nodes run and that ratchet.nodes and the SSL bundle are right."
+                + " Set ratchet.fail-fast=true to stop the start instead.");
         }
     }
 

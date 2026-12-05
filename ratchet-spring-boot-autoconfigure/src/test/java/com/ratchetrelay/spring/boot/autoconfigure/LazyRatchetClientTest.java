@@ -16,7 +16,7 @@ class LazyRatchetClientTest {
     void connectsAtStartWhenTheServerAnswers() {
         FakeClient fake = new FakeClient();
         LazyRatchetClient client = new LazyRatchetClient(fake::client, "a:1");
-        client.connectAtStart();
+        client.connectAtStart(false);
         assertThat(client.isConnected()).isTrue();
         client.admin().topics().get("orders");
         assertThat(fake.calls).containsExactly("get orders");
@@ -34,7 +34,7 @@ class LazyRatchetClientTest {
             return fake.client();
         }, "a:1");
 
-        client.connectAtStart();
+        client.connectAtStart(false);
         assertThat(client.isConnected()).isFalse();
         assertThat(tries).hasValue(1);
 
@@ -60,8 +60,17 @@ class LazyRatchetClientTest {
         LazyRatchetClient client = new LazyRatchetClient(() -> {
             throw new TlsException("refused the client certificate");
         }, "a:1");
-        client.connectAtStart();
+        client.connectAtStart(false);
         assertThat(client.isConnected()).isFalse();
+    }
+
+    @Test
+    void failFastThrowsTheConnectFailure() {
+        ConnectionException down = new ConnectionException("refused");
+        LazyRatchetClient client = new LazyRatchetClient(() -> {
+            throw down;
+        }, "a:1");
+        assertThatThrownBy(() -> client.connectAtStart(true)).isSameAs(down);
     }
 
     @Test
@@ -69,7 +78,7 @@ class LazyRatchetClientTest {
         LazyRatchetClient client = new LazyRatchetClient(() -> {
             throw new IllegalArgumentException("bad");
         }, "a:1");
-        assertThatThrownBy(client::connectAtStart).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> client.connectAtStart(false)).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
@@ -85,7 +94,7 @@ class LazyRatchetClientTest {
                 return method.invoke(fake.client(), args);
             });
         LazyRatchetClient client = new LazyRatchetClient(() -> counting, "a:1");
-        client.connectAtStart();
+        client.connectAtStart(false);
         client.close();
         assertThat(closes).hasValue(1);
 

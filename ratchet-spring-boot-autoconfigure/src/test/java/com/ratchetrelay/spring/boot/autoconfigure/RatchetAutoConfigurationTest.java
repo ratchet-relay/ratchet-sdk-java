@@ -148,6 +148,24 @@ class RatchetAutoConfigurationTest {
     }
 
     @Test
+    void failFastStopsTheStartWhenTheServerIsUnreachable() throws IOException {
+        int port = closedPort();
+        runner.withPropertyValues(BUNDLE).withPropertyValues("ratchet.nodes=127.0.0.1:" + port, "ratchet.fail-fast=true")
+            .run(context -> {
+                assertThat(context).hasFailed();
+                assertThat(causes(context.getStartupFailure())).anyMatch(ConnectionException.class::isInstance);
+            });
+    }
+
+    private static List<Throwable> causes(Throwable failure) {
+        List<Throwable> chain = new ArrayList<>();
+        for (Throwable t = failure; t != null; t = t.getCause()) {
+            chain.add(t);
+        }
+        return chain;
+    }
+
+    @Test
     void customizersRunInOrderAfterTheProperties() throws IOException {
         int port = closedPort();
         runner.withPropertyValues(BUNDLE).withPropertyValues("ratchet.nodes=127.0.0.1:" + port)

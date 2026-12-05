@@ -40,6 +40,14 @@ public class RatchetProperties {
     private Integer maxRedirects;
 
     /**
+     * Whether the application's start fails when no Ratchet node answers the first connect (bounded by
+     * the connect timeout). Off: the failure is logged at ERROR, the application starts, and Ratchet
+     * calls try to connect again. Settings that are wrong on their face stop the start either way. Not
+     * to be confused with ratchet.admin.fail-fast, which is about the topics of RatchetTopic beans.
+     */
+    private boolean failFast;
+
+    /**
      * Addresses to dial in place of the addresses nodes advertise (in redirects and the node list),
      * for clients behind NAT or Docker port mapping. An address that is not listed is dialed as
      * advertised. Keep the brackets so the key keeps its colon; in a .properties file escape the colon
@@ -89,6 +97,14 @@ public class RatchetProperties {
 
     public void setMaxRedirects(Integer maxRedirects) {
         this.maxRedirects = maxRedirects;
+    }
+
+    public boolean isFailFast() {
+        return failFast;
+    }
+
+    public void setFailFast(boolean failFast) {
+        this.failFast = failFast;
     }
 
     public Map<String, String> getAddressMap() {

@@ -26,8 +26,9 @@ import org.springframework.context.annotation.Bean;
  *
  * <p>The application starts even when no Ratchet node answers (owner, 2026-12-05): the failure is
  * logged at ERROR, Ratchet calls throw until a node answers, and each call tries to connect again, at
- * most once a second. Settings that are wrong on their face (no node, an address that does not parse,
- * no SSL bundle) still stop the start. The client is closed with the context.
+ * most once a second; {@code ratchet.fail-fast=true} makes that failure stop the start instead.
+ * Settings that are wrong on their face (no node, an address that does not parse, no SSL bundle)
+ * always stop the start. The client is closed with the context.
  */
 @AutoConfiguration(after = SslAutoConfiguration.class)
 @ConditionalOnClass(RatchetClient.class)
@@ -48,7 +49,7 @@ public final class RatchetAutoConfiguration {
         RatchetClient.Builder builder = builder(connectionDetails, properties);
         customizers.orderedStream().forEach(customizer -> customizer.customize(builder));
         LazyRatchetClient client = new LazyRatchetClient(builder::build, String.join(",", connectionDetails.getNodes()));
-        client.connectAtStart();
+        client.connectAtStart(properties.isFailFast());
         return client;
     }
 
