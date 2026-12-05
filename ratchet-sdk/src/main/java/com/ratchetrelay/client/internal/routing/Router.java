@@ -54,6 +54,10 @@ import javax.net.ssl.SSLContext;
  * publish with no reply ({@link #sendNoReply}) is kept in a {@link ResendBuffer} for a while: a
  * {@code REDIRECT} that names it sends it again, from a background thread, to the node it names.
  *
+ * <p>A subscription also gets a connection of its own ({@link #openSubscriptionConnection}): the
+ * server ties it to the connection, and closing the connection ends it. Its pushed frames go to its
+ * {@link PushListener}.
+ *
  * <p>A session gets connections of its own ({@link #openSessionConnection}), since the server keeps
  * one open transaction per connection. They are not shared and not used for other requests; the
  * router closes them when it closes.
@@ -71,6 +75,28 @@ public final class Router implements FrameHandler {
         ANY,
         /** The leader of the cluster group: topic and ACL changes. */
         CLUSTER_LEADER
+    }
+
+    /**
+     * Receives the frames a server pushes on a subscription connection: {@code MESSAGE},
+     * {@code BATCH}, and an {@code ERROR} with request id 0, which ends the subscription. Called on
+     * the reader thread: do not block.
+     */
+    public interface PushListener {
+        /**
+         * A pushed frame arrived.
+         *
+         * @param type the frame type
+         * @param body the body
+         */
+        void onPush(int type, byte[] body);
+
+        /**
+         * The connection is closed. Called once.
+         *
+         * @param cause why, or {@code null} for a close by this client
+         */
+        void onClosed(RatchetException cause);
     }
 
     /** A reply that matched its request. */
@@ -122,6 +148,7 @@ public final class Router implements FrameHandler {
 
     private final Map<NodeAddress, Connection> connections = new ConcurrentHashMap<>();
     private final Set<Connection> sessionConnections = ConcurrentHashMap.newKeySet();
+    private final Map<Connection, PushListener> pushListeners = new ConcurrentHashMap<>();
     private final Map<String, NodeAddress> topicLeaders = new ConcurrentHashMap<>();
     private final ResendBuffer resendBuffer;
     /** Guards {@link #resender}; never held during network I/O, so a reader thread may take it. */
@@ -277,6 +304,18 @@ public final class Router implements FrameHandler {
      */
     public Reply exchangeOn(Connection c, String what, int type, IntFunction<byte[]> body) {
         return exchange(c, what, type, body, System.nanoTime() + requestTimeout.toNanos());
+    }
+
+    /**
+     * Sends a request that gets no reply, such as an {@code ACK}, on one connection.
+     *
+     * @param c    the connection
+     * @param type the frame type
+     * @param body makes the body for a request id
+     * @throws ConnectionException when the write fails
+     */
+    public void sendOn(Connection c, int type, IntFunction<byte[]> body) {
+        c.send(type, body.apply(nextRequestId()));
     }
 
     /**
@@ -474,6 +513,28 @@ public final class Router implements FrameHandler {
         return c;
     }
 
+    /**
+     * Opens a connection for a subscription, as {@link #openSessionConnection(NodeAddress)} does,
+     * whose pushed frames and close go to a listener. The listener is set before any frame can
+     * arrive for a subscription, since the subscription is opened on the connection afterwards.
+     *
+     * @param node     the node, or null for the primary node
+     * @param listener receives pushed frames and the close
+     * @return the open connection
+     * @throws ConnectionException   when the node cannot be reached
+     * @throws IllegalStateException when the router is closed
+     */
+    public Connection openSubscriptionConnection(NodeAddress node, PushListener listener) {
+        Objects.requireNonNull(listener, "listener");
+        Connection c = openSessionConnection(node);
+        pushListeners.put(c, listener);
+        if (!c.isOpen() && pushListeners.remove(c) != null) {
+            // Lost before the listener was set: tell it now.
+            listener.onClosed(new ConnectionException("the connection to " + c.address() + " was lost"));
+        }
+        return c;
+    }
+
     private Connection openFirstAnswering() {
         List<NodeAddress> order = new ArrayList<>();
         NodeAddress p = primary;
@@ -663,12 +724,22 @@ public final class Router implements FrameHandler {
 
     @Override
     public void onFrame(Connection connection, int type, byte[] body) {
+        if (type == FrameType.MESSAGE || type == FrameType.BATCH) {
+            // These start with a subscription id, not a request id.
+            push(connection, type, body);
+            return;
+        }
         int id;
         try {
             id = Protocol.requestId(body);
         } catch (ConnectionException e) {
             LOG.log(System.Logger.Level.WARNING, "dropped a {0} frame from {1}: {2}", FrameType.name(type),
                 connection.address(), e.getMessage());
+            return;
+        }
+        if (id == 0 && type == FrameType.ERROR) {
+            // Request id 0 is never used: the server ends a subscription.
+            push(connection, type, body);
             return;
         }
         Pending p = pending.get(id);
@@ -685,16 +756,30 @@ public final class Router implements FrameHandler {
         p.reply.complete(new Reply(connection.address(), type, body));
     }
 
+    private void push(Connection connection, int type, byte[] body) {
+        PushListener l = pushListeners.get(connection);
+        if (l == null) {
+            LOG.log(System.Logger.Level.DEBUG, "dropped a pushed {0} frame from {1}: no subscription on the connection",
+                FrameType.name(type), connection.address());
+            return;
+        }
+        l.onPush(type, body);
+    }
+
     @Override
     public void onClosed(Connection connection, RatchetException cause) {
         connections.remove(connection.address(), connection);
         sessionConnections.remove(connection);
+        PushListener l = pushListeners.remove(connection);
         RatchetException failure = cause != null ? cause
             : new ConnectionException("the connection to " + connection.address() + " is closed");
         for (Pending p : pending.values()) {
             if (p.connection == connection) {
                 p.reply.completeExceptionally(failure);
             }
+        }
+        if (l != null) {
+            l.onClosed(cause);
         }
     }
 

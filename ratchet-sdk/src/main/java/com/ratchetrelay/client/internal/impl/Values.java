@@ -20,7 +20,10 @@ import com.ratchetrelay.client.extension.protobuf.SchemaState;
 import com.ratchetrelay.client.extension.protobuf.SchemaVersion;
 import com.ratchetrelay.client.internal.protocol.AclFrames;
 import com.ratchetrelay.client.internal.protocol.ServerHello;
+import com.ratchetrelay.client.messaging.Batch;
+import com.ratchetrelay.client.messaging.Delivery;
 import com.ratchetrelay.client.messaging.MessageId;
+import com.ratchetrelay.client.messaging.SeekPosition;
 import com.ratchetrelay.client.messaging.TransactionId;
 
 import java.time.Duration;
@@ -150,6 +153,28 @@ public final class Values {
         ProtobufSchema create(long version, SchemaState state, String rootMessage, Map<String, String> files);
     }
 
+    /** Makes a {@link Delivery}. */
+    @FunctionalInterface
+    public interface DeliveryFactory {
+        /** {@code value} kept as given. */
+        Delivery create(long sequence, Instant commitTime, MessageId messageId, byte[] value, long schemaVersion,
+                        boolean redelivered, boolean transactionStart, boolean transactionEnd);
+    }
+
+    /** Makes a {@link Batch}. */
+    @FunctionalInterface
+    public interface BatchFactory {
+        /** {@code deliveries} unmodifiable, not empty; {@code ack} runs on {@link Batch#ack()}. */
+        Batch create(List<Delivery> deliveries, Runnable ack);
+    }
+
+    /** Reads a {@link SeekPosition}: the kind and value of the {@code SEEK} frame. */
+    public interface SeekPositionReader {
+        int kind(SeekPosition position);
+
+        long value(SeekPosition position);
+    }
+
     /** Makes a {@link TransactionId} from its 12 wire bytes and reads them back. */
     public interface TransactionIdCodec {
         /** Copies the array; throws {@link IllegalArgumentException} for an id that is not valid. */
@@ -202,6 +227,10 @@ public final class Values {
     private static final Slot<ExtensionReplyFactory> EXTENSION_REPLY = new Slot<>(ExtensionReply.class);
     private static final Slot<SchemaVersionFactory> SCHEMA_VERSION = new Slot<>(SchemaVersion.class);
     private static final Slot<ProtobufSchemaFactory> PROTOBUF_SCHEMA = new Slot<>(ProtobufSchema.class);
+
+    private static final Slot<DeliveryFactory> DELIVERY = new Slot<>(Delivery.class);
+    private static final Slot<BatchFactory> BATCH = new Slot<>(Batch.class);
+    private static final Slot<SeekPositionReader> SEEK_POSITION = new Slot<>(SeekPosition.class);
 
     private Values() {
     }
@@ -286,6 +315,21 @@ public final class Values {
         PROTOBUF_SCHEMA.register(factory);
     }
 
+    /** Called by {@link Delivery} when its class is initialized. */
+    public static void registerDelivery(DeliveryFactory factory) {
+        DELIVERY.register(factory);
+    }
+
+    /** Called by {@link Batch} when its class is initialized. */
+    public static void registerBatch(BatchFactory factory) {
+        BATCH.register(factory);
+    }
+
+    /** Called by {@link SeekPosition} when its class is initialized. */
+    public static void registerSeekPosition(SeekPositionReader reader) {
+        SEEK_POSITION.register(reader);
+    }
+
     /**
      * The limits of a server hello.
      *
@@ -351,6 +395,18 @@ public final class Values {
 
     static ProtobufSchemaFactory protobufSchema() {
         return PROTOBUF_SCHEMA.get();
+    }
+
+    static DeliveryFactory delivery() {
+        return DELIVERY.get();
+    }
+
+    static BatchFactory batch() {
+        return BATCH.get();
+    }
+
+    static SeekPositionReader seekPosition() {
+        return SEEK_POSITION.get();
     }
 
     private static void initialize(Class<?> c) {
