@@ -84,6 +84,8 @@ public final class LocalRrd implements AutoCloseable {
     /** Starts the process and waits for a ready line that was not in the log before. */
     private void launch() throws IOException, InterruptedException {
         int before = Files.exists(log) ? log().length() : 0;
+        // rr_certgen takes long options as --name=VALUE only; rrd (server 97a2b8b) still takes
+        // "--config FILE" and "-D DIR" with a space, and not --config=FILE.
         process = new ProcessBuilder(rrd, "--config", dir.resolve("rr.conf").toString(), "-D", dir.resolve("data").toString())
             .redirectErrorStream(true)
             .redirectOutput(ProcessBuilder.Redirect.appendTo(dir.resolve("rrd.out").toFile()))
@@ -151,10 +153,10 @@ public final class LocalRrd implements AutoCloseable {
         Files.createDirectories(dir.resolve("tls"));
         Files.createDirectories(dir.resolve("data/extensions"));
         writeConf(dir.resolve("rr.conf"), settings);
-        run(dir, certgen, "node", "--host", "127.0.0.1", "--port", Integer.toString(port), "--domain", DOMAIN,
-            "--generate-key", "--name", "node", "--out-dir", dir.resolve("tls").toString(), "--days", "1",
-            "--ca-cert", shared.resolve("tls/nodes-ca.pem").toString(),
-            "--ca-key", shared.resolve("ca/nodes-ca.key").toString());
+        run(dir, certgen, "node", "--host=127.0.0.1", "--port=" + port, "--domain=" + DOMAIN,
+            "--generate-key", "--name=node", "--out-dir=" + dir.resolve("tls"), "--days=1",
+            "--ca-cert=" + shared.resolve("tls/nodes-ca.pem"),
+            "--ca-key=" + shared.resolve("ca/nodes-ca.key"));
     }
 
     /**
@@ -298,10 +300,9 @@ public final class LocalRrd implements AutoCloseable {
 
     private static void clientCert(Path dir, String certgen, String name, String ca, String id)
         throws IOException, InterruptedException {
-        run(dir, certgen, "--spiffe-id", id, "--generate-key", "--name", name, "--out-dir",
-            dir.resolve("client").toString(), "--days", "1", "--ca-cert", dir.resolve("tls/" + ca + ".pem").toString(),
-            "--ca-key", dir.resolve("ca/" + ca + ".key").toString(),
-            "--server-ca", dir.resolve("tls/nodes-ca.pem").toString(), "--force");
+        run(dir, certgen, "--spiffe-id=" + id, "--generate-key", "--name=" + name,
+            "--out-dir=" + dir.resolve("client"), "--days=1", "--ca-cert=" + dir.resolve("tls/" + ca + ".pem"),
+            "--ca-key=" + dir.resolve("ca/" + ca + ".key"), "--server-ca=" + dir.resolve("tls/nodes-ca.pem"), "--force");
     }
 
     private static void run(Path dir, String... command) throws IOException, InterruptedException {
