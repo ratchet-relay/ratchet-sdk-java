@@ -1,0 +1,2 @@
+com.ratchetrelay.spring.boot.autoconfigure.RatchetAutoConfiguration
+com.ratchetrelay.spring.boot.autoconfigure.health.RatchetHealthContributorAutoConfiguration

@@ -14,6 +14,9 @@
 
   <modules>
     <module>ratchet-sdk</module>
+    <module>ratchet-spring</module>
+    <module>ratchet-spring-boot-autoconfigure</module>
+    <module>ratchet-spring-boot-starter</module>
   </modules>
 
   <properties>
@@ -30,10 +33,39 @@
     <ratchet.protobuf>${ratchet.server}/build/src/extension/rr_protobuf/rr_protobuf.so</ratchet.protobuf>
 
     <junit.version>5.14.5</junit.version>
+    <!-- The Spring modules build against this Boot; its BOM is imported in those modules only. -->
+    <spring-boot.version>4.2.0</spring-boot.version>
   </properties>
 
   <dependencyManagement>
     <dependencies>
+      <dependency>
+        <groupId>com.ratchetrelay</groupId>
+        <artifactId>ratchet-sdk</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.ratchetrelay</groupId>
+        <artifactId>ratchet-sdk</artifactId>
+        <version>${project.version}</version>
+        <type>test-jar</type>
+      </dependency>
+      <dependency>
+        <groupId>com.ratchetrelay</groupId>
+        <artifactId>ratchet-spring</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.ratchetrelay</groupId>
+        <artifactId>ratchet-spring</artifactId>
+        <version>${project.version}</version>
+        <type>test-jar</type>
+      </dependency>
+      <dependency>
+        <groupId>com.ratchetrelay</groupId>
+        <artifactId>ratchet-spring-boot-autoconfigure</artifactId>
+        <version>${project.version}</version>
+      </dependency>
       <dependency>
         <groupId>org.junit</groupId>
         <artifactId>junit-bom</artifactId>
