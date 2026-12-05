@@ -427,6 +427,228 @@ int main(void)
 	}
 	frame("ext_rejected_no_text", RR_NET_FRAME_EXT_REJECTED, body, n);
 
+	/* Slice 4: topic alter, extension change, extension ops, sample. */
+
+	/* topic_alter_all: request 30, orders.v1, every field, version 0x80000003, confirm reduction */
+	rr_net_topic_alter_t ta;
+	memset(&ta, 0, sizeof(ta));
+	ta.request_id = 30u;
+	ta.flags = RR_NET_ALTER_CONFIRM_REDUCTION;
+	ta.mask = RR_NET_ALTER_RETENTION | RR_NET_ALTER_MAX_MESSAGE | RR_NET_ALTER_SEGMENT;
+	ta.expected_version = 0x80000003u;
+	ta.max_message_bytes = 0xFFFFFFFFu;
+	ta.segment_bytes = 0x123456789ull;
+	ta.retention_ms = 604800000ull;
+	strcpy(ta.name, "orders.v1");
+	if (rr_net_topic_alter_encode(&ta, body, &n) != RR_OK) {
+		return 1;
+	}
+	frame("topic_alter_all", RR_NET_FRAME_TOPIC_ALTER, body, n);
+
+	/* topic_alter_forever_dry: request 31, t, retention for ever only, dry run, version 7 */
+	memset(&ta, 0, sizeof(ta));
+	ta.request_id = 31u;
+	ta.flags = RR_NET_ALTER_DRY_RUN | RR_NET_ALTER_CONFIRM_REDUCTION;
+	ta.mask = RR_NET_ALTER_RETENTION;
+	ta.expected_version = 7u;
+	strcpy(ta.name, "t");
+	if (rr_net_topic_alter_encode(&ta, body, &n) != RR_OK) {
+		return 1;
+	}
+	frame("topic_alter_forever_dry", RR_NET_FRAME_TOPIC_ALTER, body, n);
+
+	/* topic_alter_ok: request 30, every field distinct, retention cut from for ever to 7 days */
+	rr_net_topic_alter_ok_t tao = {
+	    .request_id = 30u,
+	    .flags = 0,
+	    .index = 0x0102030405060708ull,
+	    .topic_id = 0x80000001u,
+	    .settings_version = 0x80000004u,
+	    .changed = RR_NET_ALTER_RETENTION | RR_NET_ALTER_SEGMENT,
+	    .reductions = RR_NET_ALTER_RETENTION,
+	    .old_retention_ms = 0,
+	    .new_retention_ms = 604800000ull,
+	    .old_max_message_bytes = 1048576u,
+	    .new_max_message_bytes = 0xFFFFFFFFu,
+	    .old_segment_bytes = 67108864ull,
+	    .new_segment_bytes = 0x123456789ull,
+	    .detach_files = 0x80000005u,
+	    .detach_bytes = 0x100000000ull,
+	    .detach_messages = 12345ull,
+	};
+	rr_net_topic_alter_ok_encode(&tao, body);
+	frame("topic_alter_ok", RR_NET_FRAME_TOPIC_ALTER_OK, body, RR_NET_TOPIC_ALTER_OK_BYTES);
+
+	/* topic_alter_ok_dry: request 31, dry run, nothing changes */
+	memset(&tao, 0, sizeof(tao));
+	tao.request_id = 31u;
+	tao.flags = RR_NET_ALTER_DRY_RUN;
+	tao.topic_id = 9u;
+	tao.settings_version = 7u;
+	tao.old_max_message_bytes = 1048576u;
+	tao.new_max_message_bytes = 1048576u;
+	tao.old_segment_bytes = 67108864ull;
+	tao.new_segment_bytes = 67108864ull;
+	rr_net_topic_alter_ok_encode(&tao, body);
+	frame("topic_alter_ok_dry", RR_NET_FRAME_TOPIC_ALTER_OK, body, RR_NET_TOPIC_ALTER_OK_BYTES);
+
+	/* topic_ext: request 32, orders.v1, version 0x80000002, enable rr_protobuf and audit, disable old */
+	rr_net_topic_ext_t te;
+	memset(&te, 0, sizeof(te));
+	te.request_id = 32u;
+	te.expected_version = 0x80000002u;
+	strcpy(te.name, "orders.v1");
+	te.enable.count = 2;
+	strcpy(te.enable.name[0], "rr_protobuf");
+	strcpy(te.enable.name[1], "audit");
+	te.disable.count = 1;
+	strcpy(te.disable.name[0], "old");
+	if (rr_net_topic_ext_encode(&te, body, &n) != RR_OK) {
+		return 1;
+	}
+	frame("topic_ext", RR_NET_FRAME_TOPIC_EXT, body, n);
+
+	/* topic_ext_disable_dry: request 33, t, version 1, disable audit only, dry run */
+	memset(&te, 0, sizeof(te));
+	te.request_id = 33u;
+	te.flags = RR_NET_EXT_DRY_RUN;
+	te.expected_version = 1u;
+	strcpy(te.name, "t");
+	te.disable.count = 1;
+	strcpy(te.disable.name[0], "audit");
+	if (rr_net_topic_ext_encode(&te, body, &n) != RR_OK) {
+		return 1;
+	}
+	frame("topic_ext_disable_dry", RR_NET_FRAME_TOPIC_EXT, body, n);
+
+	/* topic_ext_ok: request 32, every field distinct */
+	rr_net_topic_ext_ok_t teo = {32u, 0, 0x1122334455667788ull, 0x80000001u, 0x80000003u, 2u, 1u, 0x80000004u};
+	rr_net_topic_ext_ok_encode(&teo, body);
+	frame("topic_ext_ok", RR_NET_FRAME_TOPIC_EXT_OK, body, RR_NET_TOPIC_EXT_OK_BYTES);
+
+	/* topic_ext_ok_dry: request 33, dry run, index 0 */
+	rr_net_topic_ext_ok_t teo2 = {33u, RR_NET_EXT_DRY_RUN, 0, 9u, 1u, 0, 1u, 0};
+	rr_net_topic_ext_ok_encode(&teo2, body);
+	frame("topic_ext_ok_dry", RR_NET_FRAME_TOPIC_EXT_OK, body, RR_NET_TOPIC_EXT_OK_BYTES);
+
+	/* ext_command: request 34, rr_protobuf show on orders.v1, body 01 00 00 00 */
+	static const uint8_t show_body[4] = {1, 0, 0, 0};
+	rr_net_ext_command_t xc;
+	memset(&xc, 0, sizeof(xc));
+	xc.request_id = 34u;
+	strcpy(xc.ext, "rr_protobuf");
+	strcpy(xc.op, "show");
+	strcpy(xc.topic, "orders.v1");
+	xc.body = show_body;
+	xc.body_len = sizeof(show_body);
+	if (rr_net_ext_command_encode(&xc, body, sizeof(body), &n) != RR_OK) {
+		return 1;
+	}
+	frame("ext_command", RR_NET_FRAME_EXT_COMMAND, body, n);
+
+	/* ext_command_global: request 35, audit stats_2, no topic, no body */
+	memset(&xc, 0, sizeof(xc));
+	xc.request_id = 35u;
+	strcpy(xc.ext, "audit");
+	strcpy(xc.op, "stats_2");
+	if (rr_net_ext_command_encode(&xc, body, sizeof(body), &n) != RR_OK) {
+		return 1;
+	}
+	frame("ext_command_global", RR_NET_FRAME_EXT_COMMAND, body, n);
+
+	/* ext_command_ok: request 34, code 0, reply 05 00 00 00 */
+	static const uint8_t ver_reply[4] = {5, 0, 0, 0};
+	rr_net_ext_command_ok_t xo;
+	memset(&xo, 0, sizeof(xo));
+	xo.request_id = 34u;
+	xo.reply = ver_reply;
+	xo.reply_len = sizeof(ver_reply);
+	if (rr_net_ext_command_ok_encode(&xo, body, sizeof(body), &n) != RR_OK) {
+		return 1;
+	}
+	frame("ext_command_ok", RR_NET_FRAME_EXT_COMMAND_OK, body, n);
+
+	/* ext_command_ok_error: request 35, code 0x80000003, "the schema is refused" */
+	memset(&xo, 0, sizeof(xo));
+	xo.request_id = 35u;
+	xo.code = 0x80000003u;
+	strcpy(xo.text, "the schema is refused");
+	if (rr_net_ext_command_ok_encode(&xo, body, sizeof(body), &n) != RR_OK) {
+		return 1;
+	}
+	frame("ext_command_ok_error", RR_NET_FRAME_EXT_COMMAND_OK, body, n);
+
+	/* sample: request 36, orders.v1, budget 4096; sample_default: request 37, t, budget 0 */
+	rr_net_sample_t sa;
+	memset(&sa, 0, sizeof(sa));
+	sa.request_id = 36u;
+	sa.budget = 4096u;
+	strcpy(sa.name, "orders.v1");
+	if (rr_net_sample_encode(&sa, body, &n) != RR_OK) {
+		return 1;
+	}
+	frame("sample", RR_NET_FRAME_SAMPLE, body, n);
+	memset(&sa, 0, sizeof(sa));
+	sa.request_id = 37u;
+	strcpy(sa.name, "t");
+	if (rr_net_sample_encode(&sa, body, &n) != RR_OK) {
+		return 1;
+	}
+	frame("sample_default", RR_NET_FRAME_SAMPLE, body, n);
+
+	/* sample_ok: request 36, sequence 0x8000000000000001, time 1733400000123456 us, schema 2, id
+	 * 0x01..0x10, key "k1", one header trace=abc, value "hello" */
+	static const uint8_t hdrs[] = {1, 0, 5, 0, 't', 'r', 'a', 'c', 'e', 3, 0, 'a', 'b', 'c'};
+	rr_net_sample_ok_t so;
+	memset(&so, 0, sizeof(so));
+	so.request_id = 36u;
+	so.count = 1;
+	so.sequence = 0x8000000000000001ull;
+	so.commit_time_us = 1733400000123456ull;
+	so.value_size = 5;
+	so.rec.payload_tag = 2u;
+	for (int i = 0; i < 16; i++) {
+		so.rec.idem_key[i] = (uint8_t) (i + 1);
+	}
+	so.rec.hdr_block = hdrs;
+	so.rec.hdr_block_len = sizeof(hdrs);
+	so.rec.key = (const uint8_t *) "k1";
+	so.rec.key_len = 2;
+	so.rec.value = (const uint8_t *) "hello";
+	so.rec.value_len = 5;
+	if (rr_net_sample_ok_encode(&so, body, sizeof(body), &n) != RR_OK) {
+		return 1;
+	}
+	frame("sample_ok", RR_NET_FRAME_SAMPLE_OK, body, n);
+
+	/* sample_ok_omitted: request 37, sequence 1, value of 70000 bytes left out, no key, no header */
+	static const uint8_t no_hdrs[] = {0, 0};
+	memset(&so, 0, sizeof(so));
+	so.request_id = 37u;
+	so.count = 1;
+	so.flags = RR_NET_SAMPLE_VALUE_OMITTED;
+	so.sequence = 1;
+	so.commit_time_us = 1000001ull;
+	so.value_size = 70000u;
+	for (int i = 0; i < 16; i++) {
+		so.rec.idem_key[i] = (uint8_t) (0xF0 + i);
+	}
+	so.rec.hdr_block = no_hdrs;
+	so.rec.hdr_block_len = sizeof(no_hdrs);
+	so.rec.value = (const uint8_t *) "";
+	if (rr_net_sample_ok_encode(&so, body, sizeof(body), &n) != RR_OK) {
+		return 1;
+	}
+	frame("sample_ok_omitted", RR_NET_FRAME_SAMPLE_OK, body, n);
+
+	/* sample_ok_empty: request 38, a topic with no message */
+	memset(&so, 0, sizeof(so));
+	so.request_id = 38u;
+	if (rr_net_sample_ok_encode(&so, body, sizeof(body), &n) != RR_OK) {
+		return 1;
+	}
+	frame("sample_ok_empty", RR_NET_FRAME_SAMPLE_OK, body, n);
+
 	/* Headers: what the C decoder accepts and refuses. */
 	header(1, RR_NET_FRAME_SERVER_HELLO, 0, 0, 36);
 	header(1, RR_NET_FRAME_CLIENT_HELLO, 0, 0, 0);

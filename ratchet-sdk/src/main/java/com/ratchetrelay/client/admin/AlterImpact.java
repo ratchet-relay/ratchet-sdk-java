@@ -1,0 +1,202 @@
+package com.ratchetrelay.client.admin;
+
+import com.ratchetrelay.client.internal.impl.Values;
+
+import java.util.Objects;
+import java.util.Set;
+
+/**
+ * What a settings change did, or would do for {@link Topics#previewAlter(TopicChange)}. Each setting
+ * has its value before and after; a setting the change leaves alone has the same value in both.
+ */
+public final class AlterImpact {
+
+    static {
+        Values.registerAlterImpact(AlterImpact::new);
+    }
+
+    private final long topicId;
+    private final long settingsVersion;
+    private final Set<TopicSetting> changed;
+    private final Set<TopicSetting> reductions;
+    private final Retention oldRetention;
+    private final Retention newRetention;
+    private final long oldMaxMessageBytes;
+    private final long newMaxMessageBytes;
+    private final long oldSegmentBytes;
+    private final long newSegmentBytes;
+    private final long removedFiles;
+    private final long removedBytes;
+    private final long removedMessages;
+
+    private AlterImpact(long topicId, long settingsVersion, Set<TopicSetting> changed, Set<TopicSetting> reductions,
+                        Retention oldRetention, Retention newRetention, long oldMaxMessageBytes,
+                        long newMaxMessageBytes, long oldSegmentBytes, long newSegmentBytes, long removedFiles,
+                        long removedBytes, long removedMessages) {
+        this.topicId = topicId;
+        this.settingsVersion = settingsVersion;
+        this.changed = changed;
+        this.reductions = reductions;
+        this.oldRetention = oldRetention;
+        this.newRetention = newRetention;
+        this.oldMaxMessageBytes = oldMaxMessageBytes;
+        this.newMaxMessageBytes = newMaxMessageBytes;
+        this.oldSegmentBytes = oldSegmentBytes;
+        this.newSegmentBytes = newSegmentBytes;
+        this.removedFiles = removedFiles;
+        this.removedBytes = removedBytes;
+        this.removedMessages = removedMessages;
+    }
+
+    /**
+     * The id of the topic.
+     *
+     * @return the topic id
+     */
+    public long topicId() {
+        return topicId;
+    }
+
+    /**
+     * The settings version after the change; for a preview, the current one.
+     *
+     * @return the version
+     */
+    public long settingsVersion() {
+        return settingsVersion;
+    }
+
+    /**
+     * The settings whose value changes.
+     *
+     * @return the settings, empty when the change sets every value to what it already was
+     */
+    public Set<TopicSetting> changed() {
+        return changed;
+    }
+
+    /**
+     * The settings whose change is a reduction: a finite retention after for ever or a shorter one,
+     * a smaller max message, a smaller segment. Always a subset of {@link #changed()}.
+     *
+     * @return the settings
+     */
+    public Set<TopicSetting> reductions() {
+        return reductions;
+    }
+
+    /**
+     * The retention before the change.
+     *
+     * @return a duration or {@link Retention#forever()}
+     */
+    public Retention oldRetention() {
+        return oldRetention;
+    }
+
+    /**
+     * The retention after the change.
+     *
+     * @return a duration or {@link Retention#forever()}
+     */
+    public Retention newRetention() {
+        return newRetention;
+    }
+
+    /**
+     * The max message bytes before the change.
+     *
+     * @return the size in bytes
+     */
+    public long oldMaxMessageBytes() {
+        return oldMaxMessageBytes;
+    }
+
+    /**
+     * The max message bytes after the change.
+     *
+     * @return the size in bytes
+     */
+    public long newMaxMessageBytes() {
+        return newMaxMessageBytes;
+    }
+
+    /**
+     * The segment bytes before the change.
+     *
+     * @return the size in bytes
+     */
+    public long oldSegmentBytes() {
+        return oldSegmentBytes;
+    }
+
+    /**
+     * The segment bytes after the change.
+     *
+     * @return the size in bytes
+     */
+    public long newSegmentBytes() {
+        return newSegmentBytes;
+    }
+
+    /**
+     * The segment files that a retention pass would remove under the new retention, measured on the
+     * serving node. 0 unless the retention is cut.
+     *
+     * @return the count
+     */
+    public long removedFiles() {
+        return removedFiles;
+    }
+
+    /**
+     * The bytes of {@link #removedFiles()}.
+     *
+     * @return the size in bytes
+     */
+    public long removedBytes() {
+        return removedBytes;
+    }
+
+    /**
+     * The messages in {@link #removedFiles()}.
+     *
+     * @return the count
+     */
+    public long removedMessages() {
+        return removedMessages;
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) {
+            return true;
+        }
+        if (!(o instanceof AlterImpact)) {
+            return false;
+        }
+        AlterImpact other = (AlterImpact) o;
+        return topicId == other.topicId && settingsVersion == other.settingsVersion && changed.equals(other.changed)
+            && reductions.equals(other.reductions) && oldRetention.equals(other.oldRetention)
+            && newRetention.equals(other.newRetention) && oldMaxMessageBytes == other.oldMaxMessageBytes
+            && newMaxMessageBytes == other.newMaxMessageBytes && oldSegmentBytes == other.oldSegmentBytes
+            && newSegmentBytes == other.newSegmentBytes && removedFiles == other.removedFiles
+            && removedBytes == other.removedBytes && removedMessages == other.removedMessages;
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(topicId, settingsVersion, changed, reductions, oldRetention, newRetention,
+            oldMaxMessageBytes, newMaxMessageBytes, oldSegmentBytes, newSegmentBytes, removedFiles, removedBytes,
+            removedMessages);
+    }
+
+    @Override
+    public String toString() {
+        return "AlterImpact{topicId=" + topicId + ", settingsVersion=" + settingsVersion + ", changed=" + changed
+            + ", reductions=" + reductions + ", retention=" + oldRetention + "->" + newRetention
+            + ", maxMessageBytes=" + oldMaxMessageBytes + "->" + newMaxMessageBytes + ", segmentBytes="
+            + oldSegmentBytes + "->" + newSegmentBytes + ", removedFiles=" + removedFiles + ", removedBytes="
+            + removedBytes + ", removedMessages=" + removedMessages + "}";
+    }
+}

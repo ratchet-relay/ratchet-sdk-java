@@ -2,7 +2,13 @@ package com.ratchetrelay.client.internal.impl;
 
 import com.ratchetrelay.client.admin.AclRule;
 import com.ratchetrelay.client.admin.AclTable;
+import com.ratchetrelay.client.admin.ExtensionChange;
+import com.ratchetrelay.client.admin.Retention;
+import com.ratchetrelay.client.admin.TopicChange;
+import com.ratchetrelay.client.admin.TopicInfo;
 
+import java.time.Duration;
+import java.util.Collections;
 import java.util.List;
 
 /** Lets tests make value classes that have no public constructor. */
@@ -13,5 +19,47 @@ public final class TestValues {
 
     public static AclTable aclTable(long version, List<AclRule> rules) {
         return Values.aclTable().create(version, rules);
+    }
+
+    /** A topic with settings version and extension version as given, and fixed other fields. */
+    public static TopicInfo topic(String name, long settingsVersion, long extensionVersion) {
+        return Values.topicInfo().create(name, 3, 2, 1048576, 64L << 20, Retention.of(Duration.ofDays(1)), 0, false,
+            settingsVersion, extensionVersion, Collections.<String>emptyList());
+    }
+
+    public static String name(TopicChange c) {
+        return Values.topicChange().name(c);
+    }
+
+    public static long expectedVersion(TopicChange c) {
+        return Values.topicChange().expectedVersion(c);
+    }
+
+    public static int mask(TopicChange c) {
+        return Values.topicChange().mask(c);
+    }
+
+    public static long retentionMs(TopicChange c) {
+        return Values.topicChange().retentionMs(c);
+    }
+
+    public static long maxMessageBytes(TopicChange c) {
+        return Values.topicChange().maxMessageBytes(c);
+    }
+
+    public static long segmentBytes(TopicChange c) {
+        return Values.topicChange().segmentBytes(c);
+    }
+
+    public static long expectedVersion(ExtensionChange c) {
+        return Values.extensionChange().expectedVersion(c);
+    }
+
+    public static List<String> enable(ExtensionChange c) {
+        return Values.extensionChange().enable(c);
+    }
+
+    public static List<String> disable(ExtensionChange c) {
+        return Values.extensionChange().disable(c);
     }
 }

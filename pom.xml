@@ -27,6 +27,7 @@
     <ratchet.server>${maven.multiModuleProjectDirectory}/../ratchet-server</ratchet.server>
     <ratchet.rrd>${ratchet.server}/build/rrd</ratchet.rrd>
     <ratchet.certgen>${ratchet.server}/build/tools/rr_certgen</ratchet.certgen>
+    <ratchet.protobuf>${ratchet.server}/build/src/extension/rr_protobuf/rr_protobuf.so</ratchet.protobuf>
 
     <junit.version>5.14.5</junit.version>
   </properties>
@@ -81,6 +82,7 @@
             <systemPropertyVariables>
               <ratchet.rrd>${ratchet.rrd}</ratchet.rrd>
               <ratchet.certgen>${ratchet.certgen}</ratchet.certgen>
+              <ratchet.protobuf>${ratchet.protobuf}</ratchet.protobuf>
             </systemPropertyVariables>
           </configuration>
           <executions>

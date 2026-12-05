@@ -265,6 +265,19 @@ public final class LocalRrd implements AutoCloseable {
         }
     }
 
+    /**
+     * The settings that load the server's {@code rr_protobuf} extension, from the absolute path in
+     * {@code -Dratchet.protobuf}. Skips the test when the file is missing.
+     *
+     * @return settings for {@link #start(Map)}
+     */
+    public static Map<String, Map<String, String>> withProtobuf() {
+        String so = new File(System.getProperty("ratchet.protobuf",
+            "../../ratchet-server/build/src/extension/rr_protobuf/rr_protobuf.so")).getAbsolutePath();
+        assumeTrue(new File(so).isFile(), "no rr_protobuf.so at " + so + ": build the server or set -Dratchet.protobuf");
+        return settings("extensions", "extension", so);
+    }
+
     /** Settings for {@link #start(Map)}: section, key, value, section, key, value, ... */
     public static Map<String, Map<String, String>> settings(String... sectionKeyValue) {
         Map<String, Map<String, String>> out = new LinkedHashMap<>();

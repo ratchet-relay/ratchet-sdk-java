@@ -5,15 +5,28 @@ import com.ratchetrelay.client.admin.AclAction;
 import com.ratchetrelay.client.admin.AclChange;
 import com.ratchetrelay.client.admin.AclRule;
 import com.ratchetrelay.client.admin.AclTable;
+import com.ratchetrelay.client.admin.AlterImpact;
 import com.ratchetrelay.client.admin.DropImpact;
+import com.ratchetrelay.client.admin.ExtensionChange;
+import com.ratchetrelay.client.admin.ExtensionImpact;
+import com.ratchetrelay.client.admin.ExtensionReply;
 import com.ratchetrelay.client.admin.Retention;
+import com.ratchetrelay.client.admin.SampledMessage;
+import com.ratchetrelay.client.admin.TopicChange;
 import com.ratchetrelay.client.admin.TopicInfo;
+import com.ratchetrelay.client.admin.TopicSetting;
+import com.ratchetrelay.client.extension.protobuf.ProtobufSchema;
+import com.ratchetrelay.client.extension.protobuf.SchemaState;
+import com.ratchetrelay.client.extension.protobuf.SchemaVersion;
 import com.ratchetrelay.client.internal.protocol.AclFrames;
-import com.ratchetrelay.client.messaging.TransactionId;
 import com.ratchetrelay.client.internal.protocol.ServerHello;
+import com.ratchetrelay.client.messaging.MessageId;
+import com.ratchetrelay.client.messaging.TransactionId;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -67,6 +80,76 @@ public final class Values {
         List<AclFrames.Row> rows(AclChange change);
     }
 
+    /** Reads what a {@link TopicChange} sends. */
+    public interface TopicChangeReader {
+        String name(TopicChange change);
+
+        long expectedVersion(TopicChange change);
+
+        /** The {@code TopicAlter} mask bits. */
+        int mask(TopicChange change);
+
+        /** 0 for ever. */
+        long retentionMs(TopicChange change);
+
+        long maxMessageBytes(TopicChange change);
+
+        long segmentBytes(TopicChange change);
+    }
+
+    /** Makes an {@link AlterImpact}. */
+    @FunctionalInterface
+    public interface AlterImpactFactory {
+        AlterImpact create(long topicId, long settingsVersion, Set<TopicSetting> changed, Set<TopicSetting> reductions,
+                           Retention oldRetention, Retention newRetention, long oldMaxMessageBytes,
+                           long newMaxMessageBytes, long oldSegmentBytes, long newSegmentBytes, long removedFiles,
+                           long removedBytes, long removedMessages);
+    }
+
+    /** Reads what an {@link ExtensionChange} sends. */
+    public interface ExtensionChangeReader {
+        String name(ExtensionChange change);
+
+        long expectedVersion(ExtensionChange change);
+
+        List<String> enable(ExtensionChange change);
+
+        List<String> disable(ExtensionChange change);
+    }
+
+    /** Makes an {@link ExtensionImpact}. */
+    @FunctionalInterface
+    public interface ExtensionImpactFactory {
+        ExtensionImpact create(long topicId, long extensionVersion, long added, long removed, long enabledCount);
+    }
+
+    /** Makes a {@link SampledMessage}. */
+    @FunctionalInterface
+    public interface SampledMessageFactory {
+        /** {@code value} null when it was left out. */
+        SampledMessage create(long sequence, Instant commitTime, MessageId messageId, byte[] value, long valueSize,
+                              long schemaVersion);
+    }
+
+    /** Makes an {@link ExtensionReply}. */
+    @FunctionalInterface
+    public interface ExtensionReplyFactory {
+        ExtensionReply create(long code, String text, byte[] body);
+    }
+
+    /** Makes a {@link SchemaVersion}. */
+    @FunctionalInterface
+    public interface SchemaVersionFactory {
+        SchemaVersion create(long version, SchemaState state);
+    }
+
+    /** Makes a {@link ProtobufSchema}. */
+    @FunctionalInterface
+    public interface ProtobufSchemaFactory {
+        /** {@code files} unmodifiable, in order. */
+        ProtobufSchema create(long version, SchemaState state, String rootMessage, Map<String, String> files);
+    }
+
     /** Makes a {@link TransactionId} from its 12 wire bytes and reads them back. */
     public interface TransactionIdCodec {
         /** Copies the array; throws {@link IllegalArgumentException} for an id that is not valid. */
@@ -111,6 +194,14 @@ public final class Values {
     private static final Slot<AclTableFactory> ACL_TABLE = new Slot<>(AclTable.class);
     private static final Slot<AclChangeReader> ACL_CHANGE = new Slot<>(AclChange.class);
     private static final Slot<TransactionIdCodec> TRANSACTION_ID = new Slot<>(TransactionId.class);
+    private static final Slot<TopicChangeReader> TOPIC_CHANGE = new Slot<>(TopicChange.class);
+    private static final Slot<AlterImpactFactory> ALTER_IMPACT = new Slot<>(AlterImpact.class);
+    private static final Slot<ExtensionChangeReader> EXTENSION_CHANGE = new Slot<>(ExtensionChange.class);
+    private static final Slot<ExtensionImpactFactory> EXTENSION_IMPACT = new Slot<>(ExtensionImpact.class);
+    private static final Slot<SampledMessageFactory> SAMPLED_MESSAGE = new Slot<>(SampledMessage.class);
+    private static final Slot<ExtensionReplyFactory> EXTENSION_REPLY = new Slot<>(ExtensionReply.class);
+    private static final Slot<SchemaVersionFactory> SCHEMA_VERSION = new Slot<>(SchemaVersion.class);
+    private static final Slot<ProtobufSchemaFactory> PROTOBUF_SCHEMA = new Slot<>(ProtobufSchema.class);
 
     private Values() {
     }
@@ -155,6 +246,46 @@ public final class Values {
         TRANSACTION_ID.register(codec);
     }
 
+    /** Called by {@link TopicChange} when its class is initialized. */
+    public static void registerTopicChange(TopicChangeReader reader) {
+        TOPIC_CHANGE.register(reader);
+    }
+
+    /** Called by {@link AlterImpact} when its class is initialized. */
+    public static void registerAlterImpact(AlterImpactFactory factory) {
+        ALTER_IMPACT.register(factory);
+    }
+
+    /** Called by {@link ExtensionChange} when its class is initialized. */
+    public static void registerExtensionChange(ExtensionChangeReader reader) {
+        EXTENSION_CHANGE.register(reader);
+    }
+
+    /** Called by {@link ExtensionImpact} when its class is initialized. */
+    public static void registerExtensionImpact(ExtensionImpactFactory factory) {
+        EXTENSION_IMPACT.register(factory);
+    }
+
+    /** Called by {@link SampledMessage} when its class is initialized. */
+    public static void registerSampledMessage(SampledMessageFactory factory) {
+        SAMPLED_MESSAGE.register(factory);
+    }
+
+    /** Called by {@link ExtensionReply} when its class is initialized. */
+    public static void registerExtensionReply(ExtensionReplyFactory factory) {
+        EXTENSION_REPLY.register(factory);
+    }
+
+    /** Called by {@link SchemaVersion} when its class is initialized. */
+    public static void registerSchemaVersion(SchemaVersionFactory factory) {
+        SCHEMA_VERSION.register(factory);
+    }
+
+    /** Called by {@link ProtobufSchema} when its class is initialized. */
+    public static void registerProtobufSchema(ProtobufSchemaFactory factory) {
+        PROTOBUF_SCHEMA.register(factory);
+    }
+
     /**
      * The limits of a server hello.
      *
@@ -188,6 +319,38 @@ public final class Values {
 
     static TransactionIdCodec transactionId() {
         return TRANSACTION_ID.get();
+    }
+
+    static TopicChangeReader topicChange() {
+        return TOPIC_CHANGE.get();
+    }
+
+    static AlterImpactFactory alterImpact() {
+        return ALTER_IMPACT.get();
+    }
+
+    static ExtensionChangeReader extensionChange() {
+        return EXTENSION_CHANGE.get();
+    }
+
+    static ExtensionImpactFactory extensionImpact() {
+        return EXTENSION_IMPACT.get();
+    }
+
+    static SampledMessageFactory sampledMessage() {
+        return SAMPLED_MESSAGE.get();
+    }
+
+    static ExtensionReplyFactory extensionReply() {
+        return EXTENSION_REPLY.get();
+    }
+
+    static SchemaVersionFactory schemaVersion() {
+        return SCHEMA_VERSION.get();
+    }
+
+    static ProtobufSchemaFactory protobufSchema() {
+        return PROTOBUF_SCHEMA.get();
     }
 
     private static void initialize(Class<?> c) {

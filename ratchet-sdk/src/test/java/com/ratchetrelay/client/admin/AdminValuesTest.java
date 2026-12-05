@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.ratchetrelay.client.internal.impl.TestValues;
+import com.ratchetrelay.client.internal.protocol.TopicAlter;
 
 import java.time.Duration;
 import java.util.Arrays;
@@ -100,5 +101,51 @@ class AdminValuesTest {
         assertThrows(IllegalArgumentException.class, () -> empty.grant("a", "t*x", AclAction.ADMIN));
         assertThrows(NullPointerException.class, () -> empty.grant("a", "t", (AclAction) null));
         assertThrows(IllegalArgumentException.class, () -> empty.removePrincipal(""));
+    }
+
+    @Test
+    void topicChangeIsImmutableAndChecksItsValues() {
+        TopicInfo topic = TestValues.topic("orders", 0x80000003L, 1);
+        TopicChange empty = TopicChange.from(topic);
+        assertEquals(0, TestValues.mask(empty));
+        assertEquals("orders", TestValues.name(empty));
+        assertEquals(0x80000003L, TestValues.expectedVersion(empty));
+
+        TopicChange week = empty.retention(Retention.of(Duration.ofDays(7)));
+        assertEquals(0, TestValues.mask(empty));
+        assertEquals(TopicAlter.RETENTION, TestValues.mask(week));
+        assertEquals(Duration.ofDays(7).toMillis(), TestValues.retentionMs(week));
+
+        TopicChange all = week.maxMessageBytes(0xFFFFFFFFL).segmentBytes(1L << 33).retention(Retention.forever());
+        assertEquals(TopicAlter.MASK_ALL, TestValues.mask(all));
+        assertEquals(0L, TestValues.retentionMs(all));
+        assertEquals(0xFFFFFFFFL, TestValues.maxMessageBytes(all));
+        assertEquals(1L << 33, TestValues.segmentBytes(all));
+        assertTrue(all.toString().contains("retention forever"), all.toString());
+
+        assertThrows(IllegalArgumentException.class, () -> empty.retention(Retention.serverDefault()));
+        assertThrows(IllegalArgumentException.class, () -> empty.maxMessageBytes(0));
+        assertThrows(IllegalArgumentException.class, () -> empty.maxMessageBytes(0x100000000L));
+        assertThrows(IllegalArgumentException.class, () -> empty.segmentBytes(0));
+        assertThrows(NullPointerException.class, () -> empty.retention(null));
+    }
+
+    @Test
+    void extensionChangeIsImmutableAndChecksItsNames() {
+        ExtensionChange empty = ExtensionChange.from(TestValues.topic("orders", 1, 0x80000002L));
+        assertEquals(0x80000002L, TestValues.expectedVersion(empty));
+        ExtensionChange change = empty.enable("rr_protobuf", "audit").disable("old");
+        assertEquals(Collections.emptyList(), TestValues.enable(empty));
+        assertEquals(Arrays.asList("rr_protobuf", "audit"), TestValues.enable(change));
+        assertEquals(Collections.singletonList("old"), TestValues.disable(change));
+
+        assertThrows(IllegalArgumentException.class, () -> change.disable("audit"));
+        assertThrows(IllegalArgumentException.class, () -> change.enable("old"));
+        assertThrows(IllegalArgumentException.class, () -> empty.enable("a", "a"));
+        assertThrows(IllegalArgumentException.class, () -> empty.enable("Bad"));
+        assertThrows(IllegalArgumentException.class, () -> empty.enable());
+        assertThrows(IllegalArgumentException.class,
+            () -> empty.enable("e1", "e2", "e3", "e4", "e5", "e6", "e7", "e8", "e9"));
+        assertEquals(8, TestValues.enable(empty.enable("e1", "e2", "e3", "e4", "e5", "e6", "e7", "e8")).size());
     }
 }

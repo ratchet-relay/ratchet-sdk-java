@@ -11,7 +11,8 @@ import java.util.Optional;
  * <p>A list is read one topic per request; when topics come or go during a read, it starts again,
  * up to 5 times.
  *
- * <p>Changes go to the leader of the cluster group; reads go to any node and show that node's view.
+ * <p>Changes go to the leader of the cluster group; reads and samples go to any node and show that
+ * node's view.
  */
 public interface Topics {
 
@@ -75,4 +76,77 @@ public interface Topics {
      * @return what a drop would remove now
      */
     DropImpact previewDrop(String name);
+
+    /**
+     * Changes settings of a topic. A reduction (a shorter retention, a smaller max message or segment)
+     * is applied without a confirmation step; {@link #previewAlter(TopicChange)} shows what it would do.
+     *
+     * @param change the change, with at least one setting
+     * @return what the change did
+     * @throws IllegalArgumentException when the change sets nothing
+     * @throws com.ratchetrelay.client.exception.StaleVersionException when the settings changed since
+     *                                                                 the snapshot the change was
+     *                                                                 built from
+     * @throws com.ratchetrelay.client.exception.ServerException with {@code UNKNOWN_TOPIC} when there is
+     *                                                           no such topic, {@code DENIED} without
+     *                                                           admin on the name
+     */
+    AlterImpact alter(TopicChange change);
+
+    /**
+     * Reports what {@link #alter(TopicChange)} would do, and changes nothing.
+     *
+     * @param change the change, with at least one setting
+     * @return what the change would do now
+     * @throws IllegalArgumentException when the change sets nothing
+     */
+    AlterImpact previewAlter(TopicChange change);
+
+    /**
+     * Enables or disables extensions on a topic.
+     *
+     * @param change the change, with at least one name
+     * @return what the change did
+     * @throws IllegalArgumentException when the change names no extension
+     * @throws com.ratchetrelay.client.exception.StaleVersionException when the extensions changed since
+     *                                                                 the snapshot the change was
+     *                                                                 built from
+     * @throws com.ratchetrelay.client.exception.ServerException with {@code EXT_MISSING} when a node
+     *                                                           does not have an extension to enable
+     *                                                           loaded
+     */
+    ExtensionImpact changeExtensions(ExtensionChange change);
+
+    /**
+     * Reports what {@link #changeExtensions(ExtensionChange)} would do, and changes nothing.
+     *
+     * @param change the change, with at least one name
+     * @return what the change would do now
+     * @throws IllegalArgumentException when the change names no extension
+     */
+    ExtensionImpact previewExtensions(ExtensionChange change);
+
+    /**
+     * Reads one committed message of a topic, to show what it holds, with the server's default byte
+     * budget (its batch size). It needs {@code consume} on the topic and moves no cursor.
+     *
+     * @param name the topic name
+     * @return a message, or empty when the topic has none
+     * @throws com.ratchetrelay.client.exception.ServerException with {@code UNKNOWN_TOPIC} when there is
+     *                                                           no such topic
+     */
+    Optional<SampledMessage> sample(String name);
+
+    /**
+     * Reads one committed message of a topic. The budget counts the message's key, headers and value
+     * (the server caps it at its own batch limit); the value is left out when it does not fit.
+     *
+     * @param name        the topic name
+     * @param budgetBytes the most bytes of key, headers and value to send, 1 or more
+     * @return a message, or empty when the topic has none
+     * @throws IllegalArgumentException when the budget is not positive
+     * @throws com.ratchetrelay.client.exception.ServerException with {@code LIMIT} when the key and
+     *                                                           headers alone pass the budget
+     */
+    Optional<SampledMessage> sample(String name, int budgetBytes);
 }
