@@ -13,6 +13,7 @@
 
 #include "ratchet/core/endian.h"
 #include "ratchet/format/acl.h"
+#include "ratchet/format/record.h"
 #include "ratchet/net/client_frame.h"
 #include "ratchet/net/frame.h"
 
@@ -294,6 +295,137 @@ int main(void)
 	ar.version = 9ull;
 	rr_net_acl_rule_encode(&ar, body, &n);
 	frame("acl_rule_end", RR_NET_FRAME_ACL_RULE, body, n);
+
+	/* begin: request 17, topic orders.v1 */
+	rr_net_begin_t bg;
+	memset(&bg, 0, sizeof(bg));
+	bg.request_id = 17u;
+	strcpy(bg.topic, "orders.v1");
+	if (rr_net_begin_encode(&bg, body, &n) != RR_OK) {
+		return 1;
+	}
+	frame("begin", RR_NET_FRAME_BEGIN, body, n);
+
+	/* begin_ok: request 17, timeout 0x80007530 ms (high bit set) */
+	rr_net_begin_ok_t bok = {17u, 0x80007530u};
+	rr_net_begin_ok_encode(&bok, body);
+	frame("begin_ok", RR_NET_FRAME_BEGIN_OK, body, RR_NET_BEGIN_OK_BYTES);
+
+	/* publish_txn: request 18, IN_TXN, ack COMMIT, two messages to orders.v1: id 01..10 with value
+	 * "abc", id f0..ff with an empty value */
+	{
+		rr_net_publish_t ph = {18u, RR_NET_PUBLISH_IN_TXN, RR_NET_ACK_COMMIT, 2u};
+		rr_record_t rec;
+		size_t pos = RR_NET_PUBLISH_FIXED;
+		size_t m = 0;
+
+		rr_net_publish_head_encode(&ph, body);
+		memset(&rec, 0, sizeof(rec));
+		for (int i = 0; i < 16; i++) {
+			rec.idem_key[i] = (uint8_t) (i + 1);
+		}
+		rec.value = (const uint8_t *) "abc";
+		rec.value_len = 3u;
+		if (rr_net_publish_msg_encode("orders.v1", &rec, body + pos, sizeof(body) - pos, &m) != RR_OK) {
+			return 1;
+		}
+		pos += m;
+		memset(&rec, 0, sizeof(rec));
+		for (int i = 0; i < 16; i++) {
+			rec.idem_key[i] = (uint8_t) (0xF0 + i);
+		}
+		if (rr_net_publish_msg_encode("orders.v1", &rec, body + pos, sizeof(body) - pos, &m) != RR_OK) {
+			return 1;
+		}
+		pos += m;
+		frame("publish_txn", RR_NET_FRAME_PUBLISH, body, pos);
+	}
+
+	/* publish_alone_none: request 19, ALONE, ack NONE, one message to t: id 01..10, value 0x00 0xff */
+	{
+		rr_net_publish_t ph = {19u, RR_NET_PUBLISH_ALONE, RR_NET_ACK_NONE, 1u};
+		rr_record_t rec;
+		static const uint8_t val[2] = {0x00, 0xFF};
+		size_t m = 0;
+
+		rr_net_publish_head_encode(&ph, body);
+		memset(&rec, 0, sizeof(rec));
+		for (int i = 0; i < 16; i++) {
+			rec.idem_key[i] = (uint8_t) (i + 1);
+		}
+		rec.value = val;
+		rec.value_len = 2u;
+		if (rr_net_publish_msg_encode("t", &rec, body + RR_NET_PUBLISH_FIXED,
+		                              sizeof(body) - RR_NET_PUBLISH_FIXED, &m) != RR_OK) {
+			return 1;
+		}
+		frame("publish_alone_none", RR_NET_FRAME_PUBLISH, body, RR_NET_PUBLISH_FIXED + m);
+	}
+
+	/* publish_ok: request 18, statuses OK, CONFLICT */
+	{
+		const uint8_t st[2] = {RR_NET_MSG_OK, RR_NET_MSG_CONFLICT};
+		rr_net_publish_ok_encode(18u, st, 2u, body, &n);
+		frame("publish_ok", RR_NET_FRAME_PUBLISH_OK, body, n);
+	}
+
+	/* commit_open: request 20, the open transaction (zero id) */
+	rr_net_txn_ref_t ref;
+	memset(&ref, 0, sizeof(ref));
+	ref.request_id = 20u;
+	rr_net_txn_ref_encode(&ref, body);
+	frame("commit_open", RR_NET_FRAME_COMMIT, body, RR_NET_COMMIT_BYTES);
+
+	/* commit_id: request 21, group 0x80000002, index 0x0102030405060708 */
+	ref.request_id = 21u;
+	rr_net_txn_id_make(0x80000002u, 0x0102030405060708ull, ref.id);
+	rr_net_txn_ref_encode(&ref, body);
+	frame("commit_id", RR_NET_FRAME_COMMIT, body, RR_NET_COMMIT_BYTES);
+
+	/* rollback_id: request 22, the same id */
+	ref.request_id = 22u;
+	rr_net_txn_ref_encode(&ref, body);
+	frame("rollback_id", RR_NET_FRAME_ROLLBACK, body, RR_NET_ROLLBACK_BYTES);
+
+	/* commit_ok: request 20, index 0x8000000000000042 */
+	rr_net_commit_ok_t cok = {20u, 0x8000000000000042ull};
+	rr_net_commit_ok_encode(&cok, body);
+	frame("commit_ok", RR_NET_FRAME_COMMIT_OK, body, RR_NET_COMMIT_OK_BYTES);
+
+	/* rollback_ok: request 22 */
+	rr_net_rollback_ok_encode(22u, body);
+	frame("rollback_ok", RR_NET_FRAME_ROLLBACK_OK, body, RR_NET_ROLLBACK_OK_BYTES);
+
+	/* prepare: request 23 */
+	rr_net_prepare_encode(23u, body);
+	frame("prepare", RR_NET_FRAME_PREPARE, body, RR_NET_PREPARE_BYTES);
+
+	/* prepare_ok: request 23, group 0x80000002, index 0x0102030405060708 */
+	ref.request_id = 23u;
+	rr_net_prepare_ok_encode(&ref, body);
+	frame("prepare_ok", RR_NET_FRAME_PREPARE_OK, body, RR_NET_PREPARE_OK_BYTES);
+
+	/* ext_rejected: request 24, code 0x80000007, rr_protobuf, "field 3: wrong wire type" */
+	rr_net_ext_rejected_t xr;
+	memset(&xr, 0, sizeof(xr));
+	xr.request_id = 24u;
+	xr.code = 0x80000007u;
+	strcpy(xr.ext, "rr_protobuf");
+	strcpy(xr.text, "field 3: wrong wire type");
+	if (rr_net_ext_rejected_encode(&xr, body, &n) != RR_OK) {
+		return 1;
+	}
+	frame("ext_rejected", RR_NET_FRAME_EXT_REJECTED, body, n);
+
+	/* ext_rejected_no_text: request 25, code 1, audit, no text */
+	memset(&xr, 0, sizeof(xr));
+	xr.request_id = 25u;
+	xr.code = 1u;
+	strcpy(xr.ext, "audit");
+	if (rr_net_ext_rejected_encode(&xr, body, &n) != RR_OK) {
+		return 1;
+	}
+	frame("ext_rejected_no_text", RR_NET_FRAME_EXT_REJECTED, body, n);
 
 	/* Headers: what the C decoder accepts and refuses. */
 	header(1, RR_NET_FRAME_SERVER_HELLO, 0, 0, 36);

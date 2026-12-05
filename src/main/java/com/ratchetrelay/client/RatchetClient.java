@@ -3,6 +3,9 @@ package com.ratchetrelay.client;
 import com.ratchetrelay.client.admin.Admin;
 import com.ratchetrelay.client.internal.impl.ClientImpl;
 import com.ratchetrelay.client.internal.net.ServerIdentity;
+import com.ratchetrelay.client.messaging.Message;
+import com.ratchetrelay.client.messaging.Session;
+import com.ratchetrelay.client.messaging.TransactionId;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -19,6 +22,7 @@ import java.util.Objects;
  *         .build()) {
  *     ServerLimits limits = client.serverLimits();
  *     TopicInfo topic = client.admin().topics().create("orders", TopicOptions.defaults());
+ *     client.send("orders", Message.of(MessageId.random(), value));
  * }
  * }</pre>
  */
@@ -32,6 +36,54 @@ public interface RatchetClient extends AutoCloseable {
     static Builder builder() {
         return new Builder();
     }
+
+    /**
+     * Publishes a message on its own, with no reply: fire and forget. It goes to the leader of the
+     * topic's data group. A node that does not lead it redirects, and the client sends the message
+     * again from a background thread. The server drops a message it refuses (unknown topic, no
+     * {@code publish} right, an extension's check) without a word, and the client logs a warning for
+     * one it could not send again. Use a {@link Session} to know the outcome.
+     *
+     * @param topic   the topic
+     * @param message the message
+     * @throws IllegalArgumentException when the topic name is not valid, or the message is larger than
+     *                                  the server takes
+     * @throws com.ratchetrelay.client.exception.ConnectionException when no node can be reached or the
+     *                                                               write fails
+     * @throws IllegalStateException    when the client is closed
+     */
+    void send(String topic, Message message);
+
+    /**
+     * Opens a session for transactions. It connects at its first publish, on a connection of its own.
+     *
+     * @return a new session; close it when done
+     * @throws IllegalStateException when the client is closed
+     */
+    Session openSession();
+
+    /**
+     * Commits a prepared transaction. Any client with the certificate that prepared it may decide it,
+     * as may an admin. A repeat of the same decision succeeds again.
+     *
+     * @param id the id from {@link Session#prepare()}
+     * @throws com.ratchetrelay.client.exception.ServerException with {@code TXN_ABORTED} when it was
+     *         rolled back, {@code TXN_UNKNOWN} when the server does not know the id
+     * @throws com.ratchetrelay.client.exception.ConnectionException when no reply came: the outcome is
+     *                                                               unknown; commit again
+     */
+    void commitPrepared(TransactionId id);
+
+    /**
+     * Rolls back a prepared transaction. A repeat of the same decision succeeds again.
+     *
+     * @param id the id from {@link Session#prepare()}
+     * @throws com.ratchetrelay.client.exception.ServerException with {@code TXN_COMMITTED} when it was
+     *         committed, {@code TXN_UNKNOWN} when the server does not know the id
+     * @throws com.ratchetrelay.client.exception.ConnectionException when no reply came: the outcome is
+     *                                                               unknown; roll back again
+     */
+    void rollbackPrepared(TransactionId id);
 
     /**
      * The limits the server sent when this client connected.

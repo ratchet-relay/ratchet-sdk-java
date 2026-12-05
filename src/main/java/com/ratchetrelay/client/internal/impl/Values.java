@@ -9,6 +9,7 @@ import com.ratchetrelay.client.admin.DropImpact;
 import com.ratchetrelay.client.admin.Retention;
 import com.ratchetrelay.client.admin.TopicInfo;
 import com.ratchetrelay.client.internal.protocol.AclFrames;
+import com.ratchetrelay.client.messaging.TransactionId;
 import com.ratchetrelay.client.internal.protocol.ServerHello;
 
 import java.time.Duration;
@@ -66,6 +67,15 @@ public final class Values {
         List<AclFrames.Row> rows(AclChange change);
     }
 
+    /** Makes a {@link TransactionId} from its 12 wire bytes and reads them back. */
+    public interface TransactionIdCodec {
+        /** Copies the array; throws {@link IllegalArgumentException} for an id that is not valid. */
+        TransactionId fromWire(byte[] id);
+
+        /** A copy of the 12 bytes. */
+        byte[] toWire(TransactionId id);
+    }
+
     /** One registered factory, filled by the static initializer of its owner. */
     private static final class Slot<T> {
         private final Class<?> owner;
@@ -100,6 +110,7 @@ public final class Values {
     private static final Slot<AclRuleFactory> ACL_RULE = new Slot<>(AclRule.class);
     private static final Slot<AclTableFactory> ACL_TABLE = new Slot<>(AclTable.class);
     private static final Slot<AclChangeReader> ACL_CHANGE = new Slot<>(AclChange.class);
+    private static final Slot<TransactionIdCodec> TRANSACTION_ID = new Slot<>(TransactionId.class);
 
     private Values() {
     }
@@ -139,6 +150,11 @@ public final class Values {
         ACL_CHANGE.register(reader);
     }
 
+    /** Called by {@link TransactionId} when its class is initialized. */
+    public static void registerTransactionId(TransactionIdCodec codec) {
+        TRANSACTION_ID.register(codec);
+    }
+
     /**
      * The limits of a server hello.
      *
@@ -168,6 +184,10 @@ public final class Values {
 
     static AclChangeReader aclChange() {
         return ACL_CHANGE.get();
+    }
+
+    static TransactionIdCodec transactionId() {
+        return TRANSACTION_ID.get();
     }
 
     private static void initialize(Class<?> c) {

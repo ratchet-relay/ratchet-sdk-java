@@ -9,15 +9,19 @@ import java.io.DataInputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetAddress;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLServerSocket;
 import javax.net.ssl.SSLSocket;
 
 /**
- * A TLS server on 127.0.0.1 that runs a script for each client, in turn, to play a node in tests.
- * With one script it takes one client; with more, the n-th connection runs the n-th script.
+ * A TLS server on 127.0.0.1 that runs a script for each client to play a node in tests. With one
+ * script it takes one client; with more, the n-th connection runs the n-th script. Each script runs
+ * on its own thread, so a client may hold several connections at once (a session has its own).
  */
 public final class FakeServer implements AutoCloseable {
 
@@ -95,15 +99,29 @@ public final class FakeServer implements AutoCloseable {
         server.setNeedClientAuth(true);
         server.setEnabledProtocols(protocols);
         thread = new Thread(() -> {
+            List<CompletableFuture<Void>> runs = new ArrayList<>();
             try {
                 for (Script script : scripts) {
-                    try (SSLSocket s = (SSLSocket) server.accept()) {
-                        script.run(new Peer(s));
-                    }
+                    SSLSocket s = (SSLSocket) server.accept();
+                    CompletableFuture<Void> run = new CompletableFuture<>();
+                    runs.add(run);
+                    Thread t = new Thread(() -> {
+                        try (SSLSocket socket = s) {
+                            script.run(new Peer(socket));
+                            run.complete(null);
+                        } catch (Throwable failure) {
+                            run.completeExceptionally(failure);
+                        }
+                    }, "fake-server-" + runs.size());
+                    t.setDaemon(true);
+                    t.start();
                 }
+                CompletableFuture.allOf(runs.toArray(new CompletableFuture<?>[0])).join();
                 done.complete(null);
             } catch (Throwable t) {
-                done.completeExceptionally(t);
+                Throwable cause = t instanceof CompletionException && t.getCause() != null
+                    ? t.getCause() : t;
+                done.completeExceptionally(cause);
             }
         }, "fake-server");
         thread.setDaemon(true);

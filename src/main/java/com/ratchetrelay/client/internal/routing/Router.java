@@ -22,9 +22,13 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -44,6 +48,15 @@ import javax.net.ssl.SSLContext;
  * Requests that any node answers go to the primary node: the first of the builder's nodes that took
  * a connection. Requests for the cluster group leader go to the last node known to lead it (learnt
  * from redirects and answers), else to the primary node, which redirects them.
+ *
+ * <p>Publishes go to the leader of the topic's data group. The router remembers that node per topic
+ * (learnt from redirects and answers) and else sends to the primary node, which redirects. A
+ * publish with no reply ({@link #sendNoReply}) is kept in a {@link ResendBuffer} for a while: a
+ * {@code REDIRECT} that names it sends it again, from a background thread, to the node it names.
+ *
+ * <p>A session gets connections of its own ({@link #openSessionConnection}), since the server keeps
+ * one open transaction per connection. They are not shared and not used for other requests; the
+ * router closes them when it closes.
  *
  * <p>The reference is the server's {@code src/client/client_request.c}. Unlike it, a
  * {@code NO_LEADER} is thrown (retryable), not retried here.
@@ -104,7 +117,17 @@ public final class Router implements FrameHandler {
     private final Duration requestTimeout;
     private final int maxRedirects;
 
+    /** Most topics whose leader is remembered; the map is emptied when it passes this. */
+    static final int TOPIC_LEADERS_MAX = 10_000;
+
     private final Map<NodeAddress, Connection> connections = new ConcurrentHashMap<>();
+    private final Set<Connection> sessionConnections = ConcurrentHashMap.newKeySet();
+    private final Map<String, NodeAddress> topicLeaders = new ConcurrentHashMap<>();
+    private final ResendBuffer resendBuffer;
+    /** Guards {@link #resender}; never held during network I/O, so a reader thread may take it. */
+    private final ReentrantLock resenderLock = new ReentrantLock();
+    /** Sends redirected no-reply publishes again; made at the first one. */
+    private ExecutorService resender;
     private final Map<Integer, Pending> pending = new ConcurrentHashMap<>();
     /** Held while a connection opens or the router closes: never {@code synchronized} (virtual threads). */
     private final ReentrantLock openLock = new ReentrantLock();
@@ -123,6 +146,7 @@ public final class Router implements FrameHandler {
         this.connectTimeout = connectTimeout;
         this.requestTimeout = requestTimeout;
         this.maxRedirects = maxRedirects;
+        this.resendBuffer = new ResendBuffer(requestTimeout.toNanos());
     }
 
     /**
@@ -240,6 +264,244 @@ public final class Router implements FrameHandler {
         }
     }
 
+    /**
+     * Sends a request on one connection and waits for its reply, whatever its type: the caller
+     * handles {@code REDIRECT}, {@code ERROR} and the rest. Sessions use it on their own connection.
+     *
+     * @param c    the connection
+     * @param what what the request does, for messages
+     * @param type the request frame type
+     * @param body makes the body for a request id
+     * @return the reply
+     * @throws ConnectionException when no reply comes in the request timeout or the connection is lost
+     */
+    public Reply exchangeOn(Connection c, String what, int type, IntFunction<byte[]> body) {
+        return exchange(c, what, type, body, System.nanoTime() + requestTimeout.toNanos());
+    }
+
+    /**
+     * Where a {@code REDIRECT} points, mapped by the {@link AddressResolver}.
+     *
+     * @param from the connection it came on; closed when the address is malformed
+     * @param body the body of the {@code REDIRECT}
+     * @return the address to dial
+     * @throws ConnectionException when the redirect is malformed
+     */
+    public NodeAddress redirectTarget(Connection from, byte[] body) {
+        return follow(from, Redirect.decode(body));
+    }
+
+    /**
+     * The exception for an {@code ERROR} reply.
+     *
+     * @param node the node that sent it
+     * @param what what was refused
+     * @param body the body of the {@code ERROR}
+     * @return a {@link ServerException}, or a {@link StaleVersionException} for a version code
+     */
+    public static RatchetException refusal(NodeAddress node, String what, byte[] body) {
+        return refused(node, what, ErrorFrame.decode(body));
+    }
+
+    /**
+     * The most redirects one request may follow.
+     *
+     * @return the limit from the builder
+     */
+    public int maxRedirects() {
+        return maxRedirects;
+    }
+
+    /**
+     * The node last known to lead the data group of a topic.
+     *
+     * @param topic the topic
+     * @return the node, or null when not known
+     */
+    public NodeAddress topicLeader(String topic) {
+        return topicLeaders.get(topic);
+    }
+
+    /**
+     * Remembers the node that leads the data group of a topic, or forgets it.
+     *
+     * @param topic the topic
+     * @param node  the node, or null to forget
+     */
+    public void topicLeader(String topic, NodeAddress node) {
+        if (node == null) {
+            topicLeaders.remove(topic);
+            return;
+        }
+        if (topicLeaders.size() >= TOPIC_LEADERS_MAX && !topicLeaders.containsKey(topic)) {
+            topicLeaders.clear();
+        }
+        topicLeaders.put(topic, node);
+    }
+
+    /**
+     * Sends a {@code PUBLISH} that has no reply to the leader of the topic's group, or to the primary
+     * node when the leader is not known. A {@code REDIRECT} for it sends it again later, from a
+     * background thread; when that fails the message is lost and a warning is logged.
+     *
+     * @param topic the topic
+     * @param what  what the request does, for log messages
+     * @param body  makes the body for a request id; called again for each redirect
+     * @param bytes the size of the value, which the resend buffer counts
+     * @throws ConnectionException when no node can be reached or the write fails
+     */
+    public void sendNoReply(String topic, String what, IntFunction<byte[]> body, long bytes) {
+        NodeAddress hint = topicLeaders.get(topic);
+        Connection c = null;
+        if (hint != null) {
+            try {
+                c = connectionTo(hint);
+            } catch (ConnectionException e) {
+                LOG.log(System.Logger.Level.DEBUG, "cannot reach {0}, the last known leader of topic {1}: {2}", hint,
+                    topic, e.getMessage());
+                topicLeaders.remove(topic, hint);
+            }
+        }
+        if (c == null) {
+            c = primaryConnection();
+        }
+        sendBuffered(c, new ResendBuffer.Entry(topic, what, body, bytes, c, 0));
+    }
+
+    private void sendBuffered(Connection c, ResendBuffer.Entry e) {
+        int id = nextRequestId();
+        resendBuffer.add(id, e);
+        try {
+            c.send(FrameType.PUBLISH, e.body.apply(id));
+        } catch (RuntimeException failure) {
+            resendBuffer.remove(id);
+            throw failure;
+        }
+    }
+
+    /** Called on a reader thread for a {@code REDIRECT} that no caller waits for. */
+    private boolean redirectNoReply(Connection from, int id, byte[] body) {
+        ResendBuffer.Entry e = resendBuffer.take(id, from);
+        if (e == null) {
+            return false;
+        }
+        if (e.redirects >= maxRedirects) {
+            LOG.log(System.Logger.Level.WARNING, "lost a message: {0} was redirected more than {1} times", e.what,
+                maxRedirects);
+            return true;
+        }
+        NodeAddress target;
+        try {
+            target = redirectTarget(from, body);
+        } catch (ConnectionException failure) {
+            LOG.log(System.Logger.Level.WARNING, "lost a message: {0}: {1}", e.what, failure.getMessage());
+            return true;
+        }
+        topicLeader(e.topic, target);
+        ExecutorService r = resender();
+        if (r == null) {
+            LOG.log(System.Logger.Level.DEBUG, "lost a message: {0}: the client is closed", e.what);
+            return true;
+        }
+        try {
+            r.execute(() -> resend(e, target));
+        } catch (RejectedExecutionException closed) {
+            LOG.log(System.Logger.Level.DEBUG, "lost a message: {0}: the client is closed", e.what);
+        }
+        return true;
+    }
+
+    private void resend(ResendBuffer.Entry e, NodeAddress target) {
+        try {
+            Connection c = connectionTo(target);
+            sendBuffered(c, e.resentOn(c));
+        } catch (RuntimeException failure) {
+            LOG.log(System.Logger.Level.WARNING, "lost a message: {0}, redirected to {1}: {2}", e.what, target,
+                failure.getMessage());
+        }
+    }
+
+    private ExecutorService resender() {
+        resenderLock.lock();
+        try {
+            if (closed) {
+                return null;
+            }
+            if (resender == null) {
+                resender = Executors.newSingleThreadExecutor(task -> {
+                    Thread t = new Thread(task, "ratchet-resend");
+                    t.setDaemon(true);
+                    return t;
+                });
+            }
+            return resender;
+        } finally {
+            resenderLock.unlock();
+        }
+    }
+
+    /**
+     * Opens a connection for a session: not shared, not kept for other requests. It goes to the node,
+     * or else to the primary node, or else to the first seed that answers.
+     *
+     * @param node the node, or null for the primary node
+     * @return the open connection
+     * @throws ConnectionException   when the node cannot be reached
+     * @throws IllegalStateException when the router is closed
+     */
+    public Connection openSessionConnection(NodeAddress node) {
+        checkOpen();
+        Connection c;
+        if (node != null) {
+            c = Connection.open(node, context, identity, connectTimeout, this);
+        } else {
+            c = openFirstAnswering();
+        }
+        openLock.lock();
+        try {
+            if (closed) {
+                c.close();
+                throw new IllegalStateException("the client is closed");
+            }
+            sessionConnections.add(c);
+        } finally {
+            openLock.unlock();
+        }
+        if (!c.isOpen()) {
+            // Lost before it was added: onClosed found nothing to remove.
+            sessionConnections.remove(c);
+        }
+        return c;
+    }
+
+    private Connection openFirstAnswering() {
+        List<NodeAddress> order = new ArrayList<>();
+        NodeAddress p = primary;
+        if (p != null) {
+            order.add(p);
+        }
+        for (NodeAddress s : seeds) {
+            if (!s.equals(p)) {
+                order.add(s);
+            }
+        }
+        ConnectionException last = null;
+        for (NodeAddress node : order) {
+            try {
+                return Connection.open(node, context, identity, connectTimeout, this);
+            } catch (ConnectionException e) {
+                if (last != null) {
+                    e.addSuppressed(last);
+                }
+                last = e;
+            }
+        }
+        if (order.size() == 1) {
+            throw last;
+        }
+        throw new ConnectionException("cannot connect to any node of " + order + ": " + last.getMessage(), last);
+    }
+
     private NodeAddress follow(Connection from, Redirect redirect) {
         NodeAddress advertised;
         try {
@@ -268,11 +530,16 @@ public final class Router implements FrameHandler {
         return new ServerException(code, e.code(), message);
     }
 
-    private Reply exchange(Connection c, String what, int type, IntFunction<byte[]> body, long deadline) {
+    private int nextRequestId() {
         int id = nextId.getAndIncrement();
         if (id == 0) {
             id = nextId.getAndIncrement();
         }
+        return id;
+    }
+
+    private Reply exchange(Connection c, String what, int type, IntFunction<byte[]> body, long deadline) {
+        int id = nextRequestId();
         Pending p = new Pending(c);
         pending.put(id, p);
         try {
@@ -379,6 +646,15 @@ public final class Router implements FrameHandler {
         return c;
     }
 
+    /**
+     * Tells whether {@link #close()} was called.
+     *
+     * @return {@code true} once closed
+     */
+    public boolean isClosed() {
+        return closed;
+    }
+
     private void checkOpen() {
         if (closed) {
             throw new IllegalStateException("the client is closed");
@@ -396,6 +672,10 @@ public final class Router implements FrameHandler {
             return;
         }
         Pending p = pending.get(id);
+        if ((p == null || p.connection != connection) && type == FrameType.REDIRECT
+            && redirectNoReply(connection, id, body)) {
+            return;
+        }
         if (p == null || p.connection != connection) {
             // A reply that came after its request timed out, or a frame this client does not use yet.
             LOG.log(System.Logger.Level.DEBUG, "dropped a {0} frame for request {1} from {2}: nobody waits for it",
@@ -408,6 +688,7 @@ public final class Router implements FrameHandler {
     @Override
     public void onClosed(Connection connection, RatchetException cause) {
         connections.remove(connection.address(), connection);
+        sessionConnections.remove(connection);
         RatchetException failure = cause != null ? cause
             : new ConnectionException("the connection to " + connection.address() + " is closed");
         for (Pending p : pending.values()) {
@@ -423,6 +704,7 @@ public final class Router implements FrameHandler {
      */
     public void close() {
         List<Connection> open;
+        ExecutorService r;
         openLock.lock();
         try {
             if (closed) {
@@ -430,8 +712,18 @@ public final class Router implements FrameHandler {
             }
             closed = true;
             open = new ArrayList<>(connections.values());
+            open.addAll(sessionConnections);
         } finally {
             openLock.unlock();
+        }
+        resenderLock.lock();
+        try {
+            r = resender;
+        } finally {
+            resenderLock.unlock();
+        }
+        if (r != null) {
+            r.shutdownNow();
         }
         for (Connection c : open) {
             c.close();

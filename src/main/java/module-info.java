@@ -8,4 +8,5 @@ module com.ratchetrelay.client {
     exports com.ratchetrelay.client;
     exports com.ratchetrelay.client.admin;
     exports com.ratchetrelay.client.exception;
+    exports com.ratchetrelay.client.messaging;
 }
