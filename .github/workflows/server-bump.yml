@@ -4,10 +4,13 @@
 # integration tests, so a server change that breaks the SDK does not land.
 name: Bump ratchet-server
 
-on:
-  repository_dispatch:
-    types: [ratchet-server-pushed]
-  workflow_dispatch:
+# Disabled until the repositories are public (merge queue). To turn back on, restore the
+# commented triggers below and drop the workflow_dispatch line.
+on: workflow_dispatch
+# on:
+#   repository_dispatch:
+#     types: [ratchet-server-pushed]
+#   workflow_dispatch:
 
 permissions:
   contents: read

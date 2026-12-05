@@ -3,9 +3,12 @@
 # main alone. The tagged commit must be on main, so it went through the merge queue.
 name: Release
 
-on:
-  push:
-    tags: ['v*']
+# Disabled until the repositories are public (merge queue). To turn back on, restore the
+# commented triggers below and drop the workflow_dispatch line.
+on: workflow_dispatch
+# on:
+#   push:
+#     tags: ['v*']
 
 permissions:
   contents: read

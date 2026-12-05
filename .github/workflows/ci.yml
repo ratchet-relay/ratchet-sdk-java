@@ -5,10 +5,13 @@
 # job of the event passed or was skipped, so the same check name works for both events.
 name: CI
 
-on:
-  pull_request:
-  merge_group:
-    types: [checks_requested]
+# Disabled until the repositories are public (merge queue). To turn back on, restore the
+# commented triggers below and drop the workflow_dispatch line.
+on: workflow_dispatch
+# on:
+#   pull_request:
+#   merge_group:
+#     types: [checks_requested]
 
 permissions:
   contents: read
