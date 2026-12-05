@@ -1,0 +1,172 @@
+# Pull requests run the unit tests. The merge queue runs every test, the integration tests (*IT)
+# against an rrd built from the server commit in .github/ratchet-server.ref.
+#
+# Make only "CI result" a required check (with "Require merge queue" on main): it passes when every
+# job of the event passed or was skipped, so the same check name works for both events.
+name: CI
+
+on:
+  pull_request:
+  merge_group:
+    types: [checks_requested]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  unit:
+    name: unit (Java ${{ matrix.java }}${{ matrix.profile && format(', {0}', matrix.profile) || '' }})
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - java: 17
+          - java: 21
+          - java: 25
+          - java: 17
+            profile: boot-4.1
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+          cache: maven
+
+      - name: Build and run the unit tests
+        run: ./mvnw -B -ntp clean verify -DskipITs ${{ matrix.profile && format('-P{0}', matrix.profile) || '' }}
+
+  rrd:
+    name: build rrd
+    if: github.event_name == 'merge_group'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # The server needs OpenSSL 3.5: Debian trixie has it, the Ubuntu runner does not.
+    container: debian:trixie-slim
+    steps:
+      - name: Install packages
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            build-essential cmake ninja-build libssl-dev openssl ca-certificates git
+
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/ratchet-server.ref
+          sparse-checkout-cone-mode: false
+
+      - name: Read the server commit
+        id: ref
+        run: echo "sha=$(tr -d '[:space:]' < .github/ratchet-server.ref)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore a build of this commit
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: rrd.tar
+          key: rrd-trixie-${{ steps.ref.outputs.sha }}
+
+      - name: Check out ratchet-server
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: ratchet-relay/ratchet-server
+          ref: ${{ steps.ref.outputs.sha }}
+          path: ratchet-server
+          # Reading a private server repo needs a token; github.token reads a public one.
+          token: ${{ secrets.RATCHET_CI_TOKEN || github.token }}
+
+      - name: Build rrd, rr_certgen and rr_protobuf
+        if: steps.cache.outputs.cache-hit != 'true'
+        # rr_certgen is a bash script that configure writes; it is not a build target.
+        run: |
+          cmake -S ratchet-server -B ratchet-server/build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build ratchet-server/build --target rrd rr_protobuf
+          tar -cf rrd.tar \
+            ratchet-server/build/rrd \
+            ratchet-server/build/tools/rr_certgen \
+            ratchet-server/build/src/extension/rr_protobuf/rr_protobuf.so
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rrd
+          path: rrd.tar
+          retention-days: 1
+
+  e2e:
+    name: all tests (Java ${{ matrix.java }}${{ matrix.profile && format(', {0}', matrix.profile) || '' }})
+    needs: rrd
+    if: github.event_name == 'merge_group'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # Same image as the rrd build, so the binaries find the OpenSSL they were linked against.
+    container: debian:trixie-slim
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - java: 17
+          - java: 21
+          - java: 25
+          - java: 17
+            profile: boot-4.1
+    steps:
+      - name: Install packages
+        # openssl: LocalRrd makes its CAs with it. curl and unzip: the Maven wrapper.
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends openssl ca-certificates curl unzip git
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+          cache: maven
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: rrd
+
+      - name: Unpack rrd
+        # A missing binary would skip the integration tests rather than fail them: check first.
+        run: |
+          tar -xf rrd.tar
+          test -x ratchet-server/build/rrd
+          test -x ratchet-server/build/tools/rr_certgen
+          test -f ratchet-server/build/src/extension/rr_protobuf/rr_protobuf.so
+
+      - name: Build and run every test
+        run: >-
+          ./mvnw -B -ntp clean verify
+          -Dratchet.server="$GITHUB_WORKSPACE/ratchet-server"
+          ${{ matrix.profile && format('-P{0}', matrix.profile) || '' }}
+
+      - name: Keep the test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reports-java${{ matrix.java }}${{ matrix.profile && format('-{0}', matrix.profile) || '' }}
+          path: |
+            **/target/surefire-reports/
+            **/target/failsafe-reports/
+          retention-days: 7
+
+  result:
+    name: CI result
+    if: always()
+    needs: [unit, rrd, e2e]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fail when a job failed or was cancelled
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1

@@ -1,0 +1,112 @@
+# A tag vX.Y.Z publishes ratchet-parent and the four modules as version X.Y.Z to GitHub Packages,
+# then moves main to X.Y.(Z+1)-SNAPSHOT. A tag with a suffix (v1.0.0-rc.1) publishes and leaves
+# main alone. The tagged commit must be on main, so it went through the merge queue.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Version from the tag
+        id: version
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::tag $GITHUB_REF_NAME is not vX.Y.Z or vX.Y.Z-suffix"
+            exit 1
+          fi
+          if [[ "$version" == *-SNAPSHOT ]]; then
+            echo "::error::a release cannot be a SNAPSHOT"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Check the tag is on main
+        run: |
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::$GITHUB_REF_NAME ($GITHUB_SHA) is not on main"
+            exit 1
+          fi
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: maven
+          # Writes a settings.xml server "github" that logs in with GITHUB_TOKEN.
+          server-id: github
+          server-username: GITHUB_ACTOR
+          server-password: GITHUB_TOKEN
+
+      - name: Set the version
+        run: >-
+          ./mvnw -B -ntp org.codehaus.mojo:versions-maven-plugin:2.18.0:set
+          -DnewVersion=${{ steps.version.outputs.version }}
+          -DprocessAllModules=true -DgenerateBackupPoms=false
+
+      - name: Publish to GitHub Packages
+        # The merge queue ran the integration tests on this commit; the unit tests run again here.
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: >-
+          ./mvnw -B -ntp clean deploy -DskipITs
+          -DaltDeploymentRepository=github::https://maven.pkg.github.com/${{ github.repository }}
+
+  bump:
+    name: next SNAPSHOT on main
+    needs: publish
+    if: ${{ !contains(needs.publish.outputs.version, '-') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          # Pushes to main, past the merge queue rule: the token's owner must be on the bypass list.
+          token: ${{ secrets.RATCHET_CI_TOKEN }}
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: maven
+
+      - name: Move main to the next SNAPSHOT
+        env:
+          RELEASED: ${{ needs.publish.outputs.version }}
+        run: |
+          current=$(./mvnw -B -ntp -q org.apache.maven.plugins:maven-help-plugin:3.5.1:evaluate \
+            -Dexpression=project.version -DforceStdout)
+          if [[ "$current" != "$RELEASED-SNAPSHOT" ]]; then
+            echo "::notice::main is at $current, not $RELEASED-SNAPSHOT: left as it is"
+            exit 0
+          fi
+          IFS=. read -r major minor patch <<< "$RELEASED"
+          next="$major.$minor.$((patch + 1))-SNAPSHOT"
+          ./mvnw -B -ntp org.codehaus.mojo:versions-maven-plugin:2.18.0:set \
+            -DnewVersion="$next" -DprocessAllModules=true -DgenerateBackupPoms=false
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -am "Start $next after releasing $RELEASED"
+          git push origin HEAD:main

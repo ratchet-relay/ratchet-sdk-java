@@ -1,0 +1,73 @@
+# Opens (or updates) one pull request that moves .github/ratchet-server.ref to the server's main.
+# The server repo sends repository_dispatch "ratchet-server-pushed" on every push to main; this
+# can also be run by hand. The pull request goes through the unit check and the merge queue's
+# integration tests, so a server change that breaks the SDK does not land.
+name: Bump ratchet-server
+
+on:
+  repository_dispatch:
+    types: [ratchet-server-pushed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: server-bump
+  cancel-in-progress: false
+
+env:
+  BRANCH: bot/ratchet-server
+  REF_FILE: .github/ratchet-server.ref
+
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          # Not github.token: a pull request it pushes or opens starts no workflow, so the
+          # required check would never run.
+          token: ${{ secrets.RATCHET_CI_TOKEN }}
+
+      - name: Open or update the pull request
+        env:
+          GH_TOKEN: ${{ secrets.RATCHET_CI_TOKEN }}
+        run: |
+          old=$(tr -d '[:space:]' < "$REF_FILE")
+          # Read main now rather than trusting the payload: dispatches can arrive out of order.
+          new=$(gh api repos/ratchet-relay/ratchet-server/commits/main --jq .sha)
+          if [[ "$old" == "$new" ]]; then
+            echo "::notice::already at ratchet-server ${new:0:7}"
+            exit 0
+          fi
+
+          compare=$(gh api "repos/ratchet-relay/ratchet-server/compare/$old...$new")
+          commits=$(jq -r '.commits[] | "- `\(.sha[0:7])` \(.commit.message | split("\n")[0])"' <<< "$compare")
+          if jq -e '.files[]? | select(.filename == "CLIENT-CHANGES.md")' <<< "$compare" > /dev/null; then
+            changes='**`CLIENT-CHANGES.md` changed**: read the new entries before merging.'
+          else
+            changes='`CLIENT-CHANGES.md` did not change.'
+          fi
+          title="Build the integration tests against ratchet-server ${new:0:7}"
+          body=$(printf '%s\n\n%s\n\n%s\n\n%s\n' \
+            "Moves \`$REF_FILE\` from \`${old:0:7}\` to \`${new:0:7}\` ([compare](https://github.com/ratchet-relay/ratchet-server/compare/$old...$new))." \
+            "$changes" \
+            "Server commits:" \
+            "$commits")
+
+          printf '%s\n' "$new" > "$REF_FILE"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git switch -C "$BRANCH"
+          git commit -am "$title"
+          git push --force origin "$BRANCH"
+
+          number=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')
+          if [[ -n "$number" ]]; then
+            gh pr edit "$number" --title "$title" --body "$body"
+          else
+            gh pr create --base main --head "$BRANCH" --title "$title" --body "$body"
+          fi
