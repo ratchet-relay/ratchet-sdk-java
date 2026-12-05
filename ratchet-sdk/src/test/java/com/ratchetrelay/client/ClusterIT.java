@@ -6,10 +6,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.ratchetrelay.client.admin.TopicOptions;
 import com.ratchetrelay.client.admin.Topics;
+import com.ratchetrelay.client.cluster.ClusterHealth;
+import com.ratchetrelay.client.cluster.ClusterSettings;
 import com.ratchetrelay.client.cluster.DataGroupInfo;
 import com.ratchetrelay.client.cluster.HealthState;
+import com.ratchetrelay.client.cluster.NodeHealth;
 import com.ratchetrelay.client.cluster.NodeInfo;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 
@@ -19,7 +23,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
 /**
- * Slice 6 end to end: the data group list of a real, standalone {@code rrd}.
+ * Slices 6 and 7a end to end against a real, standalone {@code rrd}: the data group list, the node
+ * list, cluster and node health, and the cluster settings.
  */
 @Timeout(60)
 class ClusterIT {
@@ -127,5 +132,45 @@ class ClusterIT {
             client.admin().topics().drop("sdk-cluster-it.plain");
         }
         assertEquals(before, client.cluster().listGroups().get(1).topicCount());
+    }
+
+    @Test
+    void aStandaloneNodeListsItself() {
+        List<NodeInfo> nodes = client.cluster().listNodes();
+        assertEquals(1, nodes.size(), nodes.toString());
+        NodeInfo self = nodes.get(0);
+        assertTrue(self.isAnsweringNode());
+        assertTrue(self.isVoting());
+        assertFalse(self.isReadOnly());
+        assertEquals(rrd.address().port(), self.address().port());
+        assertEquals(HealthState.OK, self.health().state());
+        assertEquals(Optional.of(Duration.ZERO), self.healthReportAge());
+        assertEquals(nodes, client.cluster().nodes().list());
+        // The same node as in the group list.
+        assertEquals(self.id(), client.cluster().listGroups().get(0).members().get(0).id());
+    }
+
+    @Test
+    void aStandaloneClusterIsHealthy() {
+        ClusterHealth h = client.cluster().health();
+        assertEquals(HealthState.OK, h.worstState(), h.toString());
+        assertEquals(1, h.nodes().size());
+    }
+
+    @Test
+    void aNodeAnswersForItselfAtTheAddressItAdvertises() {
+        NodeInfo self = client.cluster().listNodes().get(0);
+        NodeHealth h = client.cluster().health(self.address());
+        assertEquals(HealthState.OK, h.state());
+        assertTrue(h.reasons().isEmpty());
+        assertEquals(0L, h.unknownReasonBits());
+        assertEquals(h, client.cluster().nodes().health(rrd.address()));
+    }
+
+    @Test
+    void aStandaloneNodeUsesTheDefaultSettings() {
+        ClusterSettings s = client.cluster().getSettings();
+        assertEquals(ClusterSettings.defaults(), s);
+        assertEquals(s, client.cluster().settings().get());
     }
 }

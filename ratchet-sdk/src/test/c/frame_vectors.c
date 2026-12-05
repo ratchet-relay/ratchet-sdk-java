@@ -96,6 +96,18 @@ static bool group_info_ok(const uint8_t *body, size_t len)
 	return rr_net_group_info_decode(body, len, &m) == RR_OK;
 }
 
+static bool health_ok_ok(const uint8_t *body, size_t len)
+{
+	rr_net_health_ok_t m;
+	return rr_net_health_ok_decode(body, len, &m) == RR_OK;
+}
+
+static bool node_list_ok_ok(const uint8_t *body, size_t len)
+{
+	static rr_net_node_list_ok_t m;
+	return rr_net_node_list_ok_decode(body, len, &m) == RR_OK;
+}
+
 /* Appends one BATCH entry at *pos: its head, then the record. Returns false when it does not fit. */
 static bool batch_entry(uint8_t *body, size_t cap, size_t *pos, uint64_t sequence, uint64_t time_us,
                         uint8_t flags, const rr_record_t *rec)
@@ -1024,6 +1036,144 @@ int main(void)
 	}
 	frame("group_info_end", RR_NET_FRAME_GROUP_INFO, body, n);
 	check("group_info", "end", group_info_ok(body, n), body, n);
+
+	/* health: request 0x80000001 */
+	rr_net_health_encode(0x80000001u, body);
+	frame("health", RR_NET_FRAME_HEALTH, body, RR_NET_HEALTH_BYTES);
+
+	/* health_ok: request 47, degraded, reasons 0x80000003 */
+	rr_net_health_ok_t ho = {47u, RR_NET_HEALTH_STATE_DEGRADED, 0x80000003u};
+	if (rr_net_health_ok_encode(&ho, body) != RR_OK) {
+		return 1;
+	}
+	frame("health_ok", RR_NET_FRAME_HEALTH_OK, body, RR_NET_HEALTH_OK_BYTES);
+	check("health_ok", "valid", health_ok_ok(body, RR_NET_HEALTH_OK_BYTES), body, RR_NET_HEALTH_OK_BYTES);
+	check("health_ok", "short", health_ok_ok(body, RR_NET_HEALTH_OK_BYTES - 1u), body, RR_NET_HEALTH_OK_BYTES - 1u);
+	{
+		uint8_t bad[RR_NET_HEALTH_OK_BYTES + 1u];
+
+		memcpy(bad, body, RR_NET_HEALTH_OK_BYTES);
+		bad[RR_NET_HEALTH_OK_BYTES] = 0;
+		check("health_ok", "long", health_ok_ok(bad, sizeof(bad)), bad, sizeof(bad));
+		bad[4] = 3;
+		check("health_ok", "state_3", health_ok_ok(bad, RR_NET_HEALTH_OK_BYTES), bad, RR_NET_HEALTH_OK_BYTES);
+		bad[4] = RR_NET_NODE_STATE_UNKNOWN;
+		check("health_ok", "state_255", health_ok_ok(bad, RR_NET_HEALTH_OK_BYTES), bad, RR_NET_HEALTH_OK_BYTES);
+		bad[4] = RR_NET_HEALTH_STATE_UNHEALTHY;
+		check("health_ok", "unhealthy", health_ok_ok(bad, RR_NET_HEALTH_OK_BYTES), bad, RR_NET_HEALTH_OK_BYTES);
+		for (int i = 5; i < 8; i++) {
+			char name[16];
+
+			bad[i] = 1;
+			snprintf(name, sizeof(name), "reserved_%d", i);
+			check("health_ok", name, health_ok_ok(bad, RR_NET_HEALTH_OK_BYTES), bad, RR_NET_HEALTH_OK_BYTES);
+			bad[i] = 0;
+		}
+	}
+
+	/* node_list: request 0x80000002 */
+	rr_net_node_list_encode(0x80000002u, body);
+	frame("node_list", RR_NET_FRAME_NODE_LIST, body, RR_NET_NODE_LIST_BYTES);
+
+	/* node_list_ok: request 47, settings max_frame_bytes 1048577, max_inflight_appends 1024,
+	 * min_voters 5, max_groups 256; rows: node 5 voting answering, ok, port 7443, age 0, host "n1";
+	 * node 0x80000002 voting, leader of the cluster group, read-only, degraded, port 0x8001, reasons
+	 * 0x80000003, age 1500, host "n2.example"; node 9, learner, no report, port 1, host "::1" */
+	static rr_net_node_list_ok_t nl;
+	memset(&nl, 0, sizeof(nl));
+	nl.request_id = 47u;
+	nl.settings.max_frame_bytes = 1048577u;
+	nl.settings.max_inflight_appends = 1024u;
+	nl.settings.min_voters = 5u;
+	nl.settings.max_groups = 256u;
+	nl.count = 3u;
+	nl.rows[0] = (rr_net_node_row_t) {5, RR_NET_NODE_VOTING | RR_NET_NODE_SELF, RR_NET_HEALTH_STATE_OK, 7443u, 0u,
+	                                  0u, "n1"};
+	nl.rows[1] = (rr_net_node_row_t) {(int32_t) 0x80000002u,
+	                                  RR_NET_NODE_VOTING | RR_NET_NODE_LEADER | RR_NET_NODE_READ_ONLY,
+	                                  RR_NET_HEALTH_STATE_DEGRADED, 0x8001u, 0x80000003u, 1500u, "n2.example"};
+	nl.rows[2] = (rr_net_node_row_t) {9, 0, RR_NET_NODE_STATE_UNKNOWN, 1u, 0u, RR_NET_NODE_AGE_NONE, "::1"};
+	if (rr_net_node_list_ok_encode(&nl, body, &n) != RR_OK) {
+		return 1;
+	}
+	frame("node_list_ok", RR_NET_FRAME_NODE_LIST_OK, body, n);
+	check("node_list_ok", "valid", node_list_ok_ok(body, n), body, n);
+	check("node_list_ok", "short", node_list_ok_ok(body, n - 1u), body, n - 1u);
+	check("node_list_ok", "below_fixed",
+	      node_list_ok_ok(body, RR_NET_NODE_LIST_OK_FIXED + RR_NET_SETTINGS_BYTES - 1u), body,
+	      RR_NET_NODE_LIST_OK_FIXED + RR_NET_SETTINGS_BYTES - 1u);
+	check("node_list_ok", "fixed_only", node_list_ok_ok(body, RR_NET_NODE_LIST_OK_FIXED + RR_NET_SETTINGS_BYTES),
+	      body, RR_NET_NODE_LIST_OK_FIXED + RR_NET_SETTINGS_BYTES);
+	{
+		uint8_t bad[4096];
+		size_t ln = n;
+		/* settings block at 8: count, then entries at 9, 19, 29, 39 (key 2, value 8); first row at 49:
+		 * flags 53, state 54, host length 65 */
+		uint8_t tmp[RR_NET_SETTING_ENTRY_BYTES];
+
+		memcpy(bad, body, ln);
+		bad[ln] = 0;
+		check("node_list_ok", "trailing_byte", node_list_ok_ok(bad, ln + 1u), bad, ln + 1u);
+		rr_put_le32(bad + 4, 17u);
+		check("node_list_ok", "count_above_max", node_list_ok_ok(bad, ln), bad, ln);
+		rr_put_le32(bad + 4, 4u);
+		check("node_list_ok", "count_above_rows", node_list_ok_ok(bad, ln), bad, ln);
+		rr_put_le32(bad + 4, 2u);
+		check("node_list_ok", "count_below_rows", node_list_ok_ok(bad, ln), bad, ln);
+		rr_put_le32(bad + 4, 3u);
+		bad[8] = 3;
+		check("node_list_ok", "settings_count_3", node_list_ok_ok(bad, ln), bad, ln);
+		bad[8] = 5;
+		check("node_list_ok", "settings_count_5", node_list_ok_ok(bad, ln), bad, ln);
+		bad[8] = 4;
+		rr_put_le16(bad + 9, 5u);
+		check("node_list_ok", "settings_unknown_key", node_list_ok_ok(bad, ln), bad, ln);
+		rr_put_le16(bad + 9, 0u);
+		check("node_list_ok", "settings_key_zero", node_list_ok_ok(bad, ln), bad, ln);
+		rr_put_le16(bad + 9, RR_NET_SETTING_MAX_INFLIGHT_APPENDS);
+		check("node_list_ok", "settings_repeated_key", node_list_ok_ok(bad, ln), bad, ln);
+		memcpy(bad, body, ln);
+		memcpy(tmp, bad + 9, sizeof(tmp));
+		memcpy(bad + 9, bad + 19, sizeof(tmp));
+		memcpy(bad + 19, tmp, sizeof(tmp));
+		check("node_list_ok", "settings_reordered", node_list_ok_ok(bad, ln), bad, ln);
+		memcpy(bad, body, ln);
+		rr_put_le64(bad + 11, RR_NET_MAX_FRAME_BYTES_MIN - 1u);
+		check("node_list_ok", "settings_below_min", node_list_ok_ok(bad, ln), bad, ln);
+		rr_put_le64(bad + 11, RR_NET_MAX_FRAME_BYTES_MAX + 1u);
+		check("node_list_ok", "settings_above_max", node_list_ok_ok(bad, ln), bad, ln);
+		memcpy(bad, body, ln);
+		rr_put_le64(bad + 31, RR_NET_MIN_VOTERS_MIN - 1u);
+		check("node_list_ok", "settings_min_voters_below_min", node_list_ok_ok(bad, ln), bad, ln);
+		rr_put_le64(bad + 31, RR_NET_MIN_VOTERS_MAX + 1u);
+		check("node_list_ok", "settings_min_voters_above_max", node_list_ok_ok(bad, ln), bad, ln);
+		memcpy(bad, body, ln);
+		rr_put_le64(bad + 41, 0x8000000000000010ull);
+		check("node_list_ok", "settings_top_bit", node_list_ok_ok(bad, ln), bad, ln);
+		memcpy(bad, body, ln);
+		bad[53] = 0x10;
+		check("node_list_ok", "row_unknown_flags", node_list_ok_ok(bad, ln), bad, ln);
+		bad[53] = body[53];
+		bad[54] = 3;
+		check("node_list_ok", "row_state", node_list_ok_ok(bad, ln), bad, ln);
+		bad[54] = 254;
+		check("node_list_ok", "row_state_254", node_list_ok_ok(bad, ln), bad, ln);
+		bad[54] = body[54];
+		bad[65] = 254;
+		check("node_list_ok", "row_host_above_max", node_list_ok_ok(bad, ln), bad, ln);
+		bad[65] = 200;
+		check("node_list_ok", "row_host_past_end", node_list_ok_ok(bad, ln), bad, ln);
+	}
+
+	/* node_list_ok_empty: request 48, default settings, no rows */
+	memset(&nl, 0, sizeof(nl));
+	nl.request_id = 48u;
+	rr_net_settings_default(&nl.settings);
+	if (rr_net_node_list_ok_encode(&nl, body, &n) != RR_OK) {
+		return 1;
+	}
+	frame("node_list_ok_empty", RR_NET_FRAME_NODE_LIST_OK, body, n);
+	check("node_list_ok", "empty", node_list_ok_ok(body, n), body, n);
 
 	/* Headers: what the C decoder accepts and refuses. */
 	header(1, RR_NET_FRAME_SERVER_HELLO, 0, 0, 36);

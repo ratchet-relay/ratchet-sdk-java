@@ -222,7 +222,7 @@ public final class Router implements FrameHandler {
      *                               or the redirects pass the limit
      */
     public Reply call(Route route, String what, int type, IntFunction<byte[]> body, int replyType) {
-        return send(null, route == Route.CLUSTER_LEADER, what, type, body, replyType);
+        return send(null, route == Route.CLUSTER_LEADER, true, what, type, body, replyType);
     }
 
     /**
@@ -237,11 +237,28 @@ public final class Router implements FrameHandler {
      * @see #call(Route, String, int, IntFunction, int)
      */
     public Reply callNode(NodeAddress node, String what, int type, IntFunction<byte[]> body, int replyType) {
-        return send(Objects.requireNonNull(node, "node"), false, what, type, body, replyType);
+        return send(Objects.requireNonNull(node, "node"), false, true, what, type, body, replyType);
     }
 
-    private Reply send(NodeAddress pinned, boolean toLeader, String what, int type, IntFunction<byte[]> body,
-                       int replyType) {
+    /**
+     * Sends a request to one node only and waits for its reply. A {@code REDIRECT} is a protocol
+     * error: the request is never sent to another node in its place. For requests about the node
+     * itself, such as {@code HEALTH}, which the server never redirects.
+     *
+     * @param node      the node, as it advertises itself (the resolver maps it)
+     * @param what      what the request does, for messages
+     * @param type      the request frame type
+     * @param body      makes the body for a request id
+     * @param replyType the frame type of a successful reply
+     * @return the reply
+     * @see #call(Route, String, int, IntFunction, int)
+     */
+    public Reply callNodeOnly(NodeAddress node, String what, int type, IntFunction<byte[]> body, int replyType) {
+        return send(resolve(Objects.requireNonNull(node, "node")), false, false, what, type, body, replyType);
+    }
+
+    private Reply send(NodeAddress pinned, boolean toLeader, boolean followRedirects, String what, int type,
+                       IntFunction<byte[]> body, int replyType) {
         long deadline = System.nanoTime() + requestTimeout.toNanos();
         NodeAddress target = pinned != null ? pinned : toLeader ? clusterLeader : null;
         boolean fromHint = pinned == null && target != null;
@@ -271,6 +288,11 @@ public final class Router implements FrameHandler {
             }
             switch (r.type) {
                 case FrameType.REDIRECT:
+                    if (!followRedirects) {
+                        c.close();
+                        throw new ConnectionException("protocol error: " + c.address() + " redirected " + what
+                            + " (" + FrameType.name(type) + "), which only that node answers");
+                    }
                     if (redirects == maxRedirects) {
                         throw new ConnectionException(what + " was redirected more than " + maxRedirects
                             + " times; the last redirect was from " + c.address());
@@ -572,12 +594,18 @@ public final class Router implements FrameHandler {
             throw new ConnectionException("protocol error: " + from.address() + " redirected to a bad address: "
                 + e.getMessage(), e);
         }
+        NodeAddress dial = resolve(advertised);
+        LOG.log(System.Logger.Level.DEBUG, "{0} redirected to {1} (dial {2}, term {3})", from.address(), advertised,
+            dial, Long.toUnsignedString(redirect.term()));
+        return dial;
+    }
+
+    /** The address to dial for an address a node advertises. */
+    private NodeAddress resolve(NodeAddress advertised) {
         NodeAddress dial = resolver.resolve(advertised);
         if (dial == null) {
             throw new NullPointerException("the AddressResolver returned null for " + advertised);
         }
-        LOG.log(System.Logger.Level.DEBUG, "{0} redirected to {1} (dial {2}, term {3})", from.address(), advertised,
-            dial, Long.toUnsignedString(redirect.term()));
         return dial;
     }
 

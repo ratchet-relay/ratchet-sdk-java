@@ -16,6 +16,8 @@ import com.ratchetrelay.client.admin.SampledMessage;
 import com.ratchetrelay.client.admin.TopicChange;
 import com.ratchetrelay.client.admin.TopicInfo;
 import com.ratchetrelay.client.admin.TopicSetting;
+import com.ratchetrelay.client.cluster.ClusterHealth;
+import com.ratchetrelay.client.cluster.ClusterSettings;
 import com.ratchetrelay.client.cluster.DataGroupInfo;
 import com.ratchetrelay.client.cluster.HealthReason;
 import com.ratchetrelay.client.cluster.HealthState;
@@ -205,6 +207,19 @@ public final class Values {
                              boolean degraded, boolean hosted);
     }
 
+    /** Makes a {@link ClusterSettings}. */
+    @FunctionalInterface
+    public interface ClusterSettingsFactory {
+        ClusterSettings create(long maxFrameBytes, int maxInflightAppends, int minVoters, int maxGroups);
+    }
+
+    /** Makes a {@link ClusterHealth}. */
+    @FunctionalInterface
+    public interface ClusterHealthFactory {
+        /** {@code nodes} unmodifiable. */
+        ClusterHealth create(HealthState worstState, List<NodeInfo> nodes);
+    }
+
     /** Makes a {@link TransactionId} from its 12 wire bytes and reads them back. */
     public interface TransactionIdCodec {
         /** Copies the array; throws {@link IllegalArgumentException} for an id that is not valid. */
@@ -265,6 +280,8 @@ public final class Values {
     private static final Slot<NodeHealthFactory> NODE_HEALTH = new Slot<>(NodeHealth.class);
     private static final Slot<NodeInfoFactory> NODE_INFO = new Slot<>(NodeInfo.class);
     private static final Slot<DataGroupInfoFactory> DATA_GROUP_INFO = new Slot<>(DataGroupInfo.class);
+    private static final Slot<ClusterSettingsFactory> CLUSTER_SETTINGS = new Slot<>(ClusterSettings.class);
+    private static final Slot<ClusterHealthFactory> CLUSTER_HEALTH = new Slot<>(ClusterHealth.class);
 
     private Values() {
     }
@@ -379,6 +396,16 @@ public final class Values {
         DATA_GROUP_INFO.register(factory);
     }
 
+    /** Called by {@link ClusterSettings} when its class is initialized. */
+    public static void registerClusterSettings(ClusterSettingsFactory factory) {
+        CLUSTER_SETTINGS.register(factory);
+    }
+
+    /** Called by {@link ClusterHealth} when its class is initialized. */
+    public static void registerClusterHealth(ClusterHealthFactory factory) {
+        CLUSTER_HEALTH.register(factory);
+    }
+
     /**
      * The limits of a server hello.
      *
@@ -464,6 +491,14 @@ public final class Values {
 
     static DataGroupInfoFactory dataGroupInfo() {
         return DATA_GROUP_INFO.get();
+    }
+
+    static ClusterSettingsFactory clusterSettings() {
+        return CLUSTER_SETTINGS.get();
+    }
+
+    static ClusterHealthFactory clusterHealth() {
+        return CLUSTER_HEALTH.get();
     }
 
     static SeekPositionReader seekPosition() {
