@@ -1,17 +1,17 @@
 package com.ratchetrelay.spring.boot.autoconfigure;
 
+import com.ratchetrelay.spring.listener.AckMode;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.util.unit.DataSize;
 
 /**
- * Configuration of Ratchet, under {@code ratchet.*}. The groups follow Spring Boot's
- * {@code spring.kafka.*}: the client settings at the top, then {@code ssl} and {@code admin}. The
- * {@code consumer}, {@code listener} and {@code template} groups come with the listener containers
- * and the template.
+ * Configuration of Ratchet, under {@code ratchet.*}: the client settings at the top, then {@code ssl}, {@code consumer},
+ * {@code listener} and {@code admin}. The {@code template} group comes with the template.
  *
  * <p>A client setting left unset keeps the SDK's default.
  */
@@ -56,6 +56,10 @@ public class RatchetProperties {
     private Map<String, String> addressMap = new LinkedHashMap<>();
 
     private final Ssl ssl = new Ssl();
+
+    private final Consumer consumer = new Consumer();
+
+    private final Listener listener = new Listener();
 
     private final Admin admin = new Admin();
 
@@ -119,6 +123,14 @@ public class RatchetProperties {
         return ssl;
     }
 
+    public Consumer getConsumer() {
+        return consumer;
+    }
+
+    public Listener getListener() {
+        return listener;
+    }
+
     public Admin getAdmin() {
         return admin;
     }
@@ -138,6 +150,105 @@ public class RatchetProperties {
 
         public void setBundle(String bundle) {
             this.bundle = bundle;
+        }
+    }
+
+    /** The subscriptions of listener containers: their batch sizes. */
+    public static class Consumer {
+
+        /** Most messages in one batch, 1 to 4096. Unset: the server's default. */
+        private Integer batchMaxMessages;
+
+        /** Most bytes in one batch; a larger message comes alone. Unset: the server's default. */
+        private DataSize batchMaxBytes;
+
+        public Integer getBatchMaxMessages() {
+            return batchMaxMessages;
+        }
+
+        public void setBatchMaxMessages(Integer batchMaxMessages) {
+            this.batchMaxMessages = batchMaxMessages;
+        }
+
+        public DataSize getBatchMaxBytes() {
+            return batchMaxBytes;
+        }
+
+        public void setBatchMaxBytes(DataSize batchMaxBytes) {
+            this.batchMaxBytes = batchMaxBytes;
+        }
+    }
+
+    /** The listener containers of @RatchetListener methods. */
+    public static class Listener {
+
+        /** Whether a listener is called for one delivery or a whole batch. */
+        public enum Type {
+
+            /** One call per delivery. */
+            SINGLE,
+
+            /** One call per batch, with a List. */
+            BATCH
+        }
+
+        /** Listener type of @RatchetListener methods that do not set batch. */
+        private Type type = Type.SINGLE;
+
+        /** When the container acks: batch (once every delivery is handled) or manual (batch listeners only). */
+        private AckMode ackMode = AckMode.BATCH;
+
+        /** Whether the containers start with the application. */
+        private boolean autoStartup = true;
+
+        /** How long a stop waits for the deliveries in hand before it interrupts them. */
+        private Duration shutdownTimeout = Duration.ofSeconds(30);
+
+        /**
+         * How many deliveries of a batch a single listener handles at once. Above 1, order within a
+         * batch is lost and the next batch waits for the slowest delivery.
+         * It does not add consumers: a subscription has one active consumer.
+         */
+        private int deliveryConcurrency = 1;
+
+        public Type getType() {
+            return type;
+        }
+
+        public void setType(Type type) {
+            this.type = type;
+        }
+
+        public AckMode getAckMode() {
+            return ackMode;
+        }
+
+        public void setAckMode(AckMode ackMode) {
+            this.ackMode = ackMode;
+        }
+
+        public boolean isAutoStartup() {
+            return autoStartup;
+        }
+
+        public void setAutoStartup(boolean autoStartup) {
+            this.autoStartup = autoStartup;
+        }
+
+        public Duration getShutdownTimeout() {
+            return shutdownTimeout;
+        }
+
+        public void setShutdownTimeout(Duration shutdownTimeout) {
+            this.shutdownTimeout = shutdownTimeout;
+        }
+
+        public int getDeliveryConcurrency() {
+            return deliveryConcurrency;
+        }
+
+        public void setDeliveryConcurrency(int deliveryConcurrency) {
+            this.deliveryConcurrency = deliveryConcurrency;
         }
     }
 

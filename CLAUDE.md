@@ -7,7 +7,7 @@ The Java client for Ratchet Server (`~/projects/ratchet-relay/ratchet-server`). 
 A Maven multi-module build. The root `pom.xml` is `ratchet-parent` (plugin versions, Java release, shared rules). Modules:
 
 - `ratchet-sdk/`: the SDK (artifactId `ratchet-sdk`, JPMS module `com.ratchetrelay.client`). Paths in the rules below (`src/...`, `spec/...`) are inside it.
-- `ratchet-spring/` (Spring library, like `spring-kafka`), `ratchet-spring-boot-autoconfigure/` and `ratchet-spring-boot-starter/`: planned, not created yet. Design: `spring.md` next to the SDK notes.
+- `ratchet-spring/` (Spring library; Spring Framework only, no Boot), `ratchet-spring-boot-autoconfigure/` (only auto-configuration, properties, health) and `ratchet-spring-boot-starter/` (no code). Built against Spring Boot 4.2 (its BOM is imported in the Spring modules only). Design and state: `spring.md` next to the SDK notes.
 
 ## Working rules
 
@@ -20,7 +20,7 @@ A Maven multi-module build. The root `pom.xml` is `ratchet-parent` (plugin versi
 - Java 17 language level (`maven.compiler.release` 17). Tests run on Java 17, 21 and 25.
 - Never use `var`. Write every type.
 - Services are interfaces; values are final classes, not records. The one exception: builders are nested final classes.
-- `ratchet-sdk` has no runtime dependencies (an enforcer rule in its POM; the Spring modules will have some). Log with `System.Logger`. Tests use JUnit 5.
+- `ratchet-sdk` has no runtime dependencies (an enforcer rule in its POM). The Spring modules depend on Spring and log through Spring's `LogAccessor`. Log with `System.Logger`. Tests use JUnit 5.
 - Unchecked exceptions only, all under `RatchetException`, each with `isRetryable()`.
 - `byte[]` values are kept as given, never copied.
 - Blocking API. Do not hold `synchronized` during network I/O (it pins virtual threads before Java 24): use `ReentrantLock`.

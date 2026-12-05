@@ -23,7 +23,7 @@ import org.springframework.core.log.LogAccessor;
 
 /**
  * Creates the {@link RatchetTopic} beans of the application context that are missing, once every
- * singleton is made, as Spring for Apache Kafka's {@code KafkaAdmin} does with {@code NewTopic} beans.
+ * singleton is made.
  *
  * <p>A topic that exists is never altered or dropped. When its settings differ from those its bean
  * asks for, a WARNING names the differences; settings a bean leaves at the server default, and the

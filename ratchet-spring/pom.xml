@@ -14,7 +14,7 @@
   <packaging>jar</packaging>
 
   <name>Ratchet for Spring</name>
-  <description>Spring support for Ratchet: topic administration, and later listener containers and a template. Needs Spring Framework, not Spring Boot.</description>
+  <description>Spring support for Ratchet: topic administration and listener containers, and later a template. Needs Spring Framework, not Spring Boot.</description>
 
   <dependencyManagement>
     <dependencies>
@@ -36,6 +36,17 @@
     <dependency>
       <groupId>org.springframework</groupId>
       <artifactId>spring-context</artifactId>
+    </dependency>
+    <!-- Listener methods: @Payload, @Header, Message<T>. -->
+    <dependency>
+      <groupId>org.springframework</groupId>
+      <artifactId>spring-messaging</artifactId>
+    </dependency>
+    <!-- JSON values, when the application has Jackson 3. -->
+    <dependency>
+      <groupId>tools.jackson.core</groupId>
+      <artifactId>jackson-databind</artifactId>
+      <optional>true</optional>
     </dependency>
 
     <dependency>

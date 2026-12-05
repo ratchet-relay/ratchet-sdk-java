@@ -5,9 +5,9 @@ import org.springframework.boot.autoconfigure.service.connection.ConnectionDetai
 import org.springframework.boot.ssl.SslBundle;
 
 /**
- * Where and how to connect to Ratchet, as Spring Boot's {@code KafkaConnectionDetails}. The default
- * reads {@code ratchet.nodes} and {@code ratchet.ssl.bundle}; a bean of this type replaces it, as a
- * Testcontainers or Docker Compose service connection will.
+ * Where and how to connect to Ratchet. The default reads {@code ratchet.nodes} and
+ * {@code ratchet.ssl.bundle}; a bean of this type replaces it, as a Testcontainers or Docker Compose
+ * service connection will.
  */
 public interface RatchetConnectionDetails extends ConnectionDetails {
 

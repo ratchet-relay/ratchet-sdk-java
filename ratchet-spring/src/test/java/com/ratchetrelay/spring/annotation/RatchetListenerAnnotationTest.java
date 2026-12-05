@@ -1,0 +1,272 @@
+package com.ratchetrelay.spring.annotation;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.ratchetrelay.client.messaging.Delivery;
+import com.ratchetrelay.client.messaging.MessageId;
+import com.ratchetrelay.spring.config.RatchetListenerConfigUtils;
+import com.ratchetrelay.spring.config.RatchetListenerContainerFactory;
+import com.ratchetrelay.spring.config.RatchetListenerEndpointRegistry;
+import com.ratchetrelay.spring.core.FakeClient;
+import com.ratchetrelay.spring.core.FakeSubscription;
+import com.ratchetrelay.spring.core.Wait;
+import com.ratchetrelay.spring.listener.Acknowledgment;
+import com.ratchetrelay.spring.listener.DefaultRatchetListenerContainer;
+import com.ratchetrelay.spring.listener.RatchetListenerContainer;
+import com.ratchetrelay.spring.support.RatchetHeaders;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.BeanCreationException;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.MapPropertySource;
+import org.springframework.messaging.Message;
+import org.springframework.messaging.handler.annotation.Header;
+import org.springframework.messaging.handler.annotation.Payload;
+
+class RatchetListenerAnnotationTest {
+
+    static final List<Object> SEEN = Collections.synchronizedList(new ArrayList<>());
+    static final FakeClient FAKE = new FakeClient();
+
+    private AnnotationConfigApplicationContext context;
+
+    @AfterEach
+    void close() {
+        if (context != null) {
+            context.close();
+        }
+        SEEN.clear();
+        FAKE.subscriptions.clear();
+    }
+
+    private AnnotationConfigApplicationContext start(Class<?>... classes) {
+        context = new AnnotationConfigApplicationContext();
+        context.getEnvironment().getPropertySources().addFirst(new MapPropertySource("test",
+            Map.of("app.topic", "orders", "app.size", "512KB")));
+        context.register(Infrastructure.class);
+        context.register(classes);
+        context.refresh();
+        return context;
+    }
+
+    private static FakeSubscription subscription(String topic, String name) {
+        Wait.until(() -> find(topic, name) != null, "subscribe " + topic + "/" + name);
+        return find(topic, name);
+    }
+
+    private static FakeSubscription find(String topic, String name) {
+        synchronized (FAKE.subscriptions) {
+            return (FakeSubscription) FAKE.subscriptions.stream()
+                .filter(s -> s.topic().equals(topic) && s.name().equals(name)).findFirst().orElse(null);
+        }
+    }
+
+    @Configuration
+    @EnableRatchet
+    static class Infrastructure {
+        @Bean
+        RatchetListenerContainerFactory ratchetListenerContainerFactory() {
+            RatchetListenerContainerFactory factory = new RatchetListenerContainerFactory();
+            factory.setClient(FAKE.client());
+            return factory;
+        }
+    }
+
+    public static class Order {
+        public String id;
+        public int amount;
+    }
+
+    static class SingleListeners {
+        @RatchetListener(topic = "${app.topic}", subscription = "text")
+        void text(String value, @Header(RatchetHeaders.SEQUENCE) long sequence) {
+            SEEN.add("text " + value + " " + sequence);
+        }
+
+        @RatchetListener(id = "raw", topic = "orders", subscription = "raw")
+        void raw(byte[] value, Delivery delivery) {
+            SEEN.add("raw " + value.length + " " + delivery.sequence());
+        }
+
+        @RatchetListener(topic = "orders", subscription = "json")
+        void json(@Payload Order order, @Header(RatchetHeaders.MESSAGE_ID) MessageId id) {
+            SEEN.add("json " + order.id + " " + order.amount + " " + (id != null));
+        }
+
+        @RatchetListener(topic = "orders", subscription = "message")
+        @RatchetListener(topic = "payments", subscription = "message")
+        void message(Message<String> message) {
+            SEEN.add("message " + message.getHeaders().get(RatchetHeaders.TOPIC) + " " + message.getPayload());
+        }
+    }
+
+    @Test
+    void singleListenersGetConvertedPayloadsHeadersAndDeliveries() {
+        start(SingleListeners.class);
+        RatchetListenerEndpointRegistry registry = context.getBean(RatchetListenerEndpointRegistry.class);
+        assertThat(registry.getListenerContainerIds()).containsExactlyInAnyOrder("orders/text", "raw", "orders/json",
+            "orders/message", "payments/message");
+        assertThat(registry.isRunning()).isTrue();
+
+        subscription("orders", "text").push(5, "hello");
+        subscription("orders", "raw").push(6, "");
+        subscription("orders", "json").push(7, "{\"id\":\"o-1\",\"amount\":12,\"extra\":true}");
+        subscription("orders", "message").push(8, "m1");
+        subscription("payments", "message").push(9, "m2");
+        Wait.until(() -> SEEN.size() == 5, "five calls");
+        assertThat(SEEN).containsExactlyInAnyOrder("text hello 5", "raw 0 6", "json o-1 12 true",
+            "message orders m1", "message payments m2");
+        Wait.until(() -> subscription("orders", "json").acks.size() == 1, "ack");
+    }
+
+    static class BatchListeners {
+        @RatchetListener(topic = "orders", subscription = "payloads", batch = "true", batchMaxMessages = "100",
+            batchMaxBytes = "${app.size}")
+        void payloads(List<String> values, @Header(RatchetHeaders.SUBSCRIPTION) String subscription) {
+            SEEN.add("payloads " + values + " " + subscription);
+        }
+
+        @RatchetListener(topic = "orders", subscription = "deliveries", batch = "true")
+        void deliveries(List<Delivery> deliveries) {
+            SEEN.add("deliveries " + deliveries.size());
+        }
+
+        @RatchetListener(topic = "orders", subscription = "manual", batch = "true", ackMode = "MANUAL")
+        void manual(List<Message<String>> messages, Acknowledgment ack) {
+            SEEN.add("manual " + messages.get(0).getPayload() + " "
+                + messages.get(0).getHeaders().get(RatchetHeaders.SEQUENCE));
+            ack.acknowledge();
+        }
+    }
+
+    @Test
+    void batchListenersGetListsAndManualAcks() {
+        start(BatchListeners.class);
+        RatchetListenerContainer payloads = context.getBean(RatchetListenerEndpointRegistry.class)
+            .getListenerContainer("orders/payloads").orElseThrow();
+        assertThat(((DefaultRatchetListenerContainer) payloads).getContainerProperties().getSubscribeOptions()
+            .batchMaxBytes()).isEqualTo(512 * 1024);
+
+        FakeSubscription p = subscription("orders", "payloads");
+        p.push(1, "a", "b");
+        subscription("orders", "deliveries").push(1, "a", "b", "c");
+        FakeSubscription m = subscription("orders", "manual");
+        m.push(4, "x", "y");
+        Wait.until(() -> SEEN.size() == 3, "three calls");
+        assertThat(SEEN).containsExactlyInAnyOrder("payloads [a, b] payloads", "deliveries 3", "manual x 4");
+        Wait.until(() -> p.acks.size() == 1 && m.acks.size() == 1, "acks");
+        assertThat(m.acks).containsExactly(5L);
+    }
+
+    static class NotStarted {
+        @RatchetListener(topic = "orders", subscription = "later", autoStartup = "false")
+        void later(String value) {
+            SEEN.add(value);
+        }
+    }
+
+    @Test
+    void aListenerWithoutAutoStartupWaitsForItsStart() {
+        start(NotStarted.class);
+        RatchetListenerContainer container = context.getBean(RatchetListenerEndpointRegistry.class)
+            .getListenerContainer("orders/later").orElseThrow();
+        assertThat(container.isRunning()).isFalse();
+        assertThat(context.getBean(RatchetListenerEndpointRegistry.class).getListenerContainer("nope")).isEmpty();
+        container.start();
+        subscription("orders", "later").push(1, "now");
+        Wait.until(() -> SEEN.contains("now"), "call");
+    }
+
+    @Test
+    void closingTheContextStopsTheContainers() {
+        start(SingleListeners.class);
+        FakeSubscription text = subscription("orders", "text");
+        RatchetListenerEndpointRegistry registry = context.getBean(
+            RatchetListenerConfigUtils.RATCHET_LISTENER_ENDPOINT_REGISTRY_BEAN_NAME, RatchetListenerEndpointRegistry.class);
+        context.close();
+        assertThat(text.isClosed()).isTrue();
+        assertThat(registry.isRunning()).isFalse();
+        assertThat(registry.getListenerContainers()).allSatisfy(c -> assertThat(c.isRunning()).isFalse());
+        context = null;
+    }
+
+    static class TwoPayloads {
+        @RatchetListener(topic = "orders", subscription = "x")
+        void two(String a, String b) {
+        }
+    }
+
+    static class AckWithoutManual {
+        @RatchetListener(topic = "orders", subscription = "x", batch = "true")
+        void ack(List<String> values, Acknowledgment ack) {
+        }
+    }
+
+    static class ManualSingle {
+        @RatchetListener(topic = "orders", subscription = "x", ackMode = "MANUAL")
+        void manual(String value) {
+        }
+    }
+
+    static class DeliveryInBatch {
+        @RatchetListener(topic = "orders", subscription = "x", batch = "true")
+        void batch(Delivery delivery) {
+        }
+    }
+
+    static class BadAttribute {
+        @RatchetListener(topic = "orders", subscription = "x", deliveryConcurrency = "many")
+        void bad(String value) {
+        }
+    }
+
+    static class SameId {
+        @RatchetListener(topic = "orders", subscription = "x")
+        void one(String value) {
+        }
+
+        @RatchetListener(topic = "orders", subscription = "x")
+        void two(String value) {
+        }
+    }
+
+    static class OtherFactory {
+        @RatchetListener(topic = "orders", subscription = "x", containerFactory = "missing")
+        void one(String value) {
+        }
+    }
+
+    @Test
+    void methodsTheContainerCannotCallFailTheStart() {
+        assertStartFails(TwoPayloads.class, "more than one payload");
+        assertStartFails(AckWithoutManual.class, "needs the MANUAL ack mode");
+        assertStartFails(ManualSingle.class, "MANUAL ack mode is for batch listeners");
+        assertStartFails(DeliveryInBatch.class, "a batch listener takes");
+        assertStartFails(BadAttribute.class, "deliveryConcurrency 'many' is not a whole number");
+        assertStartFails(SameId.class, "Two @RatchetListener containers have the id orders/x");
+        assertStartFails(OtherFactory.class, "No RatchetListenerContainerFactory bean named missing");
+    }
+
+    private void assertStartFails(Class<?> listeners, String message) {
+        assertThatThrownBy(() -> start(listeners))
+            .satisfiesAnyOf(
+                e -> assertThat(e).isInstanceOf(IllegalStateException.class).hasMessageContaining(message),
+                e -> assertThat(e).isInstanceOf(BeanCreationException.class).rootCause().hasMessageContaining(message));
+        context = null;
+    }
+
+    @Test
+    void theValueIsPassedAsItIsWhenEmpty() {
+        start(SingleListeners.class);
+        subscription("orders", "text").push(1, "");
+        Wait.until(() -> SEEN.size() == 1, "call");
+        assertThat(SEEN).containsExactly("text  1");
+    }
+}

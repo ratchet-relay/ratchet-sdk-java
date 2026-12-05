@@ -5,8 +5,7 @@ import java.util.Objects;
 
 /**
  * A topic the application needs, declared as a bean: {@link RatchetAdmin} creates it at start when it
- * is missing, as Spring for Apache Kafka's {@code KafkaAdmin} does with {@code NewTopic} beans. An
- * existing topic is never altered or dropped.
+ * is missing. An existing topic is never altered or dropped.
  *
  * <pre>{@code
  * @Bean

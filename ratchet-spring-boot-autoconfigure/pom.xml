@@ -14,7 +14,7 @@
   <packaging>jar</packaging>
 
   <name>Ratchet Spring Boot Auto-configuration</name>
-  <description>Spring Boot auto-configuration for Ratchet: the client, topic administration and health.</description>
+  <description>Spring Boot auto-configuration for Ratchet: the client, topic administration, listener containers and health.</description>
 
   <dependencyManagement>
     <dependencies>
@@ -42,6 +42,12 @@
       <artifactId>spring-boot-health</artifactId>
       <optional>true</optional>
     </dependency>
+    <!-- Values as JSON through the application's Jackson 3 JsonMapper, when it has one. -->
+    <dependency>
+      <groupId>tools.jackson.core</groupId>
+      <artifactId>jackson-databind</artifactId>
+      <optional>true</optional>
+    </dependency>
     <!-- Compile only: Boot's health classes carry Jackson annotations, which javac reads. -->
     <dependency>
       <groupId>com.fasterxml.jackson.core</groupId>
@@ -49,6 +55,11 @@
       <scope>provided</scope>
     </dependency>
 
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-jackson</artifactId>
+      <scope>test</scope>
+    </dependency>
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-test</artifactId>

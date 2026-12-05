@@ -18,11 +18,14 @@ import org.springframework.boot.context.properties.source.InvalidConfigurationPr
 import org.springframework.boot.ssl.SslBundle;
 import org.springframework.boot.ssl.SslBundles;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
 
 /**
  * Auto-configuration of Ratchet: the {@link RatchetClient}, built from {@link RatchetConnectionDetails}
  * and {@link RatchetProperties} and then each {@link RatchetClientBuilderCustomizer}, and the
- * {@link RatchetAdmin} that creates the missing topics of {@code RatchetTopic} beans.
+ * {@link RatchetAdmin} that creates the missing topics of {@code RatchetTopic} beans, and the listener
+ * side: {@code @RatchetListener} methods with the {@code ratchetListenerContainerFactory} (see
+ * {@link RatchetAnnotationDrivenConfiguration}).
  *
  * <p>The application starts even when no Ratchet node answers (owner, 2026-12-05): the failure is
  * logged at ERROR, Ratchet calls throw until a node answers, and each call tries to connect again, at
@@ -30,9 +33,11 @@ import org.springframework.context.annotation.Bean;
  * Settings that are wrong on their face (no node, an address that does not parse, no SSL bundle)
  * always stop the start. The client is closed with the context.
  */
-@AutoConfiguration(after = SslAutoConfiguration.class)
+@AutoConfiguration(after = SslAutoConfiguration.class,
+    afterName = "org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration")
 @ConditionalOnClass(RatchetClient.class)
 @EnableConfigurationProperties(RatchetProperties.class)
+@Import(RatchetAnnotationDrivenConfiguration.class)
 public final class RatchetAutoConfiguration {
 
     @Bean
