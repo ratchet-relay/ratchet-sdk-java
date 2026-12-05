@@ -1,0 +1,196 @@
+package com.ratchetrelay.client;
+
+import com.ratchetrelay.client.internal.impl.ClientImpl;
+import com.ratchetrelay.client.internal.net.ServerIdentity;
+
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+
+/**
+ * A client of a Ratchet cluster. Thread-safe. Made by {@link #builder()}, which connects at once.
+ *
+ * <pre>{@code
+ * try (RatchetClient client = RatchetClient.builder()
+ *         .node("node1.example.org:7443")
+ *         .tls(TlsConfig.fromPem(cert, key, ca))
+ *         .build()) {
+ *     ServerLimits limits = client.serverLimits();
+ * }
+ * }</pre>
+ */
+public interface RatchetClient extends AutoCloseable {
+
+    /**
+     * Starts a builder.
+     *
+     * @return a new builder
+     */
+    static Builder builder() {
+        return new Builder();
+    }
+
+    /**
+     * The limits the server sent when this client connected.
+     *
+     * @return the limits
+     */
+    ServerLimits serverLimits();
+
+    /**
+     * Closes the connections. Does nothing when the client is already closed.
+     */
+    @Override
+    void close();
+
+    /**
+     * Builds a {@link RatchetClient}. Not thread-safe.
+     */
+    final class Builder {
+
+        private static final Duration DEFAULT_CONNECT_TIMEOUT = Duration.ofSeconds(10);
+        private static final Duration DEFAULT_REQUEST_TIMEOUT = Duration.ofSeconds(30);
+        private static final int DEFAULT_MAX_REDIRECTS = 5;
+
+        private final List<NodeAddress> nodes = new ArrayList<>();
+        private TlsConfig tls;
+        private ServerIdentity serverIdentity = ServerIdentity.anyNode();
+        private AddressResolver addressResolver = AddressResolver.identity();
+        private Duration connectTimeout = DEFAULT_CONNECT_TIMEOUT;
+        private Duration requestTimeout = DEFAULT_REQUEST_TIMEOUT;
+        private int maxRedirects = DEFAULT_MAX_REDIRECTS;
+
+        private Builder() {
+        }
+
+        /**
+         * Adds a node to connect to. Any node can answer: redirects find the right one. More than one
+         * helps only when a node is down at start; they are tried in the order given.
+         *
+         * @param hostPort {@code host:port}, or {@code [ipv6]:port}
+         * @return this builder
+         * @throws IllegalArgumentException when the text is not an address
+         */
+        public Builder node(String hostPort) {
+            nodes.add(NodeAddress.parse(hostPort));
+            return this;
+        }
+
+        /**
+         * Adds a node to connect to.
+         *
+         * @param host the host
+         * @param port the port, 1 to 65535
+         * @return this builder
+         * @throws IllegalArgumentException when the host or port is not valid
+         */
+        public Builder node(String host, int port) {
+            nodes.add(NodeAddress.of(host, port));
+            return this;
+        }
+
+        /**
+         * Sets the TLS material. Required.
+         *
+         * @param tls the client certificate, key and server CA
+         * @return this builder
+         */
+        public Builder tls(TlsConfig tls) {
+            this.tls = Objects.requireNonNull(tls, "tls");
+            return this;
+        }
+
+        /**
+         * Sets the server identity to accept: a SPIFFE ID, or a prefix that ends in {@code *}. The
+         * default takes any SPIFFE ID whose path starts with {@code /node/};
+         * {@code spiffe://example.org/node/*} also pins the trust domain.
+         *
+         * @param pattern the pattern
+         * @return this builder
+         * @throws IllegalArgumentException when it is not a SPIFFE ID with a path, or has a {@code *}
+         *                                  that is not the last character
+         */
+        public Builder serverIdentity(String pattern) {
+            this.serverIdentity = ServerIdentity.pattern(pattern);
+            return this;
+        }
+
+        /**
+         * Sets how addresses named by the server are mapped to addresses to dial. Default:
+         * {@link AddressResolver#identity()}.
+         *
+         * @param resolver the resolver
+         * @return this builder
+         */
+        public Builder addressResolver(AddressResolver resolver) {
+            this.addressResolver = Objects.requireNonNull(resolver, "resolver");
+            return this;
+        }
+
+        /**
+         * Sets the time to connect to a node: TCP, TLS and the hello. Default 10 seconds.
+         *
+         * @param timeout a positive duration
+         * @return this builder
+         */
+        public Builder connectTimeout(Duration timeout) {
+            this.connectTimeout = positive(timeout, "connectTimeout");
+            return this;
+        }
+
+        /**
+         * Sets the time to wait for the reply to a request. Default 30 seconds.
+         *
+         * @param timeout a positive duration
+         * @return this builder
+         */
+        public Builder requestTimeout(Duration timeout) {
+            this.requestTimeout = positive(timeout, "requestTimeout");
+            return this;
+        }
+
+        /**
+         * Sets how many redirects one request may follow. Default 5.
+         *
+         * @param maxRedirects 0 or more
+         * @return this builder
+         */
+        public Builder maxRedirects(int maxRedirects) {
+            if (maxRedirects < 0) {
+                throw new IllegalArgumentException("maxRedirects must be 0 or more: " + maxRedirects);
+            }
+            this.maxRedirects = maxRedirects;
+            return this;
+        }
+
+        /**
+         * Connects to the first node that answers. A TLS failure or a refusal the server marks as
+         * final ends the attempt at once, since the other nodes would give the same answer.
+         *
+         * @return the connected client
+         * @throws IllegalStateException when no node or no TLS configuration is set
+         * @throws com.ratchetrelay.client.exception.ConnectionException when no node can be reached
+         * @throws com.ratchetrelay.client.exception.TlsException        when TLS fails
+         * @throws com.ratchetrelay.client.exception.ServerException     when the server refuses the client
+         */
+        public RatchetClient build() {
+            if (nodes.isEmpty()) {
+                throw new IllegalStateException("no node: call node(\"host:port\") at least once");
+            }
+            if (tls == null) {
+                throw new IllegalStateException("no TLS configuration: call tls(TlsConfig)");
+            }
+            return ClientImpl.connect(new ArrayList<>(nodes), tls.sslContext(), serverIdentity, addressResolver,
+                connectTimeout, requestTimeout, maxRedirects);
+        }
+
+        private static Duration positive(Duration d, String name) {
+            Objects.requireNonNull(d, name);
+            if (d.isNegative() || d.isZero()) {
+                throw new IllegalArgumentException(name + " must be positive: " + d);
+            }
+            return d;
+        }
+    }
+}

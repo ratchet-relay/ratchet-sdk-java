@@ -1,0 +1,88 @@
+package com.ratchetrelay.client.exception;
+
+/**
+ * The code of an error the server sent. A code this client does not know is {@link #UNKNOWN}:
+ * {@link ServerException#rawCode()} keeps its number.
+ */
+public enum ErrorCode {
+    /** A code this client does not know. */
+    UNKNOWN,
+    /** A malformed or unsupported request. */
+    BAD_REQUEST,
+    /** The principal may not do this. */
+    DENIED,
+    /** The topic name or id is taken. */
+    TOPIC_EXISTS,
+    /** No leader is known. Retryable. */
+    NO_LEADER,
+    /** The node is at its connection limit. */
+    TOO_MANY_CONNECTIONS,
+    /** The node cannot take the request now. Retryable. */
+    BUSY,
+    /** The node failed: the outcome may be unknown. */
+    INTERNAL,
+    /** The ACL table changed: read it and try again. */
+    ACL_VERSION,
+    /** The rule does not exist. */
+    NOT_FOUND,
+    /** A fixed capacity is full. */
+    LIMIT,
+    /** The topic does not exist. */
+    UNKNOWN_TOPIC,
+    /** The message is above the topic limit. */
+    MESSAGE_TOO_LARGE,
+    /** The transaction passes a size or count limit. */
+    TXN_TOO_LARGE,
+    /** The transaction is gone: timeout or leader change. */
+    TXN_ABORTED,
+    /** No open transaction, or a transaction id the node does not know. */
+    TXN_UNKNOWN,
+    /** A rollback of a transaction that is already committed. */
+    TXN_COMMITTED,
+    /** The subscription is not open on this connection. */
+    UNKNOWN_SUBSCRIPTION,
+    /** The next message was deleted by retention. */
+    CURSOR_BEHIND_RETENTION,
+    /** The topic of the subscription was dropped. */
+    TOPIC_DELETED,
+    /** The topic settings changed: read them and try again. */
+    TOPIC_VERSION,
+    /** The change reduces something and was not confirmed. */
+    CONFIRM_REQUIRED,
+    /** A prepare holds a message id that is already taken. */
+    CONFLICT,
+    /** An extension is not loaded on a node. */
+    EXT_MISSING,
+    /** No such extension or op, or it is not enabled on the topic. */
+    EXT_UNKNOWN_OP,
+    /** An extension of the topic failed on this node: publishes are refused. */
+    EXT_FAILED,
+    /** This node takes no clients without admin or monitor. Retryable on another node. */
+    NOT_ACCEPTING,
+    /** The node is already a member. */
+    MEMBER_EXISTS,
+    /** The node is not a member. */
+    NOT_MEMBER,
+    /** The node has not caught up with the log. Retryable. */
+    NOT_CAUGHT_UP,
+    /** The leader cannot be removed. Retryable after another node leads. */
+    MEMBER_IS_LEADER,
+    /** Another member has the id of this address. */
+    MEMBER_ID_CONFLICT,
+    /** The node waits to be founded. Retryable. */
+    FORMING,
+    /** A founding request to a node that is already a member. */
+    NOT_FORMING,
+    /** The address of the node is not in the member list. */
+    SELF_NOT_IN_LIST,
+    /** A founding commit without a held list, or with another list. */
+    FOUND_MISMATCH,
+    /** The removal would leave fewer voters than the minimum. */
+    MIN_VOTERS_FLOOR,
+    /** The minimum voters is above the voters: add a node first. */
+    MIN_VOTERS_ABOVE,
+    /** The topics of a transaction are in two data groups. */
+    TXN_GROUPS,
+    /** The data group name is taken. */
+    GROUP_EXISTS
+}
