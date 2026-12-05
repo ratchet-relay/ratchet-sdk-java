@@ -1,11 +1,14 @@
 package com.ratchetrelay.client.cluster;
 
+import com.ratchetrelay.client.NodeAddress;
+
+import java.time.Duration;
 import java.util.List;
 
 /**
  * The data groups of the cluster. Thread-safe. Reached through
- * {@link com.ratchetrelay.client.RatchetClient#cluster()}. The caller needs {@code monitor} or
- * {@code admin} on {@code *}.
+ * {@link com.ratchetrelay.client.RatchetClient#cluster()}. Reading needs {@code monitor} or
+ * {@code admin} on {@code *}; a leader transfer needs {@code admin} on {@code *}.
  */
 public interface DataGroups {
 
@@ -22,4 +25,71 @@ public interface DataGroups {
      *                                                                 on {@code *}
      */
     List<DataGroupInfo> list();
+
+    /**
+     * Moves the lead of a group to the voter the leader picks, and waits up to 60 seconds. See
+     * {@link #transferLeader(String, NodeAddress, Duration)}.
+     *
+     * @param group the group name, {@code cluster} for the cluster group
+     * @return the new leader
+     */
+    NodeInfo transferLeader(String group);
+
+    /**
+     * Moves the lead of a group to the voter the leader picks: the one with an ok health report and
+     * the most log, ties to the lowest id. See {@link #transferLeader(String, NodeAddress, Duration)}.
+     *
+     * @param group   the group name, {@code cluster} for the cluster group
+     * @param timeout how long to wait after the transfer started; positive
+     * @return the new leader
+     * @throws com.ratchetrelay.client.exception.ServerException {@code NO_CANDIDATE} when no other
+     *                                                           voter is healthy and caught up
+     */
+    NodeInfo transferLeader(String group, Duration timeout);
+
+    /**
+     * Moves the lead of a group to a voter, and waits up to 60 seconds. See
+     * {@link #transferLeader(String, NodeAddress, Duration)}.
+     *
+     * @param group the group name, {@code cluster} for the cluster group
+     * @param to    the voter, as in its certificate
+     * @return the new leader
+     */
+    NodeInfo transferLeader(String group, NodeAddress to);
+
+    /**
+     * Moves the lead of a group to a voter, as {@code rr_cluster transfer-leader} does. The request
+     * goes to the group's leader, which answers when the transfer started. While it runs the group
+     * takes no publish, at most one election timeout. The call then waits, reading the group every
+     * 50 ms from the node that started the transfer (only it knows that a transfer runs), until the
+     * transfer is over; when the client reads from a node that hosts the group, also until that node
+     * shows the new leader. A voter that already leads is no error. To remove a leader
+     * ({@code MEMBER_IS_LEADER}), move the lead of the cluster group first.
+     *
+     * @param group   the group name, {@code cluster} for the cluster group
+     * @param to      the voter, as in its certificate; the voter must have an ok health report and
+     *                every committed entry
+     * @param timeout how long to wait after the transfer started; positive
+     * @return the new leader, as the node that started the transfer lists it
+     * @throws IllegalArgumentException                                     for a group name outside
+     *                                                                      the name rule, a host
+     *                                                                      outside the member host
+     *                                                                      rule, or a timeout that is
+     *                                                                      not positive
+     * @throws com.ratchetrelay.client.exception.ServerException            {@code NOT_FOUND} (no
+     *                                                                      such group),
+     *                                                                      {@code NOT_MEMBER},
+     *                                                                      {@code NOT_VOTER},
+     *                                                                      {@code NOT_CAUGHT_UP}
+     *                                                                      (retryable: no ok report
+     *                                                                      or behind),
+     *                                                                      {@code BUSY} (retryable: a
+     *                                                                      transfer runs),
+     *                                                                      {@code DENIED}
+     * @throws com.ratchetrelay.client.exception.LeaderTransferFailedException when the transfer
+     *                                                                      ended with another
+     *                                                                      leader (retryable)
+     * @throws com.ratchetrelay.client.exception.ChangePendingException      when the wait times out
+     */
+    NodeInfo transferLeader(String group, NodeAddress to, Duration timeout);
 }

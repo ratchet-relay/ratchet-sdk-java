@@ -1,0 +1,144 @@
+package com.ratchetrelay.client;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import com.ratchetrelay.client.admin.TopicOptions;
+import com.ratchetrelay.client.cluster.DataGroupInfo;
+import com.ratchetrelay.client.cluster.DataGroups;
+import com.ratchetrelay.client.cluster.NodeInfo;
+import com.ratchetrelay.client.exception.ErrorCode;
+import com.ratchetrelay.client.exception.RatchetException;
+import com.ratchetrelay.client.exception.ServerException;
+
+import java.time.Duration;
+import java.util.function.Supplier;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+
+/**
+ * Slice 8 end to end: {@code groups().transferLeader} against clustered {@code rrd} processes.
+ */
+@Timeout(180)
+class LeaderTransferIT {
+
+    private static final Duration WAIT = Duration.ofSeconds(60);
+
+    private static LocalCluster founded(int count) throws Exception {
+        LocalCluster cluster = LocalCluster.startForming(3);
+        try {
+            cluster.founder().build().found(WAIT);
+            for (int i = 3; i < count; i++) {
+                cluster.startNode();
+            }
+            return cluster;
+        } catch (Exception | Error e) {
+            cluster.close();
+            throw e;
+        }
+    }
+
+    private static RatchetClient clientOf(LocalCluster cluster, LocalRrd seed) {
+        return RatchetClient.builder().tls(cluster.clientTls()).node(seed.address().toString())
+            .requestTimeout(Duration.ofSeconds(30)).build();
+    }
+
+    /**
+     * Retries what is retryable: right after founding a voter may have no ok health report yet
+     * ({@code NOT_CAUGHT_UP}), and an election can win over a transfer.
+     */
+    private static <T> T retrying(Supplier<T> call) throws InterruptedException {
+        long deadline = System.nanoTime() + WAIT.toNanos();
+        for (;;) {
+            try {
+                return call.get();
+            } catch (RatchetException e) {
+                if (!e.isRetryable() || System.nanoTime() > deadline) {
+                    throw e;
+                }
+                Thread.sleep(200);
+            }
+        }
+    }
+
+    private static DataGroupInfo group(RatchetClient client, String name) {
+        for (DataGroupInfo g : client.cluster().listGroups()) {
+            if (g.name().equals(name)) {
+                return g;
+            }
+        }
+        throw new AssertionError("no group " + name);
+    }
+
+    private static NodeInfo leaderOf(RatchetClient client, String name) throws InterruptedException {
+        return retrying(() -> group(client, name).leader().orElseThrow(
+            () -> new ServerException(ErrorCode.NO_LEADER, 4, "no leader of " + name + " yet")));
+    }
+
+    @Test
+    void movesTheClusterLeadToANamedVoterThenLetsTheLeaderPick() throws Exception {
+        try (LocalCluster cluster = founded(3);
+             RatchetClient client = clientOf(cluster, cluster.node(0))) {
+            DataGroups groups = client.cluster().groups();
+            NodeAddress before = leaderOf(client, "cluster").address();
+            NodeAddress to = null;
+            for (LocalRrd n : cluster.nodes()) {
+                if (!n.address().equals(before)) {
+                    to = n.address();
+                }
+            }
+            NodeAddress target = to;
+
+            NodeInfo now = retrying(() -> groups.transferLeader("cluster", target, WAIT));
+            assertEquals(target, now.address(), cluster.logs());
+            DataGroupInfo g = group(client, "cluster");
+            assertEquals(target, g.leader().orElseThrow().address(), g.toString());
+            assertFalse(g.isLeaderTransferRunning(), g.toString());
+
+            // A voter that already leads: no error, nothing moves.
+            assertEquals(target, groups.transferLeader("cluster", target).address());
+
+            NodeInfo picked = retrying(() -> groups.transferLeader("cluster"));
+            assertNotEquals(target, picked.address(), cluster.logs());
+            assertEquals(picked.address(), leaderOf(client, "cluster").address());
+
+            // Topic changes go to the new leader.
+            client.admin().topics().create("sdk-transfer-it.after", TopicOptions.defaults());
+        }
+    }
+
+    @Test
+    void movesTheLeadOfTheDefaultGroup() throws Exception {
+        try (LocalCluster cluster = founded(3);
+             RatchetClient client = clientOf(cluster, cluster.node(1))) {
+            NodeAddress before = leaderOf(client, "default").address();
+            NodeInfo picked = retrying(() -> client.cluster().groups().transferLeader("default", WAIT));
+            assertNotEquals(before, picked.address(), cluster.logs());
+        }
+    }
+
+    @Test
+    void refusals() throws Exception {
+        try (LocalCluster cluster = founded(4);
+             RatchetClient client = clientOf(cluster, cluster.node(0))) {
+            DataGroups groups = client.cluster().groups();
+            NodeAddress learner = cluster.node(3).address();
+            client.cluster().nodes().addReadOnly(learner);
+
+            ServerException notVoter = assertThrows(ServerException.class,
+                () -> groups.transferLeader("cluster", learner));
+            assertEquals(ErrorCode.NOT_VOTER, notVoter.errorCode(), notVoter.getMessage());
+            assertFalse(notVoter.isRetryable());
+
+            ServerException stranger = assertThrows(ServerException.class,
+                () -> groups.transferLeader("cluster", NodeAddress.of("127.0.0.1", 1)));
+            assertEquals(ErrorCode.NOT_MEMBER, stranger.errorCode(), stranger.getMessage());
+
+            ServerException missing = assertThrows(ServerException.class, () -> groups.transferLeader("no-such"));
+            assertEquals(ErrorCode.NOT_FOUND, missing.errorCode(), missing.getMessage());
+        }
+    }
+}

@@ -123,6 +123,10 @@ class ClusterFramesTest {
         }
         assertTrue(cs.stream().anyMatch(c -> c.name.equals("valid") && c.cAccepts));
         assertTrue(cs.stream().anyMatch(c -> c.name.equals("end") && c.cAccepts));
+        FrameVectors.CheckVector transfer = cs.stream().filter(c -> c.name.equals("transfer_flag")).findFirst()
+            .orElseThrow();
+        assertTrue(transfer.cAccepts);
+        assertEquals(GroupListing.HOSTED | GroupListing.TRANSFER, GroupListing.decode(transfer.body).flags());
     }
 
     @Test
@@ -341,6 +345,50 @@ class ClusterFramesTest {
             }
         }
         for (String n : new String[] {"short", "long", "id_zero", "id_top_bit", "id_minus_one"}) {
+            assertTrue(cs.stream().anyMatch(c -> c.name.equals(n) && !c.cAccepts), n);
+        }
+        for (String n : new String[] {"valid", "id_one"}) {
+            assertTrue(cs.stream().anyMatch(c -> c.name.equals(n) && c.cAccepts), n);
+        }
+    }
+
+    @Test
+    void leaderTransfer() {
+        assertArrayEquals(VECTORS.frame("leader_transfer"), FrameCodec.encode(FrameType.LEADER_TRANSFER,
+            LeaderFrames.encodeTransfer(55, "g1", "::1", 65535)));
+        assertArrayEquals(VECTORS.frame("leader_transfer_pick"), FrameCodec.encode(FrameType.LEADER_TRANSFER,
+            LeaderFrames.encodeTransfer(0x80000007, "cluster", null, 7443)));
+        byte[] b = body("leader_transfer");
+        assertEquals("g1", LeaderFrames.group(b));
+        assertEquals("::1", LeaderFrames.host(b));
+        assertEquals(65535, LeaderFrames.port(b));
+        byte[] pick = body("leader_transfer_pick");
+        assertEquals("cluster", LeaderFrames.group(pick));
+        assertEquals("", LeaderFrames.host(pick));
+        assertEquals(0, LeaderFrames.port(pick));
+    }
+
+    @Test
+    void leaderTransferOk() {
+        assertArrayEquals(VECTORS.frame("leader_transfer_ok"), FrameCodec.encode(FrameType.LEADER_TRANSFER_OK,
+            LeaderFrames.encodeOk(0x80000008, Integer.MAX_VALUE, 0x8000000000000009L)));
+        LeaderFrames.Started s = LeaderFrames.decodeOk(body("leader_transfer_ok"));
+        assertEquals(0x80000008, s.requestId());
+        assertEquals(Integer.MAX_VALUE, s.target());
+        assertEquals(0x8000000000000009L, s.term());
+    }
+
+    @Test
+    void leaderTransferOkRefusesWhatCRefuses() {
+        List<FrameVectors.CheckVector> cs = VECTORS.checks("leader_transfer_ok");
+        for (FrameVectors.CheckVector c : cs) {
+            if (c.cAccepts) {
+                LeaderFrames.decodeOk(c.body);
+            } else {
+                assertThrows(ConnectionException.class, () -> LeaderFrames.decodeOk(c.body), c.toString());
+            }
+        }
+        for (String n : new String[] {"short", "long", "id_zero", "id_top_bit"}) {
             assertTrue(cs.stream().anyMatch(c -> c.name.equals(n) && !c.cAccepts), n);
         }
         for (String n : new String[] {"valid", "id_one"}) {

@@ -7,7 +7,7 @@ import com.ratchetrelay.client.exception.ErrorCode;
  */
 public final class WireErrorCodes {
 
-    /** The codes 1 to 39 in wire order: index {@code n - 1} holds code {@code n}. */
+    /** The codes 1 to 41 in wire order: index {@code n - 1} holds code {@code n}. */
     private static final ErrorCode[] BY_CODE = {
         ErrorCode.BAD_REQUEST, ErrorCode.DENIED, ErrorCode.TOPIC_EXISTS, ErrorCode.NO_LEADER,
         ErrorCode.TOO_MANY_CONNECTIONS, ErrorCode.BUSY, ErrorCode.INTERNAL, ErrorCode.ACL_VERSION,
@@ -20,7 +20,7 @@ public final class WireErrorCodes {
         ErrorCode.MEMBER_IS_LEADER, ErrorCode.MEMBER_ID_CONFLICT, ErrorCode.FORMING,
         ErrorCode.NOT_FORMING, ErrorCode.SELF_NOT_IN_LIST, ErrorCode.FOUND_MISMATCH,
         ErrorCode.MIN_VOTERS_FLOOR, ErrorCode.MIN_VOTERS_ABOVE, ErrorCode.TXN_GROUPS,
-        ErrorCode.GROUP_EXISTS,
+        ErrorCode.GROUP_EXISTS, ErrorCode.NOT_VOTER, ErrorCode.NO_CANDIDATE,
     };
 
     private WireErrorCodes() {

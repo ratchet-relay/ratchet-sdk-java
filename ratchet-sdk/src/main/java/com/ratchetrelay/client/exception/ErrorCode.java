@@ -65,7 +65,10 @@ public enum ErrorCode {
     NOT_MEMBER,
     /** The node has not caught up with the log. Retryable. */
     NOT_CAUGHT_UP,
-    /** The leader cannot be removed. Retryable after another node leads. */
+    /**
+     * The leader cannot be removed. Retryable after another node leads: move the leader with
+     * {@link com.ratchetrelay.client.cluster.DataGroups#transferLeader(String)}.
+     */
     MEMBER_IS_LEADER,
     /** Another member has the id of this address. */
     MEMBER_ID_CONFLICT,
@@ -84,5 +87,9 @@ public enum ErrorCode {
     /** The topics of a transaction are in two data groups. */
     TXN_GROUPS,
     /** The data group name is taken. */
-    GROUP_EXISTS
+    GROUP_EXISTS,
+    /** The node is a member of the group without a vote: it cannot lead. */
+    NOT_VOTER,
+    /** No other voter of the group is healthy and caught up: no node can take the lead. */
+    NO_CANDIDATE
 }

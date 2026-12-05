@@ -121,6 +121,12 @@ static bool member_ok_ok(const uint8_t *body, size_t len)
 	return rr_net_member_ok_decode(body, len, &id, &node) == RR_OK;
 }
 
+static bool leader_transfer_ok_ok(const uint8_t *body, size_t len)
+{
+	rr_net_leader_transfer_ok_t m;
+	return rr_net_leader_transfer_ok_decode(body, len, &m) == RR_OK;
+}
+
 static bool setting_ok_ok(const uint8_t *body, size_t len)
 {
 	uint32_t id;
@@ -1003,7 +1009,9 @@ int main(void)
 		bad[42] = 1;
 		check("group_info", "reserved", group_info_ok(bad, gn), bad, gn);
 		bad[42] = 0;
-		bad[36] = 0x10;
+		bad[36] = RR_NET_GROUP_HOSTED | RR_NET_GROUP_TRANSFER;
+		check("group_info", "transfer_flag", group_info_ok(bad, gn), bad, gn);
+		bad[36] = 0x20;
 		check("group_info", "unknown_flags", group_info_ok(bad, gn), bad, gn);
 		bad[36] = body[36];
 		bad[37] = 17;
@@ -1284,6 +1292,47 @@ int main(void)
 	rr_put_le32(body + 4, 0xFFFFFFFFu);
 	check("member_ok", "id_minus_one", member_ok_ok(body, RR_NET_MEMBER_OK_BYTES), body, RR_NET_MEMBER_OK_BYTES);
 
+	/* leader_transfer: request 55, group g1, target ::1:65535. leader_transfer_pick: request
+	 * 0x80000007, group cluster, no target. leader_transfer_ok: request 0x80000008, node id
+	 * 0x7FFFFFFF, term 0x8000000000000009. */
+	static rr_net_leader_transfer_t lt;
+	memset(&lt, 0, sizeof(lt));
+	lt.request_id = 55u;
+	lt.port = 65535u;
+	strcpy(lt.host, "::1");
+	strcpy(lt.group, "g1");
+	if (rr_net_leader_transfer_encode(&lt, body, &n) != RR_OK) {
+		return 1;
+	}
+	frame("leader_transfer", RR_NET_FRAME_LEADER_TRANSFER, body, n);
+	memset(&lt, 0, sizeof(lt));
+	lt.request_id = 0x80000007u;
+	strcpy(lt.group, "cluster");
+	if (rr_net_leader_transfer_encode(&lt, body, &n) != RR_OK) {
+		return 1;
+	}
+	frame("leader_transfer_pick", RR_NET_FRAME_LEADER_TRANSFER, body, n);
+	rr_net_leader_transfer_ok_t lo = {.request_id = 0x80000008u, .node_id = 0x7FFFFFFF,
+	                                  .term = 0x8000000000000009ull};
+	rr_net_leader_transfer_ok_encode(&lo, body);
+	frame("leader_transfer_ok", RR_NET_FRAME_LEADER_TRANSFER_OK, body, RR_NET_LEADER_TRANSFER_OK_BYTES);
+	check("leader_transfer_ok", "valid", leader_transfer_ok_ok(body, RR_NET_LEADER_TRANSFER_OK_BYTES), body,
+	      RR_NET_LEADER_TRANSFER_OK_BYTES);
+	check("leader_transfer_ok", "short", leader_transfer_ok_ok(body, RR_NET_LEADER_TRANSFER_OK_BYTES - 1u),
+	      body, RR_NET_LEADER_TRANSFER_OK_BYTES - 1u);
+	body[RR_NET_LEADER_TRANSFER_OK_BYTES] = 0;
+	check("leader_transfer_ok", "long", leader_transfer_ok_ok(body, RR_NET_LEADER_TRANSFER_OK_BYTES + 1u),
+	      body, RR_NET_LEADER_TRANSFER_OK_BYTES + 1u);
+	rr_put_le32(body + 4, 0u);
+	check("leader_transfer_ok", "id_zero", leader_transfer_ok_ok(body, RR_NET_LEADER_TRANSFER_OK_BYTES), body,
+	      RR_NET_LEADER_TRANSFER_OK_BYTES);
+	rr_put_le32(body + 4, 0x80000000u);
+	check("leader_transfer_ok", "id_top_bit", leader_transfer_ok_ok(body, RR_NET_LEADER_TRANSFER_OK_BYTES),
+	      body, RR_NET_LEADER_TRANSFER_OK_BYTES);
+	rr_put_le32(body + 4, 1u);
+	check("leader_transfer_ok", "id_one", leader_transfer_ok_ok(body, RR_NET_LEADER_TRANSFER_OK_BYTES), body,
+	      RR_NET_LEADER_TRANSFER_OK_BYTES);
+
 	/* setting_set: request 53, max_frame_bytes 0x8000000000000001 (no range check in the codec).
 	 * setting_set_min_voters: request 0x80000005, min_voters 5. setting_ok: request 54, restart.
 	 * setting_ok_now: request 0x80000006, no flag. */
@@ -1323,7 +1372,7 @@ int main(void)
 	header(1, 0, 0, 0, 0);
 	header(1, 9, 0, 0, 0);
 	header(1, 15, 0, 0, 0);
-	header(1, 75, 0, 0, 0);
+	header(1, 77, 0, 0, 0);
 	header(1, 255, 0, 0, 0);
 	/* 23 is retired, but the C decoder still takes it: it checks the range only. */
 	header(1, 23, 0, 0, 0);

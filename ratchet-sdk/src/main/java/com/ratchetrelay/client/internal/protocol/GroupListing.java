@@ -23,7 +23,9 @@ public final class GroupListing {
     public static final int DEFAULT = 2;
     public static final int DEGRADED = 4;
     public static final int HOSTED = 8;
-    private static final int FLAGS = CLUSTER | DEFAULT | DEGRADED | HOSTED;
+    /** The answering node leads the group and a leader transfer runs. */
+    public static final int TRANSFER = 16;
+    private static final int FLAGS = CLUSTER | DEFAULT | DEGRADED | HOSTED | TRANSFER;
 
     /** Limits of {@code GROUP_INFO}: members, zone bytes, tags, tag bytes. */
     public static final int MEMBERS_MAX = 16;

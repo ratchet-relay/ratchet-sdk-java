@@ -32,10 +32,11 @@ public final class DataGroupInfo {
     private final boolean defaultGroup;
     private final boolean degraded;
     private final boolean hosted;
+    private final boolean leaderTransferRunning;
 
     private DataGroupInfo(String name, NodeInfo leader, List<NodeInfo> members, long topicCount, long txlogBytes,
                           String zoneFilter, List<String> tagFilters, boolean clusterGroup, boolean defaultGroup,
-                          boolean degraded, boolean hosted) {
+                          boolean degraded, boolean hosted, boolean leaderTransferRunning) {
         List<NodeInfo> v = new ArrayList<>();
         List<NodeInfo> l = new ArrayList<>();
         for (NodeInfo m : members) {
@@ -54,6 +55,7 @@ public final class DataGroupInfo {
         this.defaultGroup = defaultGroup;
         this.degraded = degraded;
         this.hosted = hosted;
+        this.leaderTransferRunning = leaderTransferRunning;
     }
 
     /**
@@ -176,6 +178,17 @@ public final class DataGroupInfo {
         return hosted;
     }
 
+    /**
+     * Whether a leader transfer of this group runs ({@link DataGroups#transferLeader(String)}). While
+     * it runs the group takes no publish, at most one election timeout. Only the node that leads the
+     * group knows it: when another node answered, this is {@code false}.
+     *
+     * @return true when the answering node leads the group and moves the lead to another voter
+     */
+    public boolean isLeaderTransferRunning() {
+        return leaderTransferRunning;
+    }
+
     @Override
     public boolean equals(Object o) {
         if (this == o) {
@@ -187,6 +200,7 @@ public final class DataGroupInfo {
         DataGroupInfo other = (DataGroupInfo) o;
         return topicCount == other.topicCount && txlogBytes == other.txlogBytes && clusterGroup == other.clusterGroup
             && defaultGroup == other.defaultGroup && degraded == other.degraded && hosted == other.hosted
+            && leaderTransferRunning == other.leaderTransferRunning
             && name.equals(other.name) && Objects.equals(leader, other.leader) && members.equals(other.members)
             && Objects.equals(zoneFilter, other.zoneFilter) && tagFilters.equals(other.tagFilters);
     }
@@ -194,7 +208,7 @@ public final class DataGroupInfo {
     @Override
     public int hashCode() {
         return Objects.hash(name, leader, members, topicCount, txlogBytes, zoneFilter, tagFilters, clusterGroup,
-            defaultGroup, degraded, hosted);
+            defaultGroup, degraded, hosted, leaderTransferRunning);
     }
 
     @Override
@@ -202,6 +216,7 @@ public final class DataGroupInfo {
         return "DataGroupInfo{name=" + name + ", leader=" + (leader == null ? null : leader.address())
             + ", members=" + members + ", topicCount=" + topicCount + ", txlogBytes=" + txlogBytes
             + ", zoneFilter=" + zoneFilter + ", tagFilters=" + tagFilters + ", clusterGroup=" + clusterGroup
-            + ", defaultGroup=" + defaultGroup + ", degraded=" + degraded + ", hosted=" + hosted + "}";
+            + ", defaultGroup=" + defaultGroup + ", degraded=" + degraded + ", hosted=" + hosted
+            + ", leaderTransferRunning=" + leaderTransferRunning + "}";
     }
 }

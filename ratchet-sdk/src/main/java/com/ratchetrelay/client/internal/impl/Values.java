@@ -208,7 +208,7 @@ public final class Values {
         /** {@code leader} and {@code zoneFilter} null for none; lists unmodifiable. */
         DataGroupInfo create(String name, NodeInfo leader, List<NodeInfo> members, long topicCount, long txlogBytes,
                              String zoneFilter, List<String> tagFilters, boolean clusterGroup, boolean defaultGroup,
-                             boolean degraded, boolean hosted);
+                             boolean degraded, boolean hosted, boolean leaderTransferRunning);
     }
 
     /** Reads the {@link SSLContext} of a {@link TlsConfig}, for classes outside its package. */
