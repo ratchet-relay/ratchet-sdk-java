@@ -4,7 +4,12 @@ import com.ratchetrelay.client.AddressResolver;
 import com.ratchetrelay.client.NodeAddress;
 import com.ratchetrelay.client.RatchetClient;
 import com.ratchetrelay.client.TlsConfig;
+import com.ratchetrelay.spring.core.DefaultRatchetSessionFactory;
 import com.ratchetrelay.spring.core.RatchetAdmin;
+import com.ratchetrelay.spring.core.RatchetOperations;
+import com.ratchetrelay.spring.core.RatchetSessionFactory;
+import com.ratchetrelay.spring.core.RatchetTemplate;
+import com.ratchetrelay.spring.support.RatchetMessageConverter;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -23,9 +28,11 @@ import org.springframework.context.annotation.Import;
 /**
  * Auto-configuration of Ratchet: the {@link RatchetClient}, built from {@link RatchetConnectionDetails}
  * and {@link RatchetProperties} and then each {@link RatchetClientBuilderCustomizer}, and the
- * {@link RatchetAdmin} that creates the missing topics of {@code RatchetTopic} beans, and the listener
- * side: {@code @RatchetListener} methods with the {@code ratchetListenerContainerFactory} (see
- * {@link RatchetAnnotationDrivenConfiguration}).
+ * {@link RatchetAdmin} that creates the missing topics of {@code RatchetTopic} beans, the
+ * {@link RatchetSessionFactory} and {@link RatchetTemplate} for publishing, and the listener side:
+ * {@code @RatchetListener} methods with the {@code ratchetListenerContainerFactory} (see
+ * {@link RatchetAnnotationDrivenConfiguration}). A {@code RatchetTransactionManager} is not created:
+ * declare one over the {@link RatchetSessionFactory} bean when wanted.
  *
  * <p>The application starts even when no Ratchet node answers (owner, 2026-12-05): the failure is
  * logged at ERROR, Ratchet calls throw until a node answers, and each call tries to connect again, at
@@ -65,6 +72,25 @@ public final class RatchetAutoConfiguration {
         admin.setAutoCreate(properties.getAdmin().isAutoCreate());
         admin.setFailFast(properties.getAdmin().isFailFast());
         return admin;
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(RatchetSessionFactory.class)
+    DefaultRatchetSessionFactory ratchetSessionFactory(RatchetClient client) {
+        return new DefaultRatchetSessionFactory(client);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(RatchetOperations.class)
+    RatchetTemplate ratchetTemplate(RatchetSessionFactory sessionFactory, RatchetProperties properties,
+        ObjectProvider<RatchetMessageConverter> messageConverter) {
+        RatchetTemplate template = new RatchetTemplate(sessionFactory);
+        template.setDefaultTopic(properties.getTemplate().getDefaultTopic());
+        RatchetMessageConverter converter = messageConverter.getIfUnique();
+        if (converter != null) {
+            template.setMessageConverter(converter);
+        }
+        return template;
     }
 
     /** A builder with the connection details and properties applied. */

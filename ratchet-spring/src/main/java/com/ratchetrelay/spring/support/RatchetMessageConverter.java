@@ -6,9 +6,9 @@ import java.lang.reflect.Type;
 import org.springframework.messaging.Message;
 
 /**
- * Turns a {@link Delivery} into a spring-messaging {@link Message}: the headers of
- * {@link RatchetHeaders} and the value converted to the type the listener method asks for. The publish
- * direction comes with the template.
+ * Converts values both ways. Receiving, it turns a {@link Delivery} into a spring-messaging
+ * {@link Message}: the headers of {@link RatchetHeaders} and the value converted to the type the
+ * listener method asks for. Publishing, it turns the template's payload into the value's bytes.
  */
 public interface RatchetMessageConverter {
 
@@ -27,4 +27,15 @@ public interface RatchetMessageConverter {
      */
     Message<?> toMessage(Delivery delivery, String topic, String subscription, Acknowledgment acknowledgment,
         Type payloadType);
+
+    /**
+     * Makes the value of a message to publish.
+     *
+     * @param topic   the topic it goes to
+     * @param payload the payload; a {@code byte[]} is returned as it is, never copied
+     * @return the value
+     * @throws org.springframework.messaging.converter.MessageConversionException when the payload cannot
+     *         be converted
+     */
+    byte[] toValue(String topic, Object payload);
 }

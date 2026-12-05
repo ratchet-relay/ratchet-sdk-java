@@ -75,7 +75,13 @@ public interface Session extends AutoCloseable {
      * @throws com.ratchetrelay.client.exception.TransactionLostException when the transaction is gone
      * @throws com.ratchetrelay.client.exception.ConnectionException      when no reply came: the outcome
      *                                                                    is unknown
-     * @throws com.ratchetrelay.client.exception.ServerException          when the server refused
+     * @throws com.ratchetrelay.client.exception.ServerException          when the server refused; the
+     *                                                                    session rolled the transaction
+     *                                                                    back. {@code BUSY} (a leader
+     *                                                                    transfer runs, for example) is
+     *                                                                    retryable: run the transaction
+     *                                                                    again from {@link #begin()} with
+     *                                                                    the same message ids
      */
     void commit();
 
@@ -99,7 +105,11 @@ public interface Session extends AutoCloseable {
      * @throws com.ratchetrelay.client.exception.TransactionLostException when the transaction is gone
      * @throws com.ratchetrelay.client.exception.ConnectionException      when no reply came: it may be
      *                                                                    prepared
-     * @throws com.ratchetrelay.client.exception.ServerException          when the server refused
+     * @throws com.ratchetrelay.client.exception.ServerException          when the server refused; the
+     *                                                                    session rolled the transaction
+     *                                                                    back. {@code BUSY} is retryable:
+     *                                                                    run it again from {@link #begin()}
+     *                                                                    with the same message ids
      */
     TransactionId prepare();
 

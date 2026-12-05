@@ -58,4 +58,23 @@ class MessagingRatchetMessageConverterTest {
         assertThatThrownBy(() -> converter.toMessage(delivery, "t", "s", null, Value.class))
             .isInstanceOf(MessageConversionException.class).hasMessageContaining("No converter");
     }
+
+    @Test
+    void publishingKeepsBytesWritesTextAsUtf8AndOtherTypesAsJson() {
+        MessagingRatchetMessageConverter converter = new MessagingRatchetMessageConverter();
+        byte[] raw = {1, 2};
+        assertThat(converter.toValue("orders", raw)).isSameAs(raw);
+        assertThat(converter.toValue("orders", "h\u00e9")).isEqualTo("h\u00e9".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        assertThat(new String(converter.toValue("orders", Map.of("n", 1)), java.nio.charset.StandardCharsets.UTF_8))
+            .isEqualTo("{\"n\":1}");
+    }
+
+    @Test
+    void aPayloadNoConverterCanWriteFails() {
+        MessagingRatchetMessageConverter converter = new MessagingRatchetMessageConverter();
+        converter.setMessagingConverter(new StringMessageConverter());
+        assertThatThrownBy(() -> converter.toValue("orders", 42)).isInstanceOf(MessageConversionException.class)
+            .hasMessageContaining("java.lang.Integer").hasMessageContaining("orders");
+        assertThatThrownBy(() -> converter.toValue("orders", null)).isInstanceOf(NullPointerException.class);
+    }
 }

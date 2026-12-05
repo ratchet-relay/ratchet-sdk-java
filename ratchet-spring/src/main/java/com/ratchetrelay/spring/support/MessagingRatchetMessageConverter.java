@@ -25,6 +25,10 @@ import org.springframework.util.ClassUtils;
  * when Jackson 3 is on the class path, other types are read as JSON. A generic payload type is read
  * as its raw class. A value the converter cannot read throws a {@link MessageConversionException},
  * which the default error handler does not retry.
+ *
+ * <p>Publishing is the other way round: a {@code byte[]} payload is the value as it is; any other goes
+ * through the same messaging converter, so a {@code String} is written as UTF-8 and, with Jackson 3,
+ * other types as JSON.
  */
 public class MessagingRatchetMessageConverter implements RatchetMessageConverter {
 
@@ -74,6 +78,20 @@ public class MessagingRatchetMessageConverter implements RatchetMessageConverter
                 + delivery.sequence() + " as " + payloadType.getTypeName());
         }
         return MessageBuilder.withPayload(payload).copyHeaders(raw.getHeaders()).build();
+    }
+
+    @Override
+    public byte[] toValue(String topic, Object payload) {
+        Objects.requireNonNull(payload, "payload");
+        if (payload instanceof byte[]) {
+            return (byte[]) payload;
+        }
+        Message<?> message = messagingConverter.toMessage(payload, null);
+        if (message == null || !(message.getPayload() instanceof byte[])) {
+            throw new MessageConversionException("No converter could write a " + payload.getClass().getName()
+                + " as the value of a message to " + topic);
+        }
+        return (byte[]) message.getPayload();
     }
 
     private static Class<?> rawClass(Type type) {

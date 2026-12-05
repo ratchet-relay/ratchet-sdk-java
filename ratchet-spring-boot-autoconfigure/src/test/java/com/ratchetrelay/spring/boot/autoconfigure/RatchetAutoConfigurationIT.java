@@ -1,6 +1,7 @@
 package com.ratchetrelay.spring.boot.autoconfigure;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.ratchetrelay.client.LocalRrd;
 import com.ratchetrelay.client.RatchetClient;
@@ -15,7 +16,10 @@ import com.ratchetrelay.spring.boot.autoconfigure.health.RatchetHealthIndicator;
 import com.ratchetrelay.spring.boot.autoconfigure.health.RatchetListenersHealthIndicator;
 import com.ratchetrelay.spring.config.RatchetListenerEndpointRegistry;
 import com.ratchetrelay.spring.core.RatchetAdmin;
+import com.ratchetrelay.spring.core.RatchetOperations;
+import com.ratchetrelay.spring.core.RatchetSessionFactory;
 import com.ratchetrelay.spring.core.RatchetTopic;
+import com.ratchetrelay.spring.core.RatchetTransactionManager;
 import com.ratchetrelay.spring.core.Wait;
 import com.ratchetrelay.spring.listener.RatchetListenerContainer;
 import java.nio.charset.StandardCharsets;
@@ -32,6 +36,9 @@ import org.springframework.boot.health.contributor.Health;
 import org.springframework.boot.health.contributor.Status;
 import org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.transaction.support.TransactionTemplate;
 
 class RatchetAutoConfigurationIT {
 
@@ -114,6 +121,55 @@ class RatchetAutoConfigurationIT {
         void onOrder(Order order) {
             seen.add(order.id);
         }
+    }
+
+    static class Placed {
+        final List<String> seen = Collections.synchronizedList(new ArrayList<>());
+
+        @RatchetListener(topic = "boot-placed", subscription = "app")
+        void onOrder(Order order) {
+            seen.add(order.id);
+        }
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    static class Transactions {
+        @Bean
+        RatchetTransactionManager transactionManager(RatchetSessionFactory sessionFactory) {
+            return new RatchetTransactionManager(sessionFactory);
+        }
+    }
+
+    private static Order order(String id) {
+        Order order = new Order();
+        order.id = id;
+        return order;
+    }
+
+    @Test
+    void theTemplateSendsJsonToTheDefaultTopicInTransactions() {
+        runner.withConfiguration(AutoConfigurations.of(JacksonAutoConfiguration.class))
+            .withPropertyValues("ratchet.template.default-topic=boot-placed")
+            .withBean(RatchetTopic.class, () -> RatchetTopic.of("boot-placed"))
+            .withUserConfiguration(Transactions.class)
+            .withBean(Placed.class)
+            .run(context -> {
+                assertThat(context).hasNotFailed();
+                RatchetOperations template = context.getBean(RatchetOperations.class);
+                TransactionTemplate tx = new TransactionTemplate(context.getBean(RatchetTransactionManager.class));
+                assertThatThrownBy(() -> tx.executeWithoutResult(status -> {
+                    template.sendDefault(order("o-lost"));
+                    throw new IllegalStateException("boom");
+                })).hasMessage("boom");
+                tx.executeWithoutResult(status -> template.sendDefault(order("o-kept")));
+                template.executeInTransaction(ops -> {
+                    ops.sendDefault(order("o-last"));
+                    return null;
+                });
+                Placed placed = context.getBean(Placed.class);
+                Wait.until(() -> placed.seen.contains("o-last"), "the last order");
+                assertThat(placed.seen).containsExactly("o-kept", "o-last");
+            });
     }
 
     @Test

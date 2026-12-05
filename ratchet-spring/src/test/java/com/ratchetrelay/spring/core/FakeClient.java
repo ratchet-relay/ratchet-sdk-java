@@ -6,6 +6,7 @@ import com.ratchetrelay.client.admin.TopicInfo;
 import com.ratchetrelay.client.admin.TopicOptions;
 import com.ratchetrelay.client.admin.Topics;
 import com.ratchetrelay.client.messaging.Message;
+import com.ratchetrelay.client.messaging.PublishResult;
 import com.ratchetrelay.client.messaging.Session;
 import com.ratchetrelay.client.messaging.Subscription;
 import java.lang.reflect.Proxy;
@@ -13,14 +14,17 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 
 /**
- * A {@link RatchetClient} with only {@code admin().topics().get/create}, {@code subscribe} and
- * {@code openSession}, for tests without a server: every other call throws. Records the calls as
- * "get NAME", "create NAME", "subscribe TOPIC/NAME", and the session's as "begin", "publish TOPIC
- * MESSAGE-ID", "commit", "rollback", "close".
+ * A {@link RatchetClient} with only {@code admin().topics().get/create}, {@code subscribe},
+ * {@code send} and {@code openSession}, for tests without a server: every other call throws. Records
+ * the calls as "get NAME", "create NAME", "subscribe TOPIC/NAME", "send TOPIC MESSAGE-ID", and the
+ * session's as "begin", "publish TOPIC MESSAGE-ID", "commit", "rollback", "close". A session tracks
+ * whether a transaction is open, as the SDK's does.
  */
 public final class FakeClient {
 
@@ -37,6 +41,14 @@ public final class FakeClient {
     public final List<Subscription> subscriptions = Collections.synchronizedList(new ArrayList<>());
     /** Thrown by the session's commit when set. */
     public volatile RuntimeException commitFailure;
+    /** Thrown by the session's publish when set; the transaction ends, as in the SDK. */
+    public volatile RuntimeException publishFailure;
+    /** The answer of the session's publish. */
+    public volatile PublishResult publishResult = PublishResult.PUBLISHED;
+    /** The values of {@code send} and of the sessions' publishes, in order. */
+    public final List<byte[]> values = Collections.synchronizedList(new ArrayList<>());
+    /** How many sessions {@code openSession} made. */
+    public final AtomicInteger sessionsOpened = new AtomicInteger();
 
     private final RatchetClient client;
 
@@ -72,25 +84,52 @@ public final class FakeClient {
                 return sub;
             }
             if (name.equals("openSession")) {
+                sessionsOpened.incrementAndGet();
                 return session();
+            }
+            if (name.equals("send")) {
+                Message message = (Message) args[1];
+                calls.add("send " + args[0] + " " + message.id());
+                values.add(message.value());
+                return null;
             }
             throw new UnsupportedOperationException(name);
         });
     }
 
     private Session session() {
+        AtomicBoolean open = new AtomicBoolean();
         return proxy(Session.class, (name, args) -> {
             switch (name) {
                 case "begin":
-                case "rollback":
-                case "close":
+                    if (open.getAndSet(true)) {
+                        throw new IllegalStateException("a transaction is open");
+                    }
                     calls.add(name);
                     return null;
-                case "publish":
-                    calls.add("publish " + args[0] + " " + ((Message) args[1]).id());
+                case "rollback":
+                case "close":
+                    open.set(false);
+                    calls.add(name);
                     return null;
+                case "inTransaction":
+                    return open.get();
+                case "publish":
+                    if (!open.get()) {
+                        throw new IllegalStateException("no transaction");
+                    }
+                    Message message = (Message) args[1];
+                    calls.add("publish " + args[0] + " " + message.id());
+                    RuntimeException publishError = publishFailure;
+                    if (publishError != null) {
+                        open.set(false);
+                        throw publishError;
+                    }
+                    values.add(message.value());
+                    return publishResult;
                 case "commit":
                     calls.add("commit");
+                    open.set(false);
                     RuntimeException failure = commitFailure;
                     if (failure != null) {
                         throw failure;

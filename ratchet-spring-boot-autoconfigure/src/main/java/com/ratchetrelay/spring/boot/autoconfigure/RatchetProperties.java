@@ -11,7 +11,7 @@ import org.springframework.util.unit.DataSize;
 
 /**
  * Configuration of Ratchet, under {@code ratchet.*}: the client settings at the top, then {@code ssl}, {@code consumer},
- * {@code listener} and {@code admin}. The {@code template} group comes with the template.
+ * {@code listener}, {@code template} and {@code admin}.
  *
  * <p>A client setting left unset keeps the SDK's default.
  */
@@ -60,6 +60,8 @@ public class RatchetProperties {
     private final Consumer consumer = new Consumer();
 
     private final Listener listener = new Listener();
+
+    private final Template template = new Template();
 
     private final Admin admin = new Admin();
 
@@ -129,6 +131,10 @@ public class RatchetProperties {
 
     public Listener getListener() {
         return listener;
+    }
+
+    public Template getTemplate() {
+        return template;
     }
 
     public Admin getAdmin() {
@@ -249,6 +255,21 @@ public class RatchetProperties {
 
         public void setDeliveryConcurrency(int deliveryConcurrency) {
             this.deliveryConcurrency = deliveryConcurrency;
+        }
+    }
+
+    /** The RatchetTemplate. */
+    public static class Template {
+
+        /** Topic of the template's sendDefault. Unset: sendDefault throws. */
+        private String defaultTopic;
+
+        public String getDefaultTopic() {
+            return defaultTopic;
+        }
+
+        public void setDefaultTopic(String defaultTopic) {
+            this.defaultTopic = defaultTopic;
         }
     }
 

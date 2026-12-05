@@ -105,7 +105,9 @@ public interface RatchetClient extends AutoCloseable {
      *
      * @param id the id from {@link Session#prepare()}
      * @throws com.ratchetrelay.client.exception.ServerException with {@code TXN_ABORTED} when it was
-     *         rolled back, {@code TXN_UNKNOWN} when the server does not know the id
+     *         rolled back, {@code TXN_UNKNOWN} when the server does not know the id;
+     *         {@code BUSY} (retryable) when the leader cannot write now, for example during a leader
+     *         transfer: nothing was decided; commit again with the same id
      * @throws com.ratchetrelay.client.exception.ConnectionException when no reply came: the outcome is
      *                                                               unknown; commit again
      */
@@ -116,7 +118,9 @@ public interface RatchetClient extends AutoCloseable {
      *
      * @param id the id from {@link Session#prepare()}
      * @throws com.ratchetrelay.client.exception.ServerException with {@code TXN_COMMITTED} when it was
-     *         committed, {@code TXN_UNKNOWN} when the server does not know the id
+     *         committed, {@code TXN_UNKNOWN} when the server does not know the id;
+     *         {@code BUSY} (retryable) when the leader cannot write now, for example during a leader
+     *         transfer: nothing was decided; roll back again with the same id
      * @throws com.ratchetrelay.client.exception.ConnectionException when no reply came: the outcome is
      *                                                               unknown; roll back again
      */
