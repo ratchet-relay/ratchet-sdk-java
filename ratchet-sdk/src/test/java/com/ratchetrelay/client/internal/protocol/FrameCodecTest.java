@@ -153,7 +153,7 @@ class FrameCodecTest {
             assertTrue(FrameType.isClient(type), e.getKey());
             assertEquals(e.getKey(), FrameType.name(type));
         }
-        // 16 to 72 without the retired 23: every Java client type is in protocol.h.
+        // 16 to 74 without the retired 23: every Java client type is in protocol.h.
         assertEquals(FrameType.LAST_CLIENT - FrameType.FIRST_CLIENT, clientTypes);
         assertTrue(!FrameType.isClient(FrameType.RETIRED_23));
     }

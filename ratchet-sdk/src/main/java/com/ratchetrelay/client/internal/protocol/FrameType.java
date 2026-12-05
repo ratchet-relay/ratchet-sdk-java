@@ -67,9 +67,11 @@ public final class FrameType {
     public static final int FOUND_OK = 70;
     public static final int SETTING_SET = 71;
     public static final int SETTING_OK = 72;
+    public static final int GROUP_LIST = 73;
+    public static final int GROUP_INFO = 74;
 
     /** The last client frame type. */
-    public static final int LAST_CLIENT = 72;
+    public static final int LAST_CLIENT = 74;
 
     private static final String[] NAMES = {
         "CLIENT_HELLO", "SERVER_HELLO", "ERROR", "REDIRECT", "TOPIC_CREATE", "TOPIC_CREATE_OK",
@@ -80,7 +82,7 @@ public final class FrameType {
         "TOPIC_EXT", "TOPIC_EXT_OK", "EXT_COMMAND", "EXT_COMMAND_OK", "EXT_REJECTED", "HEALTH",
         "HEALTH_OK", "NODE_LIST", "NODE_LIST_OK", "SAMPLE", "SAMPLE_OK", "MEMBER_ADD",
         "MEMBER_PROMOTE", "MEMBER_REMOVE", "MEMBER_OK", "FOUND_PREPARE", "FOUND_COMMIT",
-        "FOUND_ABORT", "FOUND_OK", "SETTING_SET", "SETTING_OK",
+        "FOUND_ABORT", "FOUND_OK", "SETTING_SET", "SETTING_OK", "GROUP_LIST", "GROUP_INFO",
     };
 
     private FrameType() {

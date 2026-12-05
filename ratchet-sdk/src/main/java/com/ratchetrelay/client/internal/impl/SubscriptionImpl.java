@@ -34,6 +34,7 @@ import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Consumer;
 
 /**
  * A subscription on a connection of its own: the server ties a subscription to its connection and
@@ -61,6 +62,8 @@ final class SubscriptionImpl implements Subscription {
     private final String topic;
     private final String name;
     private final SubscribeOptions options;
+    /** Told once when the subscription is closed or ends. */
+    private final Consumer<SubscriptionImpl> onDone;
 
     private final ReentrantLock lock = new ReentrantLock();
     private final Condition changed = lock.newCondition();
@@ -75,23 +78,37 @@ final class SubscriptionImpl implements Subscription {
     private boolean closed;
     private SubscriptionEndedException ended;
 
-    private SubscriptionImpl(Router router, String topic, String name, SubscribeOptions options) {
+    private SubscriptionImpl(Router router, String topic, String name, SubscribeOptions options,
+                             Consumer<SubscriptionImpl> onDone) {
         this.router = router;
         this.topic = topic;
         this.name = name;
         this.options = options;
+        this.onDone = onDone;
     }
 
     /**
      * Opens a subscription: connects and subscribes before it returns.
      *
+     * @param onDone told once when the subscription is closed or ends; not told when this throws
      * @throws ServerException     when the server refuses
      * @throws ConnectionException when no node answers
      */
-    static Subscription open(Router router, String topic, String name, SubscribeOptions options) {
-        SubscriptionImpl s = new SubscriptionImpl(router, topic, name, options);
+    static SubscriptionImpl open(Router router, String topic, String name, SubscribeOptions options,
+                                 Consumer<SubscriptionImpl> onDone) {
+        SubscriptionImpl s = new SubscriptionImpl(router, topic, name, options, onDone);
         s.subscribe();
         return s;
+    }
+
+    /** True once closed or ended. */
+    boolean isDone() {
+        lock.lock();
+        try {
+            return closed || ended != null;
+        } finally {
+            lock.unlock();
+        }
     }
 
     @Override
@@ -204,13 +221,15 @@ final class SubscriptionImpl implements Subscription {
     @Override
     public void close() {
         Connection c;
+        boolean first;
         lock.lock();
         try {
             if (closed) {
                 return;
             }
             closed = true;
-            if (ended == null) {
+            first = ended == null;
+            if (first) {
                 ended = new SubscriptionEndedException(this + " is closed", null);
             }
             queue.clear();
@@ -222,6 +241,9 @@ final class SubscriptionImpl implements Subscription {
         }
         if (c != null) {
             c.close();
+        }
+        if (first) {
+            onDone.accept(this);
         }
     }
 
@@ -417,10 +439,12 @@ final class SubscriptionImpl implements Subscription {
 
     private void end(SubscriptionEndedException e) {
         Connection c;
+        boolean first;
         lock.lock();
         try {
             reconnecting = false;
-            if (ended == null) {
+            first = ended == null;
+            if (first) {
                 ended = e;
             }
             queue.clear();
@@ -433,6 +457,9 @@ final class SubscriptionImpl implements Subscription {
         LOG.log(System.Logger.Level.DEBUG, "{0}", e.getMessage());
         if (c != null) {
             c.close();
+        }
+        if (first) {
+            onDone.accept(this);
         }
     }
 

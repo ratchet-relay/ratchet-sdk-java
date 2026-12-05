@@ -37,7 +37,28 @@ final class FrameVectors {
         }
     }
 
+    /** A body and what the C decoder of its frame said about it. */
+    static final class CheckVector {
+        final String frame;
+        final String name;
+        final boolean cAccepts;
+        final byte[] body;
+
+        CheckVector(String frame, String name, boolean cAccepts, byte[] body) {
+            this.frame = frame;
+            this.name = name;
+            this.cAccepts = cAccepts;
+            this.body = body;
+        }
+
+        @Override
+        public String toString() {
+            return frame + " " + name + (cAccepts ? " ok" : " corrupt");
+        }
+    }
+
     final Map<String, byte[]> frames = new LinkedHashMap<>();
+    final List<CheckVector> checks = new ArrayList<>();
     final List<HeaderVector> headers = new ArrayList<>();
     final Map<String, Integer> frameTypes = new LinkedHashMap<>();
     final Map<String, Integer> errorCodes = new LinkedHashMap<>();
@@ -62,6 +83,9 @@ final class FrameVectors {
                     case "header":
                         v.headers.add(new HeaderVector(f[1].equals("ok"), unhex(f[2])));
                         break;
+                    case "check":
+                        v.checks.add(new CheckVector(f[1], f[2], f[3].equals("ok"), unhex(f[4])));
+                        break;
                     case "frametype":
                         v.frameTypes.put(f[1], Integer.valueOf(f[2]));
                         break;
@@ -84,6 +108,20 @@ final class FrameVectors {
             throw new IllegalStateException("no frame vector " + name);
         }
         return f;
+    }
+
+    /** The check vectors of one frame. */
+    List<CheckVector> checks(String frame) {
+        List<CheckVector> out = new ArrayList<>();
+        for (CheckVector c : checks) {
+            if (c.frame.equals(frame)) {
+                out.add(c);
+            }
+        }
+        if (out.isEmpty()) {
+            throw new IllegalStateException("no check vector for " + frame);
+        }
+        return out;
     }
 
     static byte[] unhex(String s) {

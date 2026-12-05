@@ -6,8 +6,13 @@ import com.ratchetrelay.client.admin.ExtensionChange;
 import com.ratchetrelay.client.admin.Retention;
 import com.ratchetrelay.client.admin.TopicChange;
 import com.ratchetrelay.client.admin.TopicInfo;
+import com.ratchetrelay.client.messaging.Batch;
+import com.ratchetrelay.client.messaging.Delivery;
+import com.ratchetrelay.client.messaging.MessageId;
+import com.ratchetrelay.client.messaging.SeekPosition;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Collections;
 import java.util.List;
 
@@ -61,5 +66,25 @@ public final class TestValues {
 
     public static List<String> disable(ExtensionChange c) {
         return Values.extensionChange().disable(c);
+    }
+
+    public static Delivery delivery(long sequence, Instant commitTime, MessageId id, byte[] value, long schemaVersion,
+                                    boolean redelivered, boolean transactionStart, boolean transactionEnd) {
+        return Values.delivery().create(sequence, commitTime, id, value, schemaVersion, redelivered, transactionStart,
+            transactionEnd);
+    }
+
+    public static Batch batch(List<Delivery> deliveries, Runnable ack) {
+        return Values.batch().create(deliveries, ack);
+    }
+
+    /** The kind byte of the SEEK frame. */
+    public static int kind(SeekPosition p) {
+        return Values.seekPosition().kind(p);
+    }
+
+    /** The value field of the SEEK frame. */
+    public static long value(SeekPosition p) {
+        return Values.seekPosition().value(p);
     }
 }

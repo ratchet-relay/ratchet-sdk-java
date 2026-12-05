@@ -5,6 +5,7 @@
  * Output, one vector per line ('#' starts a comment):
  *   frame NAME HEX               a whole frame (header and body) from the C encoders
  *   header VERDICT HEX           16 header bytes and what rr_net_frame_header_decode says: ok or corrupt
+ *   check FRAME NAME VERDICT HEX a body and what the C decoder of FRAME says about it: ok or corrupt
  */
 #include <inttypes.h>
 #include <stdbool.h>
@@ -49,6 +50,67 @@ static void header(uint8_t version, uint8_t type, uint16_t reserved, uint32_t gr
 	printf("header %s ", rr_net_frame_header_decode(h, &fh) == RR_OK ? "ok" : "corrupt");
 	hex(h, sizeof(h));
 	printf("\n");
+}
+
+/* check FRAME NAME VERDICT HEX: a body and what the C decoder says about it. */
+static void check(const char *frame_name, const char *name, bool ok, const uint8_t *body, size_t len)
+{
+	printf("check %s %s %s ", frame_name, name, ok ? "ok" : "corrupt");
+	hex(body, len);
+	printf("\n");
+}
+
+/* A BATCH body as a client reads it: the head, every entry, then the end. */
+static bool batch_ok(const uint8_t *body, size_t len)
+{
+	rr_net_batch_t b;
+	rr_net_batch_iter_t it;
+	rr_net_batch_entry_t e;
+
+	if (rr_net_batch_decode(body, len, &b, &it) != RR_OK) {
+		return false;
+	}
+	for (uint32_t i = 0; i < b.count; i++) {
+		if (rr_net_batch_next(&it, &e) != RR_OK) {
+			return false;
+		}
+	}
+	return rr_net_batch_finish(&it) == RR_OK;
+}
+
+static bool subscribe_ok_ok(const uint8_t *body, size_t len)
+{
+	rr_net_subscribe_ok_t m;
+	return rr_net_subscribe_ok_decode(body, len, &m) == RR_OK;
+}
+
+static bool seek_ok_ok(const uint8_t *body, size_t len)
+{
+	rr_net_seek_ok_t m;
+	return rr_net_seek_ok_decode(body, len, &m) == RR_OK;
+}
+
+/* Appends one BATCH entry at *pos: its head, then the record. Returns false when it does not fit. */
+static bool batch_entry(uint8_t *body, size_t cap, size_t *pos, uint64_t sequence, uint64_t time_us,
+                        uint8_t flags, const rr_record_t *rec)
+{
+	rr_net_batch_entry_t e;
+	size_t n = 0;
+
+	if (cap - *pos < RR_NET_BATCH_ENTRY_FIXED) {
+		return false;
+	}
+	memset(&e, 0, sizeof(e));
+	e.sequence = sequence;
+	e.commit_time_us = time_us;
+	e.flags = flags;
+	rr_net_batch_entry_head_encode(&e, body + *pos);
+	*pos += RR_NET_BATCH_ENTRY_FIXED;
+	if (rr_record_encode(rec, body + *pos, cap - *pos, &n) != RR_OK) {
+		return false;
+	}
+	*pos += n;
+	return true;
 }
 
 int main(void)
@@ -649,6 +711,209 @@ int main(void)
 	}
 	frame("sample_ok_empty", RR_NET_FRAME_SAMPLE_OK, body, n);
 
+	/* Slice 5: subscribe, batches, acks, seeks. */
+	/* subscribe: request 40, BATCH form, RESUME, billing on orders.v1, 500 messages, 65536 bytes */
+	rr_net_subscribe_t sub;
+	memset(&sub, 0, sizeof(sub));
+	sub.request_id = 40u;
+	sub.form = RR_NET_SUB_BATCH;
+	sub.start = RR_NET_START_RESUME;
+	sub.batch_max_messages = 500u;
+	sub.batch_max_bytes = 65536u;
+	strcpy(sub.name, "billing");
+	strcpy(sub.topic, "orders.v1");
+	if (rr_net_subscribe_encode(&sub, body, &n) != RR_OK) {
+		return 1;
+	}
+	frame("subscribe", RR_NET_FRAME_SUBSCRIBE, body, n);
+
+	/* subscribe_default: request 41, s on t, server defaults */
+	memset(&sub, 0, sizeof(sub));
+	sub.request_id = 41u;
+	sub.form = RR_NET_SUB_BATCH;
+	sub.start = RR_NET_START_RESUME;
+	strcpy(sub.name, "s");
+	strcpy(sub.topic, "t");
+	if (rr_net_subscribe_encode(&sub, body, &n) != RR_OK) {
+		return 1;
+	}
+	frame("subscribe_default", RR_NET_FRAME_SUBSCRIBE, body, n);
+
+	/* subscribe_ok: request 40, subscription 0x80000001, generation 0x80000002, cursor
+	 * 0x8000000000000003, 500 messages, 0x80000004 bytes */
+	rr_net_subscribe_ok_t sok;
+	memset(&sok, 0, sizeof(sok));
+	sok.request_id = 40u;
+	sok.subscription_id = 0x80000001u;
+	sok.generation = 0x80000002u;
+	sok.cursor = 0x8000000000000003ull;
+	sok.batch_max_messages = 500u;
+	sok.batch_max_bytes = 0x80000004u;
+	rr_net_subscribe_ok_encode(&sok, body);
+	frame("subscribe_ok", RR_NET_FRAME_SUBSCRIBE_OK, body, RR_NET_SUBSCRIBE_OK_BYTES);
+	check("subscribe_ok", "valid", subscribe_ok_ok(body, RR_NET_SUBSCRIBE_OK_BYTES), body,
+	      RR_NET_SUBSCRIBE_OK_BYTES);
+	check("subscribe_ok", "short", subscribe_ok_ok(body, RR_NET_SUBSCRIBE_OK_BYTES - 1u), body,
+	      RR_NET_SUBSCRIBE_OK_BYTES - 1u);
+	body[28] = 1;
+	check("subscribe_ok", "flags", subscribe_ok_ok(body, RR_NET_SUBSCRIBE_OK_BYTES), body,
+	      RR_NET_SUBSCRIBE_OK_BYTES);
+	body[28] = 0;
+	body[31] = 1;
+	check("subscribe_ok", "reserved", subscribe_ok_ok(body, RR_NET_SUBSCRIBE_OK_BYTES), body,
+	      RR_NET_SUBSCRIBE_OK_BYTES);
+
+	/* ack: request 42, subscription 0x80000001, generation 0xFFFFFFFF, sequence 0x8000000000000004 */
+	rr_net_ack_t ack = {42u, 0x80000001u, 0xFFFFFFFFu, 0x8000000000000004ull};
+	rr_net_ack_encode(&ack, body);
+	frame("ack", RR_NET_FRAME_ACK, body, RR_NET_ACK_BYTES);
+
+	/* seek_sequence: request 43, subscription 7, sequence 0x8000000000000005; seek_earliest: 44;
+	 * seek_latest: 45; seek_time: 46, 1733400000123456 us */
+	rr_net_seek_t sk = {43u, 7u, RR_NET_SEEK_SEQUENCE, 0x8000000000000005ull};
+	rr_net_seek_encode(&sk, body);
+	frame("seek_sequence", RR_NET_FRAME_SEEK, body, RR_NET_SEEK_BYTES);
+	sk = (rr_net_seek_t) {44u, 7u, RR_NET_SEEK_EARLIEST, 0};
+	rr_net_seek_encode(&sk, body);
+	frame("seek_earliest", RR_NET_FRAME_SEEK, body, RR_NET_SEEK_BYTES);
+	sk = (rr_net_seek_t) {45u, 7u, RR_NET_SEEK_LATEST, 0};
+	rr_net_seek_encode(&sk, body);
+	frame("seek_latest", RR_NET_FRAME_SEEK, body, RR_NET_SEEK_BYTES);
+	sk = (rr_net_seek_t) {46u, 7u, RR_NET_SEEK_TIME, 1733400000123456ull};
+	rr_net_seek_encode(&sk, body);
+	frame("seek_time", RR_NET_FRAME_SEEK, body, RR_NET_SEEK_BYTES);
+
+	/* seek_ok: request 43, generation 0x80000006, cursor 0x8000000000000004 */
+	rr_net_seek_ok_t sko = {43u, 0x80000006u, 0x8000000000000004ull};
+	rr_net_seek_ok_encode(&sko, body);
+	frame("seek_ok", RR_NET_FRAME_SEEK_OK, body, RR_NET_SEEK_OK_BYTES);
+	check("seek_ok", "valid", seek_ok_ok(body, RR_NET_SEEK_OK_BYTES), body, RR_NET_SEEK_OK_BYTES);
+	check("seek_ok", "short", seek_ok_ok(body, RR_NET_SEEK_OK_BYTES - 1u), body, RR_NET_SEEK_OK_BYTES - 1u);
+
+	/* batch_one: subscription 7, generation 3, delivery count 1, one message: sequence 10, time
+	 * 1733400000123456 us, first and last of its transaction, no schema, id 0x01..0x10, value "hello" */
+	static const uint8_t no_hdr[] = {0, 0};
+	rr_record_t rec;
+	rr_net_batch_t bh;
+	size_t pos;
+	memset(&rec, 0, sizeof(rec));
+	for (int i = 0; i < 16; i++) {
+		rec.idem_key[i] = (uint8_t) (i + 1);
+	}
+	rec.hdr_block = no_hdr;
+	rec.hdr_block_len = sizeof(no_hdr);
+	rec.value = (const uint8_t *) "hello";
+	rec.value_len = 5;
+	memset(&bh, 0, sizeof(bh));
+	bh.subscription_id = 7u;
+	bh.generation = 3u;
+	bh.delivery_count = 1;
+	bh.first_sequence = 10;
+	bh.count = 1;
+	rr_net_batch_head_encode(&bh, body);
+	pos = RR_NET_BATCH_FIXED;
+	if (!batch_entry(body, sizeof(body), &pos, 10, 1733400000123456ull,
+	                 RR_NET_DELIVER_TXN_FIRST | RR_NET_DELIVER_TXN_LAST, &rec)) {
+		return 1;
+	}
+	frame("batch_one", RR_NET_FRAME_BATCH, body, pos);
+
+	/* What the C decoder refuses, made from batch_one. */
+	uint8_t bad[4096];
+	size_t one = pos;
+	check("batch", "valid", batch_ok(body, one), body, one);
+	check("batch", "short", batch_ok(body, one - 1u), body, one - 1u);
+	check("batch", "head_only", batch_ok(body, RR_NET_BATCH_FIXED), body, RR_NET_BATCH_FIXED);
+	memcpy(bad, body, one);
+	bad[one] = 0;
+	check("batch", "trailing_byte", batch_ok(bad, one + 1u), bad, one + 1u);
+	memcpy(bad, body, one);
+	rr_put_le32(bad + 20, 0);
+	check("batch", "count_zero", batch_ok(bad, one), bad, one);
+	memcpy(bad, body, one);
+	rr_put_le32(bad + 20, RR_NET_BATCH_COUNT_MAX + 1u);
+	check("batch", "count_above_max", batch_ok(bad, one), bad, one);
+	memcpy(bad, body, one);
+	rr_put_le32(bad + 20, 2);
+	check("batch", "count_above_entries", batch_ok(bad, one), bad, one);
+	memcpy(bad, body, one);
+	bad[9] = 1;
+	check("batch", "reserved", batch_ok(bad, one), bad, one);
+	memcpy(bad, body, one);
+	bad[RR_NET_BATCH_FIXED + 17] = 1;
+	check("batch", "entry_reserved", batch_ok(bad, one), bad, one);
+	memcpy(bad, body, one);
+	bad[RR_NET_BATCH_FIXED + RR_NET_BATCH_ENTRY_FIXED] = 1;
+	check("batch", "offset_delta", batch_ok(bad, one), bad, one);
+	memcpy(bad, body, one);
+	bad[RR_NET_BATCH_FIXED + RR_NET_BATCH_ENTRY_FIXED + 4] = 1;
+	check("batch", "sequence_delta", batch_ok(bad, one), bad, one);
+	memcpy(bad, body, one);
+	bad[RR_NET_BATCH_FIXED + RR_NET_BATCH_ENTRY_FIXED + 8] = 1;
+	check("batch", "time_delta", batch_ok(bad, one), bad, one);
+	/* Flags the server does not set are not checked by the decoder. */
+	memcpy(bad, body, one);
+	bad[8] = 0xF8;
+	bad[RR_NET_BATCH_FIXED + 16] = 0xF8;
+	check("batch", "unknown_flags", batch_ok(bad, one), bad, one);
+
+	/* batch_many: subscription 0x80000001, generation 0x80000002, redelivered, delivery count 2,
+	 * three messages from sequence 0x8000000000000001:
+	 *   1: time 1000001 us, first of its transaction, schema 2, id 0x01..0x10, key "k1", header
+	 *      trace=abc, value "a"
+	 *   2: time 1000002 us, no flag, no schema, id 0x11..0x20, empty value
+	 *   3: time 1000003 us, last of its transaction, schema 0xFFFFFFFF, id 0x21..0x30, value "ccc" */
+	static const uint8_t trace_hdr[] = {1, 0, 5, 0, 't', 'r', 'a', 'c', 'e', 3, 0, 'a', 'b', 'c'};
+	memset(&bh, 0, sizeof(bh));
+	bh.subscription_id = 0x80000001u;
+	bh.generation = 0x80000002u;
+	bh.flags = RR_NET_DELIVER_REDELIVERED;
+	bh.delivery_count = 2;
+	bh.first_sequence = 0x8000000000000001ull;
+	bh.count = 3;
+	rr_net_batch_head_encode(&bh, body);
+	pos = RR_NET_BATCH_FIXED;
+	memset(&rec, 0, sizeof(rec));
+	rec.payload_tag = 2u;
+	for (int i = 0; i < 16; i++) {
+		rec.idem_key[i] = (uint8_t) (i + 1);
+	}
+	rec.hdr_block = trace_hdr;
+	rec.hdr_block_len = sizeof(trace_hdr);
+	rec.key = (const uint8_t *) "k1";
+	rec.key_len = 2;
+	rec.value = (const uint8_t *) "a";
+	rec.value_len = 1;
+	if (!batch_entry(body, sizeof(body), &pos, 0x8000000000000001ull, 1000001ull, RR_NET_DELIVER_TXN_FIRST,
+	                 &rec)) {
+		return 1;
+	}
+	memset(&rec, 0, sizeof(rec));
+	for (int i = 0; i < 16; i++) {
+		rec.idem_key[i] = (uint8_t) (0x11 + i);
+	}
+	rec.hdr_block = no_hdr;
+	rec.hdr_block_len = sizeof(no_hdr);
+	rec.value = (const uint8_t *) "";
+	if (!batch_entry(body, sizeof(body), &pos, 0x8000000000000002ull, 1000002ull, 0, &rec)) {
+		return 1;
+	}
+	memset(&rec, 0, sizeof(rec));
+	rec.payload_tag = 0xFFFFFFFFu;
+	for (int i = 0; i < 16; i++) {
+		rec.idem_key[i] = (uint8_t) (0x21 + i);
+	}
+	rec.hdr_block = no_hdr;
+	rec.hdr_block_len = sizeof(no_hdr);
+	rec.value = (const uint8_t *) "ccc";
+	rec.value_len = 3;
+	if (!batch_entry(body, sizeof(body), &pos, 0x8000000000000003ull, 1000003ull, RR_NET_DELIVER_TXN_LAST,
+	                 &rec)) {
+		return 1;
+	}
+	frame("batch_many", RR_NET_FRAME_BATCH, body, pos);
+	check("batch", "many", batch_ok(body, pos), body, pos);
+
 	/* Headers: what the C decoder accepts and refuses. */
 	header(1, RR_NET_FRAME_SERVER_HELLO, 0, 0, 36);
 	header(1, RR_NET_FRAME_CLIENT_HELLO, 0, 0, 0);
@@ -665,7 +930,7 @@ int main(void)
 	header(1, 0, 0, 0, 0);
 	header(1, 9, 0, 0, 0);
 	header(1, 15, 0, 0, 0);
-	header(1, 73, 0, 0, 0);
+	header(1, 75, 0, 0, 0);
 	header(1, 255, 0, 0, 0);
 	/* 23 is retired, but the C decoder still takes it: it checks the range only. */
 	header(1, 23, 0, 0, 0);

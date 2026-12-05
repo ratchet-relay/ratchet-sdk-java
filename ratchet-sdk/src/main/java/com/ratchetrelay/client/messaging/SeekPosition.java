@@ -77,16 +77,22 @@ public final class SeekPosition {
     /**
      * The first message committed at or after a time, or {@link #latest()} when there is none yet.
      *
-     * @param time the time, to the microsecond, not before 1970
+     * @param time the time, to the microsecond (finer parts are dropped), not before 1970
      * @return the position
-     * @throws IllegalArgumentException for a time before 1970
+     * @throws IllegalArgumentException for a time before 1970, or too late to count in microseconds
+     *                                  in 63 bits (after the year 294,000)
      */
     public static SeekPosition time(Instant time) {
         Objects.requireNonNull(time, "time");
         if (time.getEpochSecond() < 0) {
             throw new IllegalArgumentException("a seek time is not before 1970: " + time);
         }
-        long micros = Math.addExact(Math.multiplyExact(time.getEpochSecond(), 1_000_000L), time.getNano() / 1_000L);
+        long micros;
+        try {
+            micros = Math.addExact(Math.multiplyExact(time.getEpochSecond(), 1_000_000L), time.getNano() / 1_000L);
+        } catch (ArithmeticException e) {
+            throw new IllegalArgumentException("a seek time too late to count in microseconds: " + time, e);
+        }
         return new SeekPosition(TIME, micros);
     }
 

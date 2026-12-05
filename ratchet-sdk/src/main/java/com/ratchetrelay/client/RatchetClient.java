@@ -5,6 +5,8 @@ import com.ratchetrelay.client.internal.impl.ClientImpl;
 import com.ratchetrelay.client.internal.net.ServerIdentity;
 import com.ratchetrelay.client.messaging.Message;
 import com.ratchetrelay.client.messaging.Session;
+import com.ratchetrelay.client.messaging.SubscribeOptions;
+import com.ratchetrelay.client.messaging.Subscription;
 import com.ratchetrelay.client.messaging.TransactionId;
 
 import java.time.Duration;
@@ -63,6 +65,40 @@ public interface RatchetClient extends AutoCloseable {
     Session openSession();
 
     /**
+     * Opens a named subscription to a topic with the server's batch sizes. The server keeps the
+     * cursor by name: a new name starts at the first message left in the topic, a known one resumes
+     * after its last ack. It connects and subscribes before it returns, on a connection of its own.
+     * When another consumer of the name is active, this one waits as a standby: {@link
+     * Subscription#take()} blocks until it takes over.
+     *
+     * @param topic the topic
+     * @param name  the subscription name: the topic name rule, at most 127 characters
+     * @return the subscription; close it when done
+     * @throws IllegalArgumentException when a name is not valid
+     * @throws com.ratchetrelay.client.exception.ServerException with {@code DENIED} without the
+     *         {@code consume} right, {@code UNKNOWN_TOPIC}, {@code BAD_REQUEST} or {@code LIMIT}
+     * @throws com.ratchetrelay.client.exception.ConnectionException when no node can be reached
+     * @throws IllegalStateException    when the client is closed
+     */
+    Subscription subscribe(String topic, String name);
+
+    /**
+     * Opens a named subscription to a topic, as {@link #subscribe(String, String)} does, with batch
+     * sizes of its own.
+     *
+     * @param topic   the topic
+     * @param name    the subscription name: the topic name rule, at most 127 characters
+     * @param options the batch sizes
+     * @return the subscription; close it when done
+     * @throws IllegalArgumentException when a name is not valid
+     * @throws com.ratchetrelay.client.exception.ServerException with {@code DENIED} without the
+     *         {@code consume} right, {@code UNKNOWN_TOPIC}, {@code BAD_REQUEST} or {@code LIMIT}
+     * @throws com.ratchetrelay.client.exception.ConnectionException when no node can be reached
+     * @throws IllegalStateException    when the client is closed
+     */
+    Subscription subscribe(String topic, String name, SubscribeOptions options);
+
+    /**
      * Commits a prepared transaction. Any client with the certificate that prepared it may decide it,
      * as may an admin. A repeat of the same decision succeeds again.
      *
@@ -100,7 +136,8 @@ public interface RatchetClient extends AutoCloseable {
     Admin admin();
 
     /**
-     * Closes the connections. Does nothing when the client is already closed.
+     * Closes the open subscriptions and the connections. Does nothing when the client is already
+     * closed.
      */
     @Override
     void close();

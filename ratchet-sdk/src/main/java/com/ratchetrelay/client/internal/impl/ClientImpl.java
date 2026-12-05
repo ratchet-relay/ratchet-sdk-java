@@ -9,28 +9,36 @@ import com.ratchetrelay.client.internal.net.ServerIdentity;
 import com.ratchetrelay.client.internal.protocol.FrameType;
 import com.ratchetrelay.client.internal.protocol.Names;
 import com.ratchetrelay.client.internal.protocol.PublishFrame;
+import com.ratchetrelay.client.internal.protocol.SubscribeFrame;
 import com.ratchetrelay.client.internal.protocol.TxnFrames;
 import com.ratchetrelay.client.internal.routing.Router;
 import com.ratchetrelay.client.messaging.Message;
 import com.ratchetrelay.client.messaging.Session;
+import com.ratchetrelay.client.messaging.SubscribeOptions;
+import com.ratchetrelay.client.messaging.Subscription;
 import com.ratchetrelay.client.messaging.TransactionId;
 
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 import javax.net.ssl.SSLContext;
 
 /**
- * The {@link RatchetClient} behind the builder: publishes with no reply, sessions, decisions of
- * prepared transactions, the server limits, admin calls, and close.
+ * The {@link RatchetClient} behind the builder: publishes with no reply, sessions, subscriptions,
+ * decisions of prepared transactions, the server limits, admin calls, and close.
  */
 public final class ClientImpl implements RatchetClient {
 
     private final Router router;
     private final ServerLimits limits;
     private final Admin admin;
+    /** Open subscriptions, closed with the client. */
+    private final Set<SubscriptionImpl> subscriptions = ConcurrentHashMap.newKeySet();
 
     private ClientImpl(Router router) {
         this.router = router;
@@ -70,6 +78,32 @@ public final class ClientImpl implements RatchetClient {
     }
 
     @Override
+    public Subscription subscribe(String topic, String name) {
+        return subscribe(topic, name, SubscribeOptions.defaults());
+    }
+
+    @Override
+    public Subscription subscribe(String topic, String name, SubscribeOptions options) {
+        Names.topicName("topic name", topic);
+        Names.topicName("subscription name", name);
+        if (name.length() > SubscribeFrame.NAME_MAX) {
+            throw new IllegalArgumentException("subscription name must have at most " + SubscribeFrame.NAME_MAX
+                + " characters: '" + name + "'");
+        }
+        Objects.requireNonNull(options, "options");
+        if (router.isClosed()) {
+            throw new IllegalStateException("the client is closed");
+        }
+        SubscriptionImpl s = SubscriptionImpl.open(router, topic, name, options, subscriptions::remove);
+        subscriptions.add(s);
+        if (s.isDone()) {
+            // Closed or ended before it was added: onDone came first.
+            subscriptions.remove(s);
+        }
+        return s;
+    }
+
+    @Override
     public void commitPrepared(TransactionId id) {
         decide(id, true);
     }
@@ -106,6 +140,9 @@ public final class ClientImpl implements RatchetClient {
 
     @Override
     public void close() {
+        for (SubscriptionImpl s : new ArrayList<>(subscriptions)) {
+            s.close();
+        }
         router.close();
     }
 }
