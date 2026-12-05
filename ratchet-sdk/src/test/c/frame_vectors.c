@@ -90,6 +90,12 @@ static bool seek_ok_ok(const uint8_t *body, size_t len)
 	return rr_net_seek_ok_decode(body, len, &m) == RR_OK;
 }
 
+static bool group_info_ok(const uint8_t *body, size_t len)
+{
+	static rr_net_group_info_t m;
+	return rr_net_group_info_decode(body, len, &m) == RR_OK;
+}
+
 /* Appends one BATCH entry at *pos: its head, then the record. Returns false when it does not fit. */
 static bool batch_entry(uint8_t *body, size_t cap, size_t *pos, uint64_t sequence, uint64_t time_us,
                         uint8_t flags, const rr_record_t *rec)
@@ -913,6 +919,111 @@ int main(void)
 	}
 	frame("batch_many", RR_NET_FRAME_BATCH, body, pos);
 	check("batch", "many", batch_ok(body, pos), body, pos);
+
+	/* group_list: request 47, index 0x80000001 */
+	rr_net_group_list_t gl = {47u, 0x80000001u};
+	rr_net_group_list_encode(&gl, body);
+	frame("group_list", RR_NET_FRAME_GROUP_LIST, body, RR_NET_GROUP_LIST_BYTES);
+
+	/* group_info: request 47, 3 groups, index 2, applied 0x8000000000000007, leader 0x80000002 (the
+	 * second member), 0x80000003 topics, txlog 0x8000000000000004 bytes, degraded and hosted, name
+	 * "g1", zone "z", tags "a" and "bb", members: node 5 voting answering, ok, port 7443, age 0, host
+	 * "n1"; node 0x80000002 voting leader read-only, degraded, port 0x8001, reasons 0x80000003, age
+	 * 1500, host "n2.example"; node 9, learner, no report, port 1, host "::1" */
+	static rr_net_group_info_t gi;
+	memset(&gi, 0, sizeof(gi));
+	gi.request_id = 47u;
+	gi.count = 3u;
+	gi.index = 2u;
+	gi.cluster_applied = 0x8000000000000007ull;
+	gi.leader = (int32_t) 0x80000002u;
+	gi.topic_count = 0x80000003u;
+	gi.txlog_bytes = 0x8000000000000004ull;
+	gi.flags = RR_NET_GROUP_DEGRADED | RR_NET_GROUP_HOSTED;
+	strcpy(gi.name, "g1");
+	strcpy(gi.zone, "z");
+	gi.tag_count = 2;
+	strcpy(gi.tags[0], "a");
+	strcpy(gi.tags[1], "bb");
+	gi.member_count = 3;
+	gi.members[0] = (rr_net_node_row_t) {5, RR_NET_NODE_VOTING | RR_NET_NODE_SELF, RR_NET_HEALTH_STATE_OK, 7443u,
+	                                     0u, 0u, "n1"};
+	gi.members[1] = (rr_net_node_row_t) {(int32_t) 0x80000002u,
+	                                     RR_NET_NODE_VOTING | RR_NET_NODE_LEADER | RR_NET_NODE_READ_ONLY,
+	                                     RR_NET_HEALTH_STATE_DEGRADED, 0x8001u, 0x80000003u, 1500u, "n2.example"};
+	gi.members[2] = (rr_net_node_row_t) {9, 0, RR_NET_NODE_STATE_UNKNOWN, 1u, 0u, RR_NET_NODE_AGE_NONE, "::1"};
+	if (rr_net_group_info_encode(&gi, body, &n) != RR_OK) {
+		return 1;
+	}
+	frame("group_info", RR_NET_FRAME_GROUP_INFO, body, n);
+	check("group_info", "valid", group_info_ok(body, n), body, n);
+	check("group_info", "short", group_info_ok(body, n - 1u), body, n - 1u);
+	check("group_info", "head_only", group_info_ok(body, RR_NET_GROUP_INFO_FIXED), body, RR_NET_GROUP_INFO_FIXED);
+	check("group_info", "below_head", group_info_ok(body, RR_NET_GROUP_INFO_FIXED - 1u), body,
+	      RR_NET_GROUP_INFO_FIXED - 1u);
+	{
+		uint8_t bad[RR_NET_GROUP_INFO_MAX + 1u];
+		size_t gn = n;
+
+		memcpy(bad, body, gn);
+		bad[gn] = 0;
+		check("group_info", "trailing_byte", group_info_ok(bad, gn + 1u), bad, gn + 1u);
+		bad[42] = 1;
+		check("group_info", "reserved", group_info_ok(bad, gn), bad, gn);
+		bad[42] = 0;
+		bad[36] = 0x10;
+		check("group_info", "unknown_flags", group_info_ok(bad, gn), bad, gn);
+		bad[36] = body[36];
+		bad[37] = 17;
+		check("group_info", "members_above_max", group_info_ok(bad, gn), bad, gn);
+		bad[37] = 4;
+		check("group_info", "members_above_rows", group_info_ok(bad, gn), bad, gn);
+		bad[37] = 2;
+		check("group_info", "members_below_rows", group_info_ok(bad, gn), bad, gn);
+		bad[37] = body[37];
+		bad[38] = 9;
+		check("group_info", "tags_above_max", group_info_ok(bad, gn), bad, gn);
+		bad[38] = body[38];
+		bad[39] = 65;
+		check("group_info", "zone_above_max", group_info_ok(bad, gn), bad, gn);
+		bad[39] = body[39];
+		rr_put_le16(bad + 40, 256);
+		check("group_info", "name_above_max", group_info_ok(bad, gn), bad, gn);
+		rr_put_le16(bad + 40, 0xFFFF);
+		check("group_info", "name_past_end", group_info_ok(bad, gn), bad, gn);
+		memcpy(bad, body, gn);
+		/* name "g1" (44), zone "z" (46), first tag length at 47 */
+		bad[47] = 0;
+		check("group_info", "tag_empty", group_info_ok(bad, gn), bad, gn);
+		bad[47] = 33;
+		check("group_info", "tag_above_max", group_info_ok(bad, gn), bad, gn);
+		bad[47] = 1;
+		/* first row at 52: flags 56, state 57, host length 68 */
+		bad[56] = 0x10;
+		check("group_info", "row_unknown_flags", group_info_ok(bad, gn), bad, gn);
+		bad[56] = body[56];
+		bad[57] = 3;
+		check("group_info", "row_state", group_info_ok(bad, gn), bad, gn);
+		bad[57] = 254;
+		check("group_info", "row_state_254", group_info_ok(bad, gn), bad, gn);
+		bad[57] = body[57];
+		bad[68] = 254;
+		check("group_info", "row_host_above_max", group_info_ok(bad, gn), bad, gn);
+		bad[68] = 200;
+		check("group_info", "row_host_past_end", group_info_ok(bad, gn), bad, gn);
+	}
+
+	/* group_info_end: request 48, 3 groups, index 3 (past the end), applied 9 */
+	memset(&gi, 0, sizeof(gi));
+	gi.request_id = 48u;
+	gi.count = 3u;
+	gi.index = 3u;
+	gi.cluster_applied = 9u;
+	if (rr_net_group_info_encode(&gi, body, &n) != RR_OK) {
+		return 1;
+	}
+	frame("group_info_end", RR_NET_FRAME_GROUP_INFO, body, n);
+	check("group_info", "end", group_info_ok(body, n), body, n);
 
 	/* Headers: what the C decoder accepts and refuses. */
 	header(1, RR_NET_FRAME_SERVER_HELLO, 0, 0, 36);

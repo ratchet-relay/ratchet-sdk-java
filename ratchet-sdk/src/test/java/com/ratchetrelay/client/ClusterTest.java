@@ -1,0 +1,299 @@
+package com.ratchetrelay.client;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.ratchetrelay.client.cluster.DataGroupInfo;
+import com.ratchetrelay.client.cluster.HealthReason;
+import com.ratchetrelay.client.cluster.HealthState;
+import com.ratchetrelay.client.cluster.NodeInfo;
+import com.ratchetrelay.client.exception.ConnectionException;
+import com.ratchetrelay.client.exception.ErrorCode;
+import com.ratchetrelay.client.exception.ListChangedException;
+import com.ratchetrelay.client.exception.ServerException;
+import com.ratchetrelay.client.internal.net.FakeServer;
+import com.ratchetrelay.client.internal.net.TestTls;
+import com.ratchetrelay.client.internal.protocol.ErrorFrame;
+import com.ratchetrelay.client.internal.protocol.FrameType;
+import com.ratchetrelay.client.internal.protocol.GroupListing;
+import com.ratchetrelay.client.internal.protocol.NodeRow;
+import com.ratchetrelay.client.internal.protocol.Protocol;
+import com.ratchetrelay.client.internal.protocol.ServerHello;
+import com.ratchetrelay.client.internal.protocol.WireErrorCodes;
+
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.time.Duration;
+import java.util.Collections;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Optional;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+
+/**
+ * {@code cluster().groups()} against fake servers: the values of a list, lists that move while they
+ * are read, and replies the SDK refuses.
+ */
+@Timeout(30)
+class ClusterTest {
+
+    private static final ServerHello HELLO = new ServerHello(1, 0, 9L, 1048576L, 8454144L, 0xFFFFFFFFL, 1000L, 30000L);
+
+    private static final NodeRow N1 = new NodeRow(5, NodeRow.VOTING | NodeRow.SELF, NodeRow.STATE_OK, 7443, 0, 0,
+        "n1.example");
+    private static final NodeRow N2 = new NodeRow(6, NodeRow.VOTING | NodeRow.LEADER, NodeRow.STATE_DEGRADED, 7444,
+        NodeRow.REASON_APPLY_STOPPED | 0x40, 1500, "n2.example");
+    private static final NodeRow N3 = new NodeRow(7, NodeRow.READ_ONLY, NodeRow.STATE_UNKNOWN, 7445, 0,
+        NodeRow.AGE_NONE, "::1");
+
+    private static FakeServer server(FakeServer.Script script) throws IOException {
+        return new FakeServer(TestTls.context("node", "clients-ca"), script);
+    }
+
+    private static RatchetClient client(FakeServer server) {
+        TlsConfig tls = TlsConfig.fromPem(TestTls.file("client.pem"), TestTls.file("client.key"),
+            TestTls.file("nodes-ca.pem"));
+        return RatchetClient.builder().node(server.address().toString()).tls(tls).build();
+    }
+
+    private static void hello(FakeServer.Peer p) throws IOException {
+        assertEquals(FrameType.CLIENT_HELLO, p.read().type);
+        p.send(FrameType.SERVER_HELLO, HELLO.encode());
+    }
+
+    /** Reads a GROUP_LIST, checks its index, and returns its request id. */
+    private static int expect(FakeServer.Peer p, long index) throws IOException {
+        FakeServer.Peer.Frame f = p.read();
+        assertEquals(FrameType.name(FrameType.GROUP_LIST), FrameType.name(f.type));
+        assertEquals(8, f.body.length);
+        assertEquals(index, ByteBuffer.wrap(f.body).order(ByteOrder.LITTLE_ENDIAN).getInt(4) & 0xFFFFFFFFL);
+        return Protocol.requestId(f.body);
+    }
+
+    private static byte[] cluster(int id, long count) {
+        return new GroupListing(id, count, 0, 40, 5, 0, 1 << 20, GroupListing.CLUSTER | GroupListing.HOSTED,
+            "cluster", "", Collections.<String>emptyList(), List.of(N1)).encode();
+    }
+
+    private static byte[] defaults(int id, long count) {
+        return new GroupListing(id, count, 1, 40, 0, 3, 0, GroupListing.DEFAULT, "default", "",
+            Collections.<String>emptyList(), Collections.<NodeRow>emptyList()).encode();
+    }
+
+    private static byte[] g1(int id, long count, long index) {
+        return new GroupListing(id, count, index, 40, 6, 2, 64L << 20, GroupListing.DEGRADED | GroupListing.HOSTED,
+            "g1", "us-east", List.of("ssd", "big"), List.of(N1, N2, N3)).encode();
+    }
+
+    @Test
+    void listReadsEachGroup() throws Exception {
+        try (FakeServer server = server(p -> {
+                 hello(p);
+                 p.send(FrameType.GROUP_INFO, cluster(expect(p, 0), 3));
+                 p.send(FrameType.GROUP_INFO, defaults(expect(p, 1), 3));
+                 p.send(FrameType.GROUP_INFO, g1(expect(p, 2), 3, 2));
+             });
+             RatchetClient client = client(server)) {
+            List<DataGroupInfo> groups = client.cluster().listGroups();
+            assertEquals(3, groups.size());
+            assertThrows(UnsupportedOperationException.class, () -> groups.remove(0));
+
+            DataGroupInfo c = groups.get(0);
+            assertEquals("cluster", c.name());
+            assertTrue(c.isClusterGroup());
+            assertFalse(c.isDefaultGroup());
+            assertTrue(c.isHostedByAnsweringNode());
+            assertFalse(c.isDegraded());
+            assertEquals(0L, c.topicCount());
+            assertEquals(1L << 20, c.txlogBytes());
+            assertEquals(NodeAddress.of("n1.example", 7443), c.leader().orElseThrow().address());
+
+            DataGroupInfo d = groups.get(1);
+            assertEquals("default", d.name());
+            assertTrue(d.isDefaultGroup());
+            assertFalse(d.isClusterGroup());
+            assertFalse(d.isHostedByAnsweringNode());
+            assertEquals(Optional.empty(), d.leader());
+            assertTrue(d.members().isEmpty());
+            assertTrue(d.voters().isEmpty());
+            assertTrue(d.learners().isEmpty());
+            assertEquals(3L, d.topicCount());
+            assertEquals(0L, d.txlogBytes());
+            assertEquals(Optional.empty(), d.zoneFilter());
+            assertTrue(d.tagFilters().isEmpty());
+
+            DataGroupInfo g = groups.get(2);
+            assertEquals("g1", g.name());
+            assertTrue(g.isDegraded());
+            assertTrue(g.isHostedByAnsweringNode());
+            assertEquals(2L, g.topicCount());
+            assertEquals(64L << 20, g.txlogBytes());
+            assertEquals(Optional.of("us-east"), g.zoneFilter());
+            assertEquals(List.of("ssd", "big"), g.tagFilters());
+            assertEquals(3, g.members().size());
+            assertEquals(2, g.voters().size());
+            assertEquals(1, g.learners().size());
+
+            NodeInfo leader = g.leader().orElseThrow();
+            assertEquals(6, leader.id());
+            assertEquals(g.members().get(1), leader);
+            assertEquals(NodeAddress.of("n2.example", 7444), leader.address());
+            assertTrue(leader.isVoting());
+            assertFalse(leader.isAnsweringNode());
+            assertEquals(HealthState.DEGRADED, leader.health().state());
+            assertEquals(EnumSet.of(HealthReason.APPLY_STOPPED), leader.health().reasons());
+            assertEquals(0x40L, leader.health().unknownReasonBits());
+            assertEquals(Optional.of(Duration.ofMillis(1500)), leader.healthReportAge());
+
+            NodeInfo self = g.voters().get(0);
+            assertEquals(5, self.id());
+            assertTrue(self.isAnsweringNode());
+            assertEquals(HealthState.OK, self.health().state());
+            assertTrue(self.health().reasons().isEmpty());
+            assertEquals(Optional.of(Duration.ZERO), self.healthReportAge());
+
+            NodeInfo learner = g.learners().get(0);
+            assertEquals(7, learner.id());
+            assertFalse(learner.isVoting());
+            assertTrue(learner.isReadOnly());
+            assertEquals(NodeAddress.of("::1", 7445), learner.address());
+            assertEquals(HealthState.UNKNOWN, learner.health().state());
+            assertEquals(Optional.empty(), learner.healthReportAge());
+
+            // Values: the same group read twice is equal; another is not.
+            assertEquals(g, g);
+            assertEquals(g.members().get(0), c.members().get(0));
+            assertNotEquals(c, g);
+            assertTrue(g.toString().contains("g1"));
+        }
+    }
+
+    @Test
+    void aListThatMovesIsReadAgain() throws Exception {
+        try (FakeServer server = server(p -> {
+                 hello(p);
+                 // Pass 1: three groups, then four: a group came in between.
+                 p.send(FrameType.GROUP_INFO, cluster(expect(p, 0), 3));
+                 p.send(FrameType.GROUP_INFO, defaults(expect(p, 1), 4));
+                 // Pass 2: steady.
+                 p.send(FrameType.GROUP_INFO, cluster(expect(p, 0), 3));
+                 p.send(FrameType.GROUP_INFO, defaults(expect(p, 1), 3));
+                 p.send(FrameType.GROUP_INFO, g1(expect(p, 2), 3, 2));
+             });
+             RatchetClient client = client(server)) {
+            assertEquals(3, client.cluster().groups().list().size());
+        }
+    }
+
+    @Test
+    void aListThatKeepsMovingGivesUp() throws Exception {
+        try (FakeServer server = server(p -> {
+                 hello(p);
+                 for (int pass = 0; pass < 5; pass++) {
+                     p.send(FrameType.GROUP_INFO, cluster(expect(p, 0), 2));
+                     p.send(FrameType.GROUP_INFO, defaults(expect(p, 1), 3));
+                 }
+             });
+             RatchetClient client = client(server)) {
+            ListChangedException e = assertThrows(ListChangedException.class, () -> client.cluster().listGroups());
+            assertTrue(e.isRetryable());
+        }
+    }
+
+    @Test
+    void aLeaderThatIsNotAMemberIsUnknown() throws Exception {
+        try (FakeServer server = server(p -> {
+                 hello(p);
+                 p.send(FrameType.GROUP_INFO, new GroupListing(expect(p, 0), 2, 0, 1, 99, 0, 0, GroupListing.CLUSTER
+                     | GroupListing.HOSTED, "cluster", "", Collections.<String>emptyList(), List.of(N1)).encode());
+                 p.send(FrameType.GROUP_INFO, defaults(expect(p, 1), 2));
+             });
+             RatchetClient client = client(server)) {
+            DataGroupInfo c = client.cluster().listGroups().get(0);
+            assertEquals(Optional.empty(), c.leader());
+            assertEquals(1, c.members().size());
+        }
+    }
+
+    @Test
+    void deniedIsTheServerRefusal() throws Exception {
+        try (FakeServer server = server(p -> {
+                 hello(p);
+                 p.send(FrameType.ERROR, new ErrorFrame(expect(p, 0), WireErrorCodes.toWire(ErrorCode.DENIED)).encode());
+             });
+             RatchetClient client = client(server)) {
+            ServerException e = assertThrows(ServerException.class, () -> client.cluster().listGroups());
+            assertEquals(ErrorCode.DENIED, e.errorCode());
+        }
+    }
+
+    @Test
+    void aCountBelowTwoIsAProtocolError() throws Exception {
+        try (FakeServer server = server(p -> {
+                 hello(p);
+                 p.send(FrameType.GROUP_INFO, cluster(expect(p, 0), 1));
+             });
+             RatchetClient client = client(server)) {
+            ConnectionException e = assertThrows(ConnectionException.class, () -> client.cluster().listGroups());
+            assertTrue(e.getMessage().contains("group count of 1"), e.getMessage());
+        }
+    }
+
+    @Test
+    void aCountAboveTheLimitIsAProtocolError() throws Exception {
+        try (FakeServer server = server(p -> {
+                 hello(p);
+                 p.send(FrameType.GROUP_INFO, cluster(expect(p, 0), 258));
+             });
+             RatchetClient client = client(server)) {
+            assertThrows(ConnectionException.class, () -> client.cluster().listGroups());
+        }
+    }
+
+    @Test
+    void anotherIndexIsAProtocolError() throws Exception {
+        try (FakeServer server = server(p -> {
+                 hello(p);
+                 p.send(FrameType.GROUP_INFO, cluster(expect(p, 0), 3));
+                 p.send(FrameType.GROUP_INFO, g1(expect(p, 1), 3, 2));
+             });
+             RatchetClient client = client(server)) {
+            ConnectionException e = assertThrows(ConnectionException.class, () -> client.cluster().listGroups());
+            assertTrue(e.getMessage().contains("index 1 with index 2"), e.getMessage());
+        }
+    }
+
+    @Test
+    void aGroupWithNoNameIsAProtocolError() throws Exception {
+        try (FakeServer server = server(p -> {
+                 hello(p);
+                 p.send(FrameType.GROUP_INFO, cluster(expect(p, 0), 2));
+                 // An index past the end while the count says it is in range.
+                 p.send(FrameType.GROUP_INFO, new GroupListing(expect(p, 1), 2, 1, 1, 0, 0, 0, 0, "", "",
+                     Collections.<String>emptyList(), Collections.<NodeRow>emptyList()).encode());
+             });
+             RatchetClient client = client(server)) {
+            assertThrows(ConnectionException.class, () -> client.cluster().listGroups());
+        }
+    }
+
+    @Test
+    void aMemberWithPortZeroIsAProtocolError() throws Exception {
+        try (FakeServer server = server(p -> {
+                 hello(p);
+                 p.send(FrameType.GROUP_INFO, new GroupListing(expect(p, 0), 2, 0, 1, 0, 0, 0, GroupListing.CLUSTER,
+                     "cluster", "", Collections.<String>emptyList(),
+                     List.of(new NodeRow(5, NodeRow.VOTING, NodeRow.STATE_OK, 0, 0, 0, "n1"))).encode());
+             });
+             RatchetClient client = client(server)) {
+            ConnectionException e = assertThrows(ConnectionException.class, () -> client.cluster().listGroups());
+            assertTrue(e.getMessage().contains("port must be 1 to 65535"), e.getMessage());
+        }
+    }
+}

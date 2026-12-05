@@ -7,6 +7,7 @@
 module com.ratchetrelay.client {
     exports com.ratchetrelay.client;
     exports com.ratchetrelay.client.admin;
+    exports com.ratchetrelay.client.cluster;
     exports com.ratchetrelay.client.exception;
     exports com.ratchetrelay.client.extension.protobuf;
     exports com.ratchetrelay.client.messaging;

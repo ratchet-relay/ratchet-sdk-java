@@ -5,6 +5,7 @@ import com.ratchetrelay.client.NodeAddress;
 import com.ratchetrelay.client.RatchetClient;
 import com.ratchetrelay.client.ServerLimits;
 import com.ratchetrelay.client.admin.Admin;
+import com.ratchetrelay.client.cluster.Cluster;
 import com.ratchetrelay.client.internal.net.ServerIdentity;
 import com.ratchetrelay.client.internal.protocol.FrameType;
 import com.ratchetrelay.client.internal.protocol.Names;
@@ -30,13 +31,14 @@ import javax.net.ssl.SSLContext;
 
 /**
  * The {@link RatchetClient} behind the builder: publishes with no reply, sessions, subscriptions,
- * decisions of prepared transactions, the server limits, admin calls, and close.
+ * decisions of prepared transactions, the server limits, admin and cluster calls, and close.
  */
 public final class ClientImpl implements RatchetClient {
 
     private final Router router;
     private final ServerLimits limits;
     private final Admin admin;
+    private final Cluster cluster;
     /** Open subscriptions, closed with the client. */
     private final Set<SubscriptionImpl> subscriptions = ConcurrentHashMap.newKeySet();
 
@@ -44,6 +46,7 @@ public final class ClientImpl implements RatchetClient {
         this.router = router;
         this.limits = Values.serverLimits(router.firstHello());
         this.admin = new AdminImpl(router);
+        this.cluster = new ClusterImpl(router);
     }
 
     /**
@@ -136,6 +139,11 @@ public final class ClientImpl implements RatchetClient {
     @Override
     public Admin admin() {
         return admin;
+    }
+
+    @Override
+    public Cluster cluster() {
+        return cluster;
     }
 
     @Override

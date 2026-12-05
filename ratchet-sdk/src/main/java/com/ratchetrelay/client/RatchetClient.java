@@ -1,6 +1,7 @@
 package com.ratchetrelay.client;
 
 import com.ratchetrelay.client.admin.Admin;
+import com.ratchetrelay.client.cluster.Cluster;
 import com.ratchetrelay.client.internal.impl.ClientImpl;
 import com.ratchetrelay.client.internal.net.ServerIdentity;
 import com.ratchetrelay.client.messaging.Message;
@@ -134,6 +135,13 @@ public interface RatchetClient extends AutoCloseable {
      * @return the admin calls
      */
     Admin admin();
+
+    /**
+     * The cluster: its data groups. Reading needs {@code monitor} or {@code admin} on {@code *}.
+     *
+     * @return the cluster calls
+     */
+    Cluster cluster();
 
     /**
      * Closes the open subscriptions and the connections. Does nothing when the client is already

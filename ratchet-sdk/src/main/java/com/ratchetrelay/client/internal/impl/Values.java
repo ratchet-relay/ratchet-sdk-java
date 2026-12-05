@@ -1,5 +1,6 @@
 package com.ratchetrelay.client.internal.impl;
 
+import com.ratchetrelay.client.NodeAddress;
 import com.ratchetrelay.client.ServerLimits;
 import com.ratchetrelay.client.admin.AclAction;
 import com.ratchetrelay.client.admin.AclChange;
@@ -15,6 +16,11 @@ import com.ratchetrelay.client.admin.SampledMessage;
 import com.ratchetrelay.client.admin.TopicChange;
 import com.ratchetrelay.client.admin.TopicInfo;
 import com.ratchetrelay.client.admin.TopicSetting;
+import com.ratchetrelay.client.cluster.DataGroupInfo;
+import com.ratchetrelay.client.cluster.HealthReason;
+import com.ratchetrelay.client.cluster.HealthState;
+import com.ratchetrelay.client.cluster.NodeHealth;
+import com.ratchetrelay.client.cluster.NodeInfo;
 import com.ratchetrelay.client.extension.protobuf.ProtobufSchema;
 import com.ratchetrelay.client.extension.protobuf.SchemaState;
 import com.ratchetrelay.client.extension.protobuf.SchemaVersion;
@@ -175,6 +181,30 @@ public final class Values {
         long value(SeekPosition position);
     }
 
+    /** Makes a {@link NodeHealth}. */
+    @FunctionalInterface
+    public interface NodeHealthFactory {
+        /** {@code reasons} unmodifiable. */
+        NodeHealth create(HealthState state, Set<HealthReason> reasons, long unknownReasonBits);
+    }
+
+    /** Makes a {@link NodeInfo}. */
+    @FunctionalInterface
+    public interface NodeInfoFactory {
+        /** {@code healthReportAge} null for no report. */
+        NodeInfo create(int id, NodeAddress address, boolean voting, boolean readOnly, boolean answeringNode,
+                        NodeHealth health, Duration healthReportAge);
+    }
+
+    /** Makes a {@link DataGroupInfo}. */
+    @FunctionalInterface
+    public interface DataGroupInfoFactory {
+        /** {@code leader} and {@code zoneFilter} null for none; lists unmodifiable. */
+        DataGroupInfo create(String name, NodeInfo leader, List<NodeInfo> members, long topicCount, long txlogBytes,
+                             String zoneFilter, List<String> tagFilters, boolean clusterGroup, boolean defaultGroup,
+                             boolean degraded, boolean hosted);
+    }
+
     /** Makes a {@link TransactionId} from its 12 wire bytes and reads them back. */
     public interface TransactionIdCodec {
         /** Copies the array; throws {@link IllegalArgumentException} for an id that is not valid. */
@@ -231,6 +261,10 @@ public final class Values {
     private static final Slot<DeliveryFactory> DELIVERY = new Slot<>(Delivery.class);
     private static final Slot<BatchFactory> BATCH = new Slot<>(Batch.class);
     private static final Slot<SeekPositionReader> SEEK_POSITION = new Slot<>(SeekPosition.class);
+
+    private static final Slot<NodeHealthFactory> NODE_HEALTH = new Slot<>(NodeHealth.class);
+    private static final Slot<NodeInfoFactory> NODE_INFO = new Slot<>(NodeInfo.class);
+    private static final Slot<DataGroupInfoFactory> DATA_GROUP_INFO = new Slot<>(DataGroupInfo.class);
 
     private Values() {
     }
@@ -330,6 +364,21 @@ public final class Values {
         SEEK_POSITION.register(reader);
     }
 
+    /** Called by {@link NodeHealth} when its class is initialized. */
+    public static void registerNodeHealth(NodeHealthFactory factory) {
+        NODE_HEALTH.register(factory);
+    }
+
+    /** Called by {@link NodeInfo} when its class is initialized. */
+    public static void registerNodeInfo(NodeInfoFactory factory) {
+        NODE_INFO.register(factory);
+    }
+
+    /** Called by {@link DataGroupInfo} when its class is initialized. */
+    public static void registerDataGroupInfo(DataGroupInfoFactory factory) {
+        DATA_GROUP_INFO.register(factory);
+    }
+
     /**
      * The limits of a server hello.
      *
@@ -403,6 +452,18 @@ public final class Values {
 
     static BatchFactory batch() {
         return BATCH.get();
+    }
+
+    static NodeHealthFactory nodeHealth() {
+        return NODE_HEALTH.get();
+    }
+
+    static NodeInfoFactory nodeInfo() {
+        return NODE_INFO.get();
+    }
+
+    static DataGroupInfoFactory dataGroupInfo() {
+        return DATA_GROUP_INFO.get();
     }
 
     static SeekPositionReader seekPosition() {
