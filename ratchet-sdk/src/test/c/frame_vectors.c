@@ -108,6 +108,12 @@ static bool node_list_ok_ok(const uint8_t *body, size_t len)
 	return rr_net_node_list_ok_decode(body, len, &m) == RR_OK;
 }
 
+static bool found_ok_ok(const uint8_t *body, size_t len)
+{
+	uint32_t id;
+	return rr_net_found_id_decode(body, len, &id) == RR_OK;
+}
+
 /* Appends one BATCH entry at *pos: its head, then the record. Returns false when it does not fit. */
 static bool batch_entry(uint8_t *body, size_t cap, size_t *pos, uint64_t sequence, uint64_t time_us,
                         uint8_t flags, const rr_record_t *rec)
@@ -1174,6 +1180,42 @@ int main(void)
 	}
 	frame("node_list_ok_empty", RR_NET_FRAME_NODE_LIST_OK, body, n);
 	check("node_list_ok", "empty", node_list_ok_ok(body, n), body, n);
+
+	/* found_prepare: request 47, 3 voters of 4 nodes, settings max_frame_bytes 1048577,
+	 * max_inflight_appends 1024, min_voters 2, max_groups 256; nodes n1.example:7443,
+	 * n2.example:0x8001, ::1:1, a_b-c.d:65535. found_commit: request 48 and the C digest of that
+	 * prepare body. found_abort: request 0x80000001. found_ok: request 0x80000002. */
+	static rr_net_found_prepare_t fp;
+	memset(&fp, 0, sizeof(fp));
+	fp.request_id = 47u;
+	fp.voters = 3u;
+	fp.count = 4u;
+	fp.settings.max_frame_bytes = 1048577u;
+	fp.settings.max_inflight_appends = 1024u;
+	fp.settings.min_voters = 2u;
+	fp.settings.max_groups = 256u;
+	fp.nodes[0].port = 7443u;
+	strcpy(fp.nodes[0].host, "n1.example");
+	fp.nodes[1].port = 0x8001u;
+	strcpy(fp.nodes[1].host, "n2.example");
+	fp.nodes[2].port = 1u;
+	strcpy(fp.nodes[2].host, "::1");
+	fp.nodes[3].port = 65535u;
+	strcpy(fp.nodes[3].host, "a_b-c.d");
+	if (rr_net_found_prepare_encode(&fp, body, &n) != RR_OK) {
+		return 1;
+	}
+	frame("found_prepare", RR_NET_FRAME_FOUND_PREPARE, body, n);
+	rr_net_found_commit_encode(48u, rr_net_found_digest(body, n), body);
+	frame("found_commit", RR_NET_FRAME_FOUND_COMMIT, body, RR_NET_FOUND_COMMIT_BYTES);
+	rr_net_found_id_encode(0x80000001u, body);
+	frame("found_abort", RR_NET_FRAME_FOUND_ABORT, body, RR_NET_FOUND_ID_BYTES);
+	rr_net_found_id_encode(0x80000002u, body);
+	frame("found_ok", RR_NET_FRAME_FOUND_OK, body, RR_NET_FOUND_ID_BYTES);
+	check("found_ok", "valid", found_ok_ok(body, RR_NET_FOUND_ID_BYTES), body, RR_NET_FOUND_ID_BYTES);
+	check("found_ok", "short", found_ok_ok(body, RR_NET_FOUND_ID_BYTES - 1u), body, RR_NET_FOUND_ID_BYTES - 1u);
+	body[RR_NET_FOUND_ID_BYTES] = 0;
+	check("found_ok", "long", found_ok_ok(body, RR_NET_FOUND_ID_BYTES + 1u), body, RR_NET_FOUND_ID_BYTES + 1u);
 
 	/* Headers: what the C decoder accepts and refuses. */
 	header(1, RR_NET_FRAME_SERVER_HELLO, 0, 0, 36);

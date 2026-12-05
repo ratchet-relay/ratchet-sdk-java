@@ -1,6 +1,7 @@
 package com.ratchetrelay.client;
 
 import com.ratchetrelay.client.exception.TlsException;
+import com.ratchetrelay.client.internal.impl.Values;
 import com.ratchetrelay.client.internal.net.Pem;
 
 import java.io.IOException;
@@ -22,6 +23,10 @@ import javax.net.ssl.TrustManagerFactory;
  * certificates. The client always uses TLS 1.3 and always sends its certificate.
  */
 public final class TlsConfig {
+
+    static {
+        Values.registerTlsConfig(TlsConfig::sslContext);
+    }
 
     private final SSLContext context;
 

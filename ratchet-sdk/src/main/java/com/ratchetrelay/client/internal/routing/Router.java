@@ -257,6 +257,32 @@ public final class Router implements FrameHandler {
         return send(resolve(Objects.requireNonNull(node, "node")), false, false, what, type, body, replyType);
     }
 
+    /**
+     * Opens the connection to one node, when none is open, and sends no request: the TLS handshake
+     * and the hello prove that the node can be reached and is a node this client trusts.
+     *
+     * @param node the node, as it advertises itself (the resolver maps it)
+     * @throws ConnectionException when the node cannot be reached
+     * @throws com.ratchetrelay.client.exception.TlsException when TLS fails
+     * @throws ServerException     when the node refuses the client
+     */
+    public void connectNode(NodeAddress node) {
+        connectionTo(resolve(Objects.requireNonNull(node, "node")));
+    }
+
+    /**
+     * Closes the connection to one node, if one is open, without a warning: for a node that is
+     * known to close it soon (one that restarts after founding). A later request opens a new one.
+     *
+     * @param node the node, as it advertises itself (the resolver maps it)
+     */
+    public void disconnectNode(NodeAddress node) {
+        Connection c = connections.get(resolve(Objects.requireNonNull(node, "node")));
+        if (c != null) {
+            c.close();
+        }
+    }
+
     private Reply send(NodeAddress pinned, boolean toLeader, boolean followRedirects, String what, int type,
                        IntFunction<byte[]> body, int replyType) {
         long deadline = System.nanoTime() + requestTimeout.toNanos();

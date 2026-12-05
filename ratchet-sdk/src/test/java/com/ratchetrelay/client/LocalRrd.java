@@ -19,10 +19,11 @@ import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 
 /**
- * A standalone {@code rrd} from the local server build, for integration tests. It makes its own
+ * An {@code rrd} from the local server build, for integration tests. A standalone one makes its own
  * CAs (as the server install does), a node certificate and a client certificate with
  * {@code rr_certgen}, and writes an {@code rr.conf} that sets every path, so nothing of an installed
- * server is read or written. The tests are skipped when the binaries are missing.
+ * server is read or written. A node of a {@link LocalCluster} is clustered and shares the CAs and
+ * client certificates of the cluster folder. The tests are skipped when the binaries are missing.
  *
  * <p>System properties: {@code ratchet.rrd} and {@code ratchet.certgen} (set by the pom),
  * {@code ratchet.openssl} (default {@code openssl} on the PATH).
@@ -34,24 +35,38 @@ public final class LocalRrd implements AutoCloseable {
     private static final String DOMAIN = "example.org";
     private static final long READY_TIMEOUT_MS = 20_000;
 
+    /** The folder of this node: its certificate, rr.conf and data. */
     private final Path dir;
+    /** The folder of the CAs and client certificates: {@link #dir} for a standalone server. */
+    private final Path shared;
+    private final boolean clustered;
     private final String rrd;
     private final String certgen;
-    private final String openssl;
     private final int port;
     private final Process process;
     private final Path log;
 
     private LocalRrd(Map<String, Map<String, String>> settings) throws IOException, InterruptedException {
-        rrd = System.getProperty("ratchet.rrd", "../../ratchet-server/build/rrd");
-        certgen = System.getProperty("ratchet.certgen", "../../ratchet-server/build/tools/rr_certgen");
-        openssl = System.getProperty("ratchet.openssl", "openssl");
-        assumeTrue(new File(rrd).canExecute(), "no rrd at " + rrd + ": build the server or set -Dratchet.rrd");
-        assumeTrue(new File(certgen).canExecute(), "no rr_certgen at " + certgen + ": set -Dratchet.certgen");
+        this(null, Files.createTempDirectory("ratchet-it-"), settings);
+    }
 
-        dir = Files.createTempDirectory("ratchet-it-");
+    /**
+     * Starts a node. With {@code shared} null: standalone, in its own folder. Else clustered, in
+     * {@code dir}, with the CAs and client certificates of {@code shared}, which
+     * {@link #prepareShared(Path)} made.
+     */
+    LocalRrd(Path shared, Path dir, Map<String, Map<String, String>> settings) throws IOException, InterruptedException {
+        rrd = binary("ratchet.rrd", "../../ratchet-server/build/rrd");
+        certgen = binary("ratchet.certgen", "../../ratchet-server/build/tools/rr_certgen");
+
+        this.dir = dir;
+        this.shared = shared == null ? dir : shared;
+        this.clustered = shared != null;
         port = freePort();
         try {
+            if (!clustered) {
+                prepareShared(dir);
+            }
             prepare(settings);
         } catch (IOException | InterruptedException | RuntimeException e) {
             deleteDir();
@@ -70,23 +85,40 @@ public final class LocalRrd implements AutoCloseable {
         }
     }
 
-    private void prepare(Map<String, Map<String, String>> settings) throws IOException, InterruptedException {
-        Path ca = Files.createDirectories(dir.resolve("ca"));
-        Files.setPosixFilePermissions(ca, PosixFilePermissions.fromString("rwx------"));
-        Files.createDirectories(dir.resolve("tls"));
-        Files.createDirectories(dir.resolve("client"));
-        Files.createDirectories(dir.resolve("data/extensions"));
-        makeCa("nodes-ca");
-        makeCa("clients-ca");
-        makeCa("other-clients-ca");
+    /** The path of a binary from a system property; skips the test when it is missing. */
+    static String binary(String property, String fallback) {
+        String path = System.getProperty(property, fallback);
+        assumeTrue(new File(path).canExecute(), "no " + new File(path).getName() + " at " + path
+            + ": build the server or set -D" + property);
+        return path;
+    }
 
-        Path conf = dir.resolve("rr.conf");
-        writeConf(conf, settings);
-        run(certgen, "node", "--host", "127.0.0.1", "--port", Integer.toString(port), "--domain", DOMAIN,
+    /**
+     * Makes the CAs and the client certificates in {@code root}: ca/ (keys), tls/ (CA certificates),
+     * client/ (client certificates and the server CA).
+     */
+    static void prepareShared(Path root) throws IOException, InterruptedException {
+        String certgen = binary("ratchet.certgen", "../../ratchet-server/build/tools/rr_certgen");
+        String openssl = System.getProperty("ratchet.openssl", "openssl");
+        Path ca = Files.createDirectories(root.resolve("ca"));
+        Files.setPosixFilePermissions(ca, PosixFilePermissions.fromString("rwx------"));
+        Files.createDirectories(root.resolve("tls"));
+        Files.createDirectories(root.resolve("client"));
+        makeCa(root, openssl, "nodes-ca");
+        makeCa(root, openssl, "clients-ca");
+        makeCa(root, openssl, "other-clients-ca");
+        clientCert(root, certgen, "client", "clients-ca", CLIENT_ID);
+        clientCert(root, certgen, "stranger", "other-clients-ca", "spiffe://example.org/sdk/stranger");
+    }
+
+    private void prepare(Map<String, Map<String, String>> settings) throws IOException, InterruptedException {
+        Files.createDirectories(dir.resolve("tls"));
+        Files.createDirectories(dir.resolve("data/extensions"));
+        writeConf(dir.resolve("rr.conf"), settings);
+        run(dir, certgen, "node", "--host", "127.0.0.1", "--port", Integer.toString(port), "--domain", DOMAIN,
             "--generate-key", "--name", "node", "--out-dir", dir.resolve("tls").toString(), "--days", "1",
-            "--ca-cert", dir.resolve("tls/nodes-ca.pem").toString(), "--ca-key", dir.resolve("ca/nodes-ca.key").toString());
-        clientCert("client", "clients-ca", CLIENT_ID);
-        clientCert("stranger", "other-clients-ca", "spiffe://example.org/sdk/stranger");
+            "--ca-cert", shared.resolve("tls/nodes-ca.pem").toString(),
+            "--ca-key", shared.resolve("ca/nodes-ca.key").toString());
     }
 
     /**
@@ -118,9 +150,14 @@ public final class LocalRrd implements AutoCloseable {
         return "spiffe://" + DOMAIN + "/node/127.0.0.1:" + port;
     }
 
-    /** A file under the test folder: client/client.crt, client/client.key, client/server-ca.crt, ... */
+    /** A file under the folder of the CAs and client certificates: client/client.crt, client/client.key, ... */
     public Path file(String relative) {
-        return dir.resolve(relative);
+        return shared.resolve(relative);
+    }
+
+    /** Whether the process still runs. */
+    public boolean isAlive() {
+        return process.isAlive();
     }
 
     /** The client TLS files of the trusted client. */
@@ -150,7 +187,7 @@ public final class LocalRrd implements AutoCloseable {
         }
     }
 
-    /** Stops the server with SIGTERM and deletes the test folder. */
+    /** Stops the server with SIGTERM and deletes its folder (for a cluster node: only the node's own). */
     @Override
     public void close() throws IOException {
         process.destroy();
@@ -174,13 +211,13 @@ public final class LocalRrd implements AutoCloseable {
     private void writeConf(Path conf, Map<String, Map<String, String>> extra) throws IOException {
         Map<String, Map<String, String>> s = new LinkedHashMap<>();
         Map<String, String> server = new LinkedHashMap<>();
-        server.put("server_role", "standalone");
+        server.put("server_role", clustered ? "clustered" : "standalone");
         server.put("listen_addr", "127.0.0.1");
         server.put("listen_port", Integer.toString(port));
         server.put("tls_cert", dir.resolve("tls/node.crt").toString());
         server.put("tls_key", dir.resolve("tls/node.key").toString());
-        server.put("tls_ca", dir.resolve("tls/clients-ca.pem").toString());
-        server.put("peer_tls_ca", dir.resolve("tls/nodes-ca.pem").toString());
+        server.put("tls_ca", shared.resolve("tls/clients-ca.pem").toString());
+        server.put("peer_tls_ca", shared.resolve("tls/nodes-ca.pem").toString());
         server.put("pid_file", "");
         s.put("server", server);
         Map<String, String> security = new LinkedHashMap<>();
@@ -215,23 +252,23 @@ public final class LocalRrd implements AutoCloseable {
         Files.write(conf, text.toString().getBytes(StandardCharsets.UTF_8));
     }
 
-    private void makeCa(String name) throws IOException, InterruptedException {
-        run(openssl, "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes",
+    private static void makeCa(Path dir, String openssl, String name) throws IOException, InterruptedException {
+        run(dir, openssl, "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes",
             "-keyout", dir.resolve("ca/" + name + ".key").toString(), "-out", dir.resolve("tls/" + name + ".pem").toString(),
             "-subj", "/CN=" + name, "-days", "2", "-addext", "basicConstraints=critical,CA:TRUE,pathlen:0",
             "-addext", "keyUsage=critical,keyCertSign,cRLSign");
         Files.setPosixFilePermissions(dir.resolve("ca/" + name + ".key"), PosixFilePermissions.fromString("rw-------"));
     }
 
-    private void clientCert(String name, String ca, String id) throws IOException, InterruptedException {
-        run(certgen, "--spiffe-id", id, "--generate-key", "--name", name, "--out-dir", dir.resolve("client").toString(),
-            "--days", "1", "--ca-cert", dir.resolve("tls/" + ca + ".pem").toString(),
+    private static void clientCert(Path dir, String certgen, String name, String ca, String id)
+        throws IOException, InterruptedException {
+        run(dir, certgen, "--spiffe-id", id, "--generate-key", "--name", name, "--out-dir",
+            dir.resolve("client").toString(), "--days", "1", "--ca-cert", dir.resolve("tls/" + ca + ".pem").toString(),
             "--ca-key", dir.resolve("ca/" + ca + ".key").toString(),
-            "--server-ca", dir.resolve("tls/nodes-ca.pem").toString(), "--config", dir.resolve("rr.conf").toString(),
-            "--force");
+            "--server-ca", dir.resolve("tls/nodes-ca.pem").toString(), "--force");
     }
 
-    private void run(String... command) throws IOException, InterruptedException {
+    private static void run(Path dir, String... command) throws IOException, InterruptedException {
         List<String> cmd = new ArrayList<>(List.of(command));
         Path out = Files.createTempFile(dir, "cmd-", ".out");
         Process p = new ProcessBuilder(cmd).redirectErrorStream(true).redirectOutput(out.toFile()).start();

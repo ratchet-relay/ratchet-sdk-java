@@ -6,7 +6,8 @@ import java.nio.charset.StandardCharsets;
  * The name rules of the server, checked before a request is sent, and the text codec of names in
  * frames. The rules are the server's: {@code rr_topic_name_valid} ({@code src/core/topic_name.c}),
  * {@code rr_acl_principal_valid} and {@code rr_acl_topic_valid} ({@code src/format/acl_pattern.c}),
- * {@code rr_ext_name_valid} ({@code src/format/ext_payload.c}).
+ * {@code rr_ext_name_valid} ({@code src/format/ext_payload.c}), the member host rule
+ * ({@code src/net/client_found_frame.c}).
  */
 public final class Names {
 
@@ -112,6 +113,33 @@ public final class Names {
             }
         }
         return pattern;
+    }
+
+    /**
+     * Checks the host of a member address as founding and membership frames carry it
+     * ({@code host_char_ok} in {@code src/net/client_found_frame.c}): 1 to {@link Protocol#HOST_MAX}
+     * bytes of letters, digits, {@code .}, {@code -}, {@code :} and {@code _}; an IPv6 address
+     * without brackets.
+     *
+     * @param host the host, as {@link com.ratchetrelay.client.NodeAddress#host()} gives it
+     * @return the host
+     * @throws IllegalArgumentException when it breaks the rule
+     */
+    public static String memberHost(String host) {
+        if (host.isEmpty() || host.length() > Protocol.HOST_MAX) {
+            throw new IllegalArgumentException("a member host must have 1 to " + Protocol.HOST_MAX + " bytes: '"
+                + host + "'");
+        }
+        for (int i = 0; i < host.length(); i++) {
+            char c = host.charAt(i);
+            boolean ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '.'
+                || c == '-' || c == ':' || c == '_';
+            if (!ok) {
+                throw new IllegalArgumentException("a member host has only letters, digits, '.', '-', ':' and '_': '"
+                    + host + "'");
+            }
+        }
+        return host;
     }
 
     /** The bytes of a name that passed a check above: ASCII. */

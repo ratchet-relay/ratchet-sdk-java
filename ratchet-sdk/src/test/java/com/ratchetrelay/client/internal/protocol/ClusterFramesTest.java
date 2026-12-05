@@ -246,4 +246,67 @@ class ClusterFramesTest {
         assertEquals(1048577L, s.maxFrameBytes());
         assertEquals(1024, s.maxInflightAppends());
     }
+
+    private static List<FoundFrames.Node> foundNodes() {
+        return List.of(new FoundFrames.Node("n1.example", 7443), new FoundFrames.Node("n2.example", 0x8001),
+            new FoundFrames.Node("::1", 1), new FoundFrames.Node("a_b-c.d", 65535));
+    }
+
+    @Test
+    void foundPrepare() {
+        byte[] body = FoundFrames.encodePrepare(47, 3, new SettingsBlock(1048577, 1024, 2, 256), foundNodes());
+        assertArrayEquals(VECTORS.frame("found_prepare"), FrameCodec.encode(FrameType.FOUND_PREPARE, body));
+        FoundFrames.Prepared p = FoundFrames.decodePrepare(body);
+        assertEquals(3, p.voters());
+        assertEquals(4, p.nodes().size());
+        assertEquals("::1", p.nodes().get(2).host());
+        assertEquals(0x8001, p.nodes().get(1).port());
+        assertEquals(2, p.settings().minVoters());
+    }
+
+    @Test
+    void foundCommitCarriesTheDigestOfC() {
+        // The vector's digest was computed by rr_net_found_digest over the prepare vector's body.
+        int digest = FoundFrames.digest(body("found_prepare"));
+        assertArrayEquals(VECTORS.frame("found_commit"), FrameCodec.encode(FrameType.FOUND_COMMIT,
+            FoundFrames.encodeCommit(48, digest)));
+        // The request id is not in the digest: every node gets the same one.
+        assertEquals(digest, FoundFrames.digest(FoundFrames.encodePrepare(9, 3, new SettingsBlock(1048577, 1024, 2,
+            256), foundNodes())));
+    }
+
+    @Test
+    void foundAbortAndOk() {
+        assertArrayEquals(VECTORS.frame("found_abort"), FrameCodec.encode(FrameType.FOUND_ABORT,
+            FoundFrames.encodeAbort(0x80000001)));
+        assertArrayEquals(VECTORS.frame("found_ok"), FrameCodec.encode(FrameType.FOUND_OK,
+            FoundFrames.encodeOk(0x80000002)));
+        assertEquals(0x80000002, FoundFrames.decodeOk(body("found_ok")));
+    }
+
+    @Test
+    void foundOkRefusesWhatCRefuses() {
+        List<FrameVectors.CheckVector> cs = VECTORS.checks("found_ok");
+        for (FrameVectors.CheckVector c : cs) {
+            if (c.cAccepts) {
+                FoundFrames.decodeOk(c.body);
+            } else {
+                assertThrows(ConnectionException.class, () -> FoundFrames.decodeOk(c.body), c.toString());
+            }
+        }
+        for (String n : new String[] {"short", "long"}) {
+            assertTrue(cs.stream().anyMatch(c -> c.name.equals(n) && !c.cAccepts), n);
+        }
+        assertTrue(cs.stream().anyMatch(c -> c.name.equals("valid") && c.cAccepts));
+    }
+
+    @Test
+    void memberHostsFollowTheServerRule() {
+        assertEquals("a_b-c.d:9", Names.memberHost("a_b-c.d:9"));
+        assertEquals("::1", Names.memberHost("::1"));
+        for (String bad : new String[] {"", "h*st", "h st", "[::1]", "caf\u00e9", "x".repeat(254)}) {
+            assertThrows(IllegalArgumentException.class, () -> Names.memberHost(bad), bad);
+        }
+        assertEquals(253, Names.memberHost("x".repeat(253)).length());
+    }
 }

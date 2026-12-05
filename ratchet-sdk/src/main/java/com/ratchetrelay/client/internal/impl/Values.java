@@ -2,6 +2,7 @@ package com.ratchetrelay.client.internal.impl;
 
 import com.ratchetrelay.client.NodeAddress;
 import com.ratchetrelay.client.ServerLimits;
+import com.ratchetrelay.client.TlsConfig;
 import com.ratchetrelay.client.admin.AclAction;
 import com.ratchetrelay.client.admin.AclChange;
 import com.ratchetrelay.client.admin.AclRule;
@@ -40,6 +41,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
+
+import javax.net.ssl.SSLContext;
 
 /**
  * Makes the public value classes, whose constructors are not public, and reads the parts of public
@@ -207,6 +210,12 @@ public final class Values {
                              boolean degraded, boolean hosted);
     }
 
+    /** Reads the {@link SSLContext} of a {@link TlsConfig}, for classes outside its package. */
+    @FunctionalInterface
+    public interface TlsConfigReader {
+        SSLContext sslContext(TlsConfig tls);
+    }
+
     /** Makes a {@link ClusterSettings}. */
     @FunctionalInterface
     public interface ClusterSettingsFactory {
@@ -282,6 +291,7 @@ public final class Values {
     private static final Slot<DataGroupInfoFactory> DATA_GROUP_INFO = new Slot<>(DataGroupInfo.class);
     private static final Slot<ClusterSettingsFactory> CLUSTER_SETTINGS = new Slot<>(ClusterSettings.class);
     private static final Slot<ClusterHealthFactory> CLUSTER_HEALTH = new Slot<>(ClusterHealth.class);
+    private static final Slot<TlsConfigReader> TLS_CONFIG = new Slot<>(TlsConfig.class);
 
     private Values() {
     }
@@ -401,6 +411,11 @@ public final class Values {
         CLUSTER_SETTINGS.register(factory);
     }
 
+    /** Called by {@link TlsConfig} when its class is initialized. */
+    public static void registerTlsConfig(TlsConfigReader reader) {
+        TLS_CONFIG.register(reader);
+    }
+
     /** Called by {@link ClusterHealth} when its class is initialized. */
     public static void registerClusterHealth(ClusterHealthFactory factory) {
         CLUSTER_HEALTH.register(factory);
@@ -495,6 +510,10 @@ public final class Values {
 
     static ClusterSettingsFactory clusterSettings() {
         return CLUSTER_SETTINGS.get();
+    }
+
+    static TlsConfigReader tlsConfig() {
+        return TLS_CONFIG.get();
     }
 
     static ClusterHealthFactory clusterHealth() {
