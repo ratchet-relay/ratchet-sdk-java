@@ -5,23 +5,28 @@
   <modelVersion>4.0.0</modelVersion>
 
   <groupId>com.ratchetrelay</groupId>
-  <artifactId>ratchet-client</artifactId>
+  <artifactId>ratchet-parent</artifactId>
   <version>0.1.0-SNAPSHOT</version>
-  <packaging>jar</packaging>
+  <packaging>pom</packaging>
 
-  <name>Ratchet Java Client</name>
-  <description>The Java Client for Ratchet Server.</description>
+  <name>Ratchet Java Parent</name>
+  <description>The shared build of the Ratchet Java SDK and its Spring Boot modules.</description>
+
+  <modules>
+    <module>ratchet-sdk</module>
+  </modules>
 
   <properties>
     <maven.compiler.release>17</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
-    <!-- A fixed timestamp makes the jar reproducible. -->
+    <!-- A fixed timestamp makes the jars reproducible. -->
     <project.build.outputTimestamp>2026-12-04T00:00:00Z</project.build.outputTimestamp>
 
     <!-- The local server build used by the integration tests (*IT). Missing binaries skip those tests. -->
-    <ratchet.rrd>${project.basedir}/../ratchet-server/build/rrd</ratchet.rrd>
-    <ratchet.certgen>${project.basedir}/../ratchet-server/build/tools/rr_certgen</ratchet.certgen>
+    <ratchet.server>${maven.multiModuleProjectDirectory}/../ratchet-server</ratchet.server>
+    <ratchet.rrd>${ratchet.server}/build/rrd</ratchet.rrd>
+    <ratchet.certgen>${ratchet.server}/build/tools/rr_certgen</ratchet.certgen>
 
     <junit.version>5.14.5</junit.version>
   </properties>
@@ -37,15 +42,6 @@
       </dependency>
     </dependencies>
   </dependencyManagement>
-
-  <!-- No runtime dependencies: the enforcer rule below keeps it so. -->
-  <dependencies>
-    <dependency>
-      <groupId>org.junit.jupiter</groupId>
-      <artifactId>junit-jupiter</artifactId>
-      <scope>test</scope>
-    </dependency>
-  </dependencies>
 
   <build>
     <pluginManagement>
@@ -64,6 +60,13 @@
           <groupId>org.apache.maven.plugins</groupId>
           <artifactId>maven-compiler-plugin</artifactId>
           <version>3.16.0</version>
+          <configuration>
+            <compilerArgs>
+              <arg>-Xlint:all</arg>
+              <arg>-Werror</arg>
+              <arg>-parameters</arg>
+            </compilerArgs>
+          </configuration>
         </plugin>
         <plugin>
           <groupId>org.apache.maven.plugins</groupId>
@@ -74,6 +77,20 @@
           <groupId>org.apache.maven.plugins</groupId>
           <artifactId>maven-failsafe-plugin</artifactId>
           <version>3.6.1</version>
+          <configuration>
+            <systemPropertyVariables>
+              <ratchet.rrd>${ratchet.rrd}</ratchet.rrd>
+              <ratchet.certgen>${ratchet.certgen}</ratchet.certgen>
+            </systemPropertyVariables>
+          </configuration>
+          <executions>
+            <execution>
+              <goals>
+                <goal>integration-test</goal>
+                <goal>verify</goal>
+              </goals>
+            </execution>
+          </executions>
         </plugin>
         <plugin>
           <groupId>org.apache.maven.plugins</groupId>
@@ -126,53 +143,8 @@
                 <requireJavaVersion>
                   <version>[17,)</version>
                 </requireJavaVersion>
-                <bannedDependencies>
-                  <message>The client has no runtime dependencies: only test scope is allowed.</message>
-                  <excludes>
-                    <exclude>*:*:*:*:compile</exclude>
-                    <exclude>*:*:*:*:runtime</exclude>
-                    <exclude>*:*:*:*:provided</exclude>
-                    <exclude>*:*:*:*:system</exclude>
-                  </excludes>
-                </bannedDependencies>
               </rules>
             </configuration>
-          </execution>
-        </executions>
-      </plugin>
-
-      <plugin>
-        <groupId>org.apache.maven.plugins</groupId>
-        <artifactId>maven-compiler-plugin</artifactId>
-        <configuration>
-          <compilerArgs>
-            <arg>-Xlint:all</arg>
-            <arg>-Werror</arg>
-            <arg>-parameters</arg>
-          </compilerArgs>
-        </configuration>
-      </plugin>
-
-      <plugin>
-        <groupId>org.apache.maven.plugins</groupId>
-        <artifactId>maven-surefire-plugin</artifactId>
-      </plugin>
-
-      <plugin>
-        <groupId>org.apache.maven.plugins</groupId>
-        <artifactId>maven-failsafe-plugin</artifactId>
-        <configuration>
-          <systemPropertyVariables>
-            <ratchet.rrd>${ratchet.rrd}</ratchet.rrd>
-            <ratchet.certgen>${ratchet.certgen}</ratchet.certgen>
-          </systemPropertyVariables>
-        </configuration>
-        <executions>
-          <execution>
-            <goals>
-              <goal>integration-test</goal>
-              <goal>verify</goal>
-            </goals>
           </execution>
         </executions>
       </plugin>

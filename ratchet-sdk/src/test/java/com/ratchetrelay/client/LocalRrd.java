@@ -43,8 +43,8 @@ public final class LocalRrd implements AutoCloseable {
     private final Path log;
 
     private LocalRrd(Map<String, Map<String, String>> settings) throws IOException, InterruptedException {
-        rrd = System.getProperty("ratchet.rrd", "../ratchet-server/build/rrd");
-        certgen = System.getProperty("ratchet.certgen", "../ratchet-server/build/tools/rr_certgen");
+        rrd = System.getProperty("ratchet.rrd", "../../ratchet-server/build/rrd");
+        certgen = System.getProperty("ratchet.certgen", "../../ratchet-server/build/tools/rr_certgen");
         openssl = System.getProperty("ratchet.openssl", "openssl");
         assumeTrue(new File(rrd).canExecute(), "no rrd at " + rrd + ": build the server or set -Dratchet.rrd");
         assumeTrue(new File(certgen).canExecute(), "no rr_certgen at " + certgen + ": set -Dratchet.certgen");

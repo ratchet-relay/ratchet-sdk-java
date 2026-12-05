@@ -2,6 +2,13 @@
 
 The Java client for Ratchet Server (`~/projects/ratchet-relay/ratchet-server`). Design notes and the state of the work are outside this repo: see `docs/CLAUDE.md`.
 
+## Layout
+
+A Maven multi-module build. The root `pom.xml` is `ratchet-parent` (plugin versions, Java release, shared rules). Modules:
+
+- `ratchet-sdk/`: the SDK (artifactId `ratchet-sdk`, JPMS module `com.ratchetrelay.client`). Paths in the rules below (`src/...`, `spec/...`) are inside it.
+- `ratchet-spring-boot-autoconfigure/` and `ratchet-spring-boot-starter/`: planned, not created yet.
+
 ## Working rules
 
 - Never run `git commit` or `git push`. The owner commits. Give one commit message per batch of work.
@@ -13,7 +20,7 @@ The Java client for Ratchet Server (`~/projects/ratchet-relay/ratchet-server`). 
 - Java 17 language level (`maven.compiler.release` 17). Tests run on Java 17, 21 and 25.
 - Never use `var`. Write every type.
 - Services are interfaces; values are final classes, not records. The one exception: builders are nested final classes.
-- No runtime dependencies. Log with `System.Logger`. Tests use JUnit 5.
+- `ratchet-sdk` has no runtime dependencies (an enforcer rule in its POM; the Spring modules will have some). Log with `System.Logger`. Tests use JUnit 5.
 - Unchecked exceptions only, all under `RatchetException`, each with `isRetryable()`.
 - `byte[]` values are kept as given, never copied.
 - Blocking API. Do not hold `synchronized` during network I/O (it pins virtual threads before Java 24): use `ReentrantLock`.
