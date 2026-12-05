@@ -9,8 +9,8 @@
   <version>0.1.0-SNAPSHOT</version>
   <packaging>jar</packaging>
 
-  <name>Ratchet Java client</name>
-  <description>The Java client for Ratchet Server.</description>
+  <name>Ratchet Java Client</name>
+  <description>The Java Client for Ratchet Server.</description>
 
   <properties>
     <maven.compiler.release>17</maven.compiler.release>

@@ -1,0 +1,167 @@
+package com.ratchetrelay.client;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.ratchetrelay.client.admin.AclAction;
+import com.ratchetrelay.client.admin.AclChange;
+import com.ratchetrelay.client.admin.AclRule;
+import com.ratchetrelay.client.admin.AclTable;
+import com.ratchetrelay.client.admin.DropImpact;
+import com.ratchetrelay.client.admin.Encryption;
+import com.ratchetrelay.client.admin.Retention;
+import com.ratchetrelay.client.admin.TopicInfo;
+import com.ratchetrelay.client.admin.TopicOptions;
+import com.ratchetrelay.client.admin.Topics;
+import com.ratchetrelay.client.exception.ErrorCode;
+import com.ratchetrelay.client.exception.ServerException;
+import com.ratchetrelay.client.exception.StaleVersionException;
+
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Optional;
+
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+
+/**
+ * Slice 2 end to end: topics and ACL rules against a real {@code rrd}. The client is the bootstrap
+ * admin; no test grants full admin ({@code admin} on {@code *}), which would end the bootstrap.
+ */
+@Timeout(60)
+class AdminIT {
+
+    private static final String OTHER = "spiffe://example.org/sdk/other";
+
+    private static LocalRrd rrd;
+    private static RatchetClient client;
+
+    @BeforeAll
+    static void start() throws Exception {
+        rrd = LocalRrd.start();
+        client = RatchetClient.builder().node(rrd.address().toString()).tls(rrd.clientTls()).build();
+    }
+
+    @AfterAll
+    static void stop() throws Exception {
+        if (client != null) {
+            client.close();
+        }
+        if (rrd != null) {
+            rrd.close();
+        }
+    }
+
+    private static List<String> names(List<TopicInfo> topics) {
+        List<String> out = new ArrayList<>();
+        for (TopicInfo t : topics) {
+            out.add(t.name());
+        }
+        return out;
+    }
+
+    @Test
+    void createGetListAndDrop() {
+        Topics topics = client.admin().topics();
+        TopicInfo t = topics.create("sdk-it.orders", TopicOptions.builder()
+            .partitions(2)
+            .retention(Retention.of(Duration.ofDays(1)))
+            .encryption(Encryption.OFF)
+            .build());
+        assertEquals("sdk-it.orders", t.name());
+        assertTrue(t.id() > 0);
+        assertEquals(2, t.partitions());
+        assertEquals(Retention.of(Duration.ofDays(1)), t.retention());
+        assertFalse(t.encrypted());
+        assertEquals(0L, t.messageCount());
+        assertEquals(1L, t.settingsVersion());
+        assertTrue(t.maxMessageBytes() > 0 && t.segmentBytes() > 0, t.toString());
+
+        assertEquals(Optional.of(t), topics.get("sdk-it.orders"));
+        TopicInfo forever = topics.create("sdk-it.audit", TopicOptions.builder().retention(Retention.forever()).build());
+        assertTrue(forever.retention().isForever());
+        TopicInfo defaults = topics.create("sdk-it-other", TopicOptions.defaults());
+        assertFalse(defaults.retention().isServerDefault());
+
+        List<String> prefixed = names(topics.list("sdk-it.*"));
+        assertEquals(List.of("sdk-it.orders", "sdk-it.audit"), prefixed);
+        assertTrue(names(topics.list()).containsAll(List.of("sdk-it.orders", "sdk-it.audit", "sdk-it-other")));
+        assertEquals(List.of("sdk-it-other"), names(topics.list("sdk-it-other")));
+
+        ServerException exists = assertThrows(ServerException.class,
+            () -> topics.create("sdk-it.orders", TopicOptions.defaults()));
+        assertEquals(ErrorCode.TOPIC_EXISTS, exists.errorCode());
+
+        DropImpact preview = topics.previewDrop("sdk-it.orders");
+        assertEquals(t.id(), preview.topicId());
+        assertEquals(2, preview.partitions());
+        assertTrue(topics.get("sdk-it.orders").isPresent(), "a preview changes nothing");
+
+        DropImpact dropped = topics.drop("sdk-it.orders");
+        assertEquals(t.id(), dropped.topicId());
+        assertFalse(dropped.droppedGroup().isPresent());
+        assertFalse(topics.get("sdk-it.orders").isPresent());
+        ServerException gone = assertThrows(ServerException.class, () -> topics.drop("sdk-it.orders"));
+        assertEquals(ErrorCode.UNKNOWN_TOPIC, gone.errorCode());
+
+        topics.drop("sdk-it.audit");
+        topics.drop("sdk-it-other");
+    }
+
+    @Test
+    void aNewGroupGoesWithItsLastTopic() {
+        Topics topics = client.admin().topics();
+        topics.create("sdk-it-grouped", TopicOptions.builder().createGroup("sdk-it-group").build());
+        DropImpact preview = topics.previewDrop("sdk-it-grouped");
+        assertEquals(Optional.of("sdk-it-group"), preview.droppedGroup());
+        DropImpact dropped = topics.drop("sdk-it-grouped");
+        assertEquals(Optional.of("sdk-it-group"), dropped.droppedGroup());
+    }
+
+    @Test
+    void aclRules() {
+        AclTable before = client.admin().acls().list();
+        long version = client.admin().acls().change(AclChange.from(before)
+            .grant(LocalRrd.CLIENT_ID, "sdk-it-acl.*", AclAction.PUBLISH, AclAction.CONSUME)
+            .grant(OTHER, "sdk-it-acl.a", AclAction.CONSUME)
+            .grant(OTHER, "sdk-it-acl.b", AclAction.MONITOR));
+        assertTrue(version > before.version());
+
+        AclTable all = client.admin().acls().list();
+        assertEquals(version, all.version());
+        assertEquals(before.rules().size() + 3, all.rules().size());
+
+        AclTable other = client.admin().acls().list(OTHER);
+        assertEquals(version, other.version());
+        assertEquals(2, other.rules().size());
+        AclRule a = other.rules().get(0);
+        assertEquals(OTHER, a.principalPattern());
+        assertEquals("sdk-it-acl.a", a.topicPattern());
+        assertEquals(EnumSet.of(AclAction.CONSUME), a.actions());
+
+        // A change built from the old snapshot is refused.
+        AclChange stale = AclChange.from(before).grant(OTHER, "x", AclAction.CONSUME);
+        assertThrows(StaleVersionException.class, () -> client.admin().acls().change(stale));
+
+        // Revoke one action, then remove the principal.
+        long v2 = client.admin().acls().change(AclChange.from(all)
+            .revoke(LocalRrd.CLIENT_ID, "sdk-it-acl.*", AclAction.CONSUME));
+        AclTable mine = client.admin().acls().list(LocalRrd.CLIENT_ID);
+        assertEquals(EnumSet.of(AclAction.PUBLISH), mine.rules().get(0).actions());
+        long v3 = client.admin().acls().change(AclChange.from(mine).removePrincipal(OTHER));
+        assertTrue(v3 > v2);
+        assertTrue(client.admin().acls().list(OTHER).rules().isEmpty());
+
+        ServerException none = assertThrows(ServerException.class, () -> client.admin().acls().change(
+            AclChange.from(client.admin().acls().list()).revoke(OTHER, "sdk-it-acl.a", AclAction.CONSUME)));
+        assertEquals(ErrorCode.NOT_FOUND, none.errorCode());
+
+        client.admin().acls().change(AclChange.from(client.admin().acls().list()).removePrincipal(LocalRrd.CLIENT_ID));
+    }
+}

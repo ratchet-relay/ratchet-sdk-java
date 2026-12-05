@@ -1,5 +1,6 @@
 package com.ratchetrelay.client;
 
+import com.ratchetrelay.client.admin.Admin;
 import com.ratchetrelay.client.internal.impl.ClientImpl;
 import com.ratchetrelay.client.internal.net.ServerIdentity;
 
@@ -17,6 +18,7 @@ import java.util.Objects;
  *         .tls(TlsConfig.fromPem(cert, key, ca))
  *         .build()) {
  *     ServerLimits limits = client.serverLimits();
+ *     TopicInfo topic = client.admin().topics().create("orders", TopicOptions.defaults());
  * }
  * }</pre>
  */
@@ -37,6 +39,13 @@ public interface RatchetClient extends AutoCloseable {
      * @return the limits
      */
     ServerLimits serverLimits();
+
+    /**
+     * Administration: topics and ACL rules. The caller needs the {@code admin} action for changes.
+     *
+     * @return the admin calls
+     */
+    Admin admin();
 
     /**
      * Closes the connections. Does nothing when the client is already closed.

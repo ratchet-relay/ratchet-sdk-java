@@ -16,7 +16,8 @@ import javax.net.ssl.SSLServerSocket;
 import javax.net.ssl.SSLSocket;
 
 /**
- * A TLS server on 127.0.0.1 that runs a script for one client, to play a node in tests.
+ * A TLS server on 127.0.0.1 that runs a script for each client, in turn, to play a node in tests.
+ * With one script it takes one client; with more, the n-th connection runs the n-th script.
  */
 public final class FakeServer implements AutoCloseable {
 
@@ -70,16 +71,36 @@ public final class FakeServer implements AutoCloseable {
     public final CompletableFuture<Void> done = new CompletableFuture<>();
 
     public FakeServer(SSLContext context, Script script) throws IOException {
-        this(context, script, new String[] {"TLSv1.3"});
+        this(context, new String[] {"TLSv1.3"}, script);
+    }
+
+    /** Runs each script for one connection, in order. */
+    public FakeServer(SSLContext context, Script first, Script... more) throws IOException {
+        this(context, new String[] {"TLSv1.3"}, concat(first, more));
     }
 
     FakeServer(SSLContext context, Script script, String[] protocols) throws IOException {
+        this(context, protocols, script);
+    }
+
+    private static Script[] concat(Script first, Script[] more) {
+        Script[] all = new Script[more.length + 1];
+        all[0] = first;
+        System.arraycopy(more, 0, all, 1, more.length);
+        return all;
+    }
+
+    private FakeServer(SSLContext context, String[] protocols, Script... scripts) throws IOException {
         server = (SSLServerSocket) context.getServerSocketFactory().createServerSocket(0, 1, InetAddress.getLoopbackAddress());
         server.setNeedClientAuth(true);
         server.setEnabledProtocols(protocols);
         thread = new Thread(() -> {
-            try (SSLSocket s = (SSLSocket) server.accept()) {
-                script.run(new Peer(s));
+            try {
+                for (Script script : scripts) {
+                    try (SSLSocket s = (SSLSocket) server.accept()) {
+                        script.run(new Peer(s));
+                    }
+                }
                 done.complete(null);
             } catch (Throwable t) {
                 done.completeExceptionally(t);

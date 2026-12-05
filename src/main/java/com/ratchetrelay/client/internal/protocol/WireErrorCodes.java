@@ -38,4 +38,19 @@ public final class WireErrorCodes {
         }
         return ErrorCode.UNKNOWN;
     }
+
+    /**
+     * The wire number of a code.
+     *
+     * @param code a code other than {@link ErrorCode#UNKNOWN}
+     * @return its number
+     */
+    public static int toWire(ErrorCode code) {
+        for (int i = 0; i < BY_CODE.length; i++) {
+            if (BY_CODE[i] == code) {
+                return i + 1;
+            }
+        }
+        throw new IllegalArgumentException("no wire number for " + code);
+    }
 }

@@ -1,0 +1,42 @@
+package com.ratchetrelay.client.admin;
+
+/**
+ * ACL calls. Thread-safe. A list is read one rule per request; when the table changes during a
+ * read, it starts again, up to 5 times. Reads go to any node; changes go to the leader of the cluster group.
+ */
+public interface Acls {
+
+    /**
+     * Reads every rule.
+     *
+     * @return the table
+     * @throws com.ratchetrelay.client.exception.ListChangedException when the table changed during
+     *                                                                every read attempt
+     */
+    AclTable list();
+
+    /**
+     * Reads the rules whose principal pattern is exactly this text. The version is the version of
+     * the whole table.
+     *
+     * @param principal a principal pattern, compared as text: {@code spiffe://example.org/app/*}
+     *                  finds only rules written with that pattern
+     * @return the rules of the principal
+     * @throws com.ratchetrelay.client.exception.ListChangedException as {@link #list()}
+     */
+    AclTable list(String principal);
+
+    /**
+     * Applies a change, all rows or none.
+     *
+     * @param change the change, built with {@link AclChange#from(AclTable)}
+     * @return the new table version
+     * @throws IllegalArgumentException when the change has no row
+     * @throws com.ratchetrelay.client.exception.StaleVersionException when the table changed since the
+     *                                                                 snapshot the change was built
+     *                                                                 from
+     * @throws com.ratchetrelay.client.exception.ServerException with {@code NOT_FOUND} when a revoke or a
+     *                                                           principal removal finds no rule
+     */
+    long change(AclChange change);
+}
