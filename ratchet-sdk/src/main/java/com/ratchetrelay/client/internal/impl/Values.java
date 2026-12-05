@@ -24,6 +24,7 @@ import com.ratchetrelay.client.cluster.HealthReason;
 import com.ratchetrelay.client.cluster.HealthState;
 import com.ratchetrelay.client.cluster.NodeHealth;
 import com.ratchetrelay.client.cluster.NodeInfo;
+import com.ratchetrelay.client.cluster.SettingResult;
 import com.ratchetrelay.client.extension.protobuf.ProtobufSchema;
 import com.ratchetrelay.client.extension.protobuf.SchemaState;
 import com.ratchetrelay.client.extension.protobuf.SchemaVersion;
@@ -222,6 +223,12 @@ public final class Values {
         ClusterSettings create(long maxFrameBytes, int maxInflightAppends, int minVoters, int maxGroups);
     }
 
+    /** Makes a {@link SettingResult}. */
+    @FunctionalInterface
+    public interface SettingResultFactory {
+        SettingResult create(boolean restartRequired);
+    }
+
     /** Makes a {@link ClusterHealth}. */
     @FunctionalInterface
     public interface ClusterHealthFactory {
@@ -291,6 +298,7 @@ public final class Values {
     private static final Slot<DataGroupInfoFactory> DATA_GROUP_INFO = new Slot<>(DataGroupInfo.class);
     private static final Slot<ClusterSettingsFactory> CLUSTER_SETTINGS = new Slot<>(ClusterSettings.class);
     private static final Slot<ClusterHealthFactory> CLUSTER_HEALTH = new Slot<>(ClusterHealth.class);
+    private static final Slot<SettingResultFactory> SETTING_RESULT = new Slot<>(SettingResult.class);
     private static final Slot<TlsConfigReader> TLS_CONFIG = new Slot<>(TlsConfig.class);
 
     private Values() {
@@ -421,6 +429,11 @@ public final class Values {
         CLUSTER_HEALTH.register(factory);
     }
 
+    /** Called by {@link SettingResult} when its class is initialized. */
+    public static void registerSettingResult(SettingResultFactory factory) {
+        SETTING_RESULT.register(factory);
+    }
+
     /**
      * The limits of a server hello.
      *
@@ -518,6 +531,10 @@ public final class Values {
 
     static ClusterHealthFactory clusterHealth() {
         return CLUSTER_HEALTH.get();
+    }
+
+    static SettingResultFactory settingResult() {
+        return SETTING_RESULT.get();
     }
 
     static SeekPositionReader seekPosition() {

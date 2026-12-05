@@ -43,7 +43,7 @@ public final class LocalRrd implements AutoCloseable {
     private final String rrd;
     private final String certgen;
     private final int port;
-    private final Process process;
+    private Process process;
     private final Path log;
 
     private LocalRrd(Map<String, Map<String, String>> settings) throws IOException, InterruptedException {
@@ -73,16 +73,52 @@ public final class LocalRrd implements AutoCloseable {
             throw e;
         }
         log = dir.resolve("data/rrd.log");
-        process = new ProcessBuilder(rrd, "--config", dir.resolve("rr.conf").toString(), "-D", dir.resolve("data").toString())
-            .redirectErrorStream(true)
-            .redirectOutput(dir.resolve("rrd.out").toFile())
-            .start();
         try {
-            waitReady();
+            launch();
         } catch (IOException | InterruptedException | RuntimeException e) {
             close();
             throw e;
         }
+    }
+
+    /** Starts the process and waits for a ready line that was not in the log before. */
+    private void launch() throws IOException, InterruptedException {
+        int before = Files.exists(log) ? log().length() : 0;
+        process = new ProcessBuilder(rrd, "--config", dir.resolve("rr.conf").toString(), "-D", dir.resolve("data").toString())
+            .redirectErrorStream(true)
+            .redirectOutput(ProcessBuilder.Redirect.appendTo(dir.resolve("rrd.out").toFile()))
+            .start();
+        waitReady(before);
+    }
+
+    /** Stops the server with SIGTERM and keeps its folder, for {@link #restart()}. */
+    public void stop() throws InterruptedException {
+        process.destroy();
+        if (!process.waitFor(15, TimeUnit.SECONDS)) {
+            process.destroyForcibly().waitFor(5, TimeUnit.SECONDS);
+        }
+    }
+
+    /**
+     * Stops the server, wipes its data folder and starts it again on the same port: a clustered node
+     * is forming again.
+     */
+    public void wipe() throws IOException, InterruptedException {
+        stop();
+        Path data = dir.resolve("data");
+        try (Stream<Path> files = Files.walk(data)) {
+            files.sorted(Comparator.reverseOrder()).forEach(p -> p.toFile().delete());
+        }
+        Files.createDirectories(data.resolve("extensions"));
+        launch();
+    }
+
+    /** Starts a stopped server again on the same port, with the same data. */
+    public void restart() throws IOException, InterruptedException {
+        if (process.isAlive()) {
+            throw new IllegalStateException("the server is running");
+        }
+        launch();
     }
 
     /** The path of a binary from a system property; skips the test when it is missing. */
@@ -279,14 +315,15 @@ public final class LocalRrd implements AutoCloseable {
         }
     }
 
-    private void waitReady() throws IOException, InterruptedException {
+    private void waitReady(int logFrom) throws IOException, InterruptedException {
         long deadline = System.currentTimeMillis() + READY_TIMEOUT_MS;
         while (System.currentTimeMillis() < deadline) {
             if (!process.isAlive()) {
                 throw new IOException("rrd exited with " + process.exitValue() + ":\n" + log() + output());
             }
             // Clustered: "rrd ready, node links on ...". Standalone: "Ratchet Relay Server (rrd) ready, standalone, ...".
-            String text = log();
+            String all = log();
+            String text = all.length() > logFrom ? all.substring(logFrom) : "";
             if (text.contains("rrd ready") || text.contains("(rrd) ready")) {
                 return;
             }

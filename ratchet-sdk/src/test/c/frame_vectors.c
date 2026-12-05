@@ -114,6 +114,20 @@ static bool found_ok_ok(const uint8_t *body, size_t len)
 	return rr_net_found_id_decode(body, len, &id) == RR_OK;
 }
 
+static bool member_ok_ok(const uint8_t *body, size_t len)
+{
+	uint32_t id;
+	int32_t node;
+	return rr_net_member_ok_decode(body, len, &id, &node) == RR_OK;
+}
+
+static bool setting_ok_ok(const uint8_t *body, size_t len)
+{
+	uint32_t id;
+	uint8_t flags;
+	return rr_net_setting_ok_decode(body, len, &id, &flags) == RR_OK;
+}
+
 /* Appends one BATCH entry at *pos: its head, then the record. Returns false when it does not fit. */
 static bool batch_entry(uint8_t *body, size_t cap, size_t *pos, uint64_t sequence, uint64_t time_us,
                         uint8_t flags, const rr_record_t *rec)
@@ -1216,6 +1230,82 @@ int main(void)
 	check("found_ok", "short", found_ok_ok(body, RR_NET_FOUND_ID_BYTES - 1u), body, RR_NET_FOUND_ID_BYTES - 1u);
 	body[RR_NET_FOUND_ID_BYTES] = 0;
 	check("found_ok", "long", found_ok_ok(body, RR_NET_FOUND_ID_BYTES + 1u), body, RR_NET_FOUND_ID_BYTES + 1u);
+
+	/* member_add: request 49, read-only, ::1:65535. member_add_voter: request 0x80000003, no flag,
+	 * every host character, port 1. member_promote: request 50, n1.example:7443. member_remove:
+	 * request 51, n2.example:0x8001. member_ok: request 0x80000004, node id 0x7FFFFFFF. */
+	static rr_net_member_add_t ma;
+	memset(&ma, 0, sizeof(ma));
+	ma.request_id = 49u;
+	ma.port = 65535u;
+	ma.flags = RR_NET_MEMBER_READ_ONLY;
+	strcpy(ma.host, "::1");
+	if (rr_net_member_add_encode(&ma, body, &n) != RR_OK) {
+		return 1;
+	}
+	frame("member_add", RR_NET_FRAME_MEMBER_ADD, body, n);
+	memset(&ma, 0, sizeof(ma));
+	ma.request_id = 0x80000003u;
+	ma.port = 1u;
+	strcpy(ma.host, "aZ09.-:_");
+	if (rr_net_member_add_encode(&ma, body, &n) != RR_OK) {
+		return 1;
+	}
+	frame("member_add_voter", RR_NET_FRAME_MEMBER_ADD, body, n);
+	static rr_net_member_change_t mc;
+	memset(&mc, 0, sizeof(mc));
+	mc.request_id = 50u;
+	mc.port = 7443u;
+	strcpy(mc.host, "n1.example");
+	if (rr_net_member_change_encode(&mc, body, &n) != RR_OK) {
+		return 1;
+	}
+	frame("member_promote", RR_NET_FRAME_MEMBER_PROMOTE, body, n);
+	mc.request_id = 51u;
+	mc.port = 0x8001u;
+	strcpy(mc.host, "n2.example");
+	if (rr_net_member_change_encode(&mc, body, &n) != RR_OK) {
+		return 1;
+	}
+	frame("member_remove", RR_NET_FRAME_MEMBER_REMOVE, body, n);
+	rr_net_member_ok_encode(0x80000004u, 0x7FFFFFFF, body);
+	frame("member_ok", RR_NET_FRAME_MEMBER_OK, body, RR_NET_MEMBER_OK_BYTES);
+	check("member_ok", "valid", member_ok_ok(body, RR_NET_MEMBER_OK_BYTES), body, RR_NET_MEMBER_OK_BYTES);
+	check("member_ok", "short", member_ok_ok(body, RR_NET_MEMBER_OK_BYTES - 1u), body,
+	      RR_NET_MEMBER_OK_BYTES - 1u);
+	body[RR_NET_MEMBER_OK_BYTES] = 0;
+	check("member_ok", "long", member_ok_ok(body, RR_NET_MEMBER_OK_BYTES + 1u), body, RR_NET_MEMBER_OK_BYTES + 1u);
+	rr_net_member_ok_encode(52u, 1, body);
+	check("member_ok", "id_one", member_ok_ok(body, RR_NET_MEMBER_OK_BYTES), body, RR_NET_MEMBER_OK_BYTES);
+	rr_put_le32(body + 4, 0u);
+	check("member_ok", "id_zero", member_ok_ok(body, RR_NET_MEMBER_OK_BYTES), body, RR_NET_MEMBER_OK_BYTES);
+	rr_put_le32(body + 4, 0x80000000u);
+	check("member_ok", "id_top_bit", member_ok_ok(body, RR_NET_MEMBER_OK_BYTES), body, RR_NET_MEMBER_OK_BYTES);
+	rr_put_le32(body + 4, 0xFFFFFFFFu);
+	check("member_ok", "id_minus_one", member_ok_ok(body, RR_NET_MEMBER_OK_BYTES), body, RR_NET_MEMBER_OK_BYTES);
+
+	/* setting_set: request 53, max_frame_bytes 0x8000000000000001 (no range check in the codec).
+	 * setting_set_min_voters: request 0x80000005, min_voters 5. setting_ok: request 54, restart.
+	 * setting_ok_now: request 0x80000006, no flag. */
+	rr_net_setting_set_encode(53u, RR_NET_SETTING_MAX_FRAME_BYTES, 0x8000000000000001ull, body);
+	frame("setting_set", RR_NET_FRAME_SETTING_SET, body, RR_NET_SETTING_SET_BYTES);
+	rr_net_setting_set_encode(0x80000005u, RR_NET_SETTING_MIN_VOTERS, 5u, body);
+	frame("setting_set_min_voters", RR_NET_FRAME_SETTING_SET, body, RR_NET_SETTING_SET_BYTES);
+	rr_net_setting_ok_encode(0x80000006u, 0, body);
+	frame("setting_ok_now", RR_NET_FRAME_SETTING_OK, body, RR_NET_SETTING_OK_BYTES);
+	check("setting_ok", "no_flag", setting_ok_ok(body, RR_NET_SETTING_OK_BYTES), body, RR_NET_SETTING_OK_BYTES);
+	rr_net_setting_ok_encode(54u, RR_NET_SETTING_OK_RESTART, body);
+	frame("setting_ok", RR_NET_FRAME_SETTING_OK, body, RR_NET_SETTING_OK_BYTES);
+	check("setting_ok", "restart", setting_ok_ok(body, RR_NET_SETTING_OK_BYTES), body, RR_NET_SETTING_OK_BYTES);
+	check("setting_ok", "short", setting_ok_ok(body, RR_NET_SETTING_OK_BYTES - 1u), body,
+	      RR_NET_SETTING_OK_BYTES - 1u);
+	body[RR_NET_SETTING_OK_BYTES] = 0;
+	check("setting_ok", "long", setting_ok_ok(body, RR_NET_SETTING_OK_BYTES + 1u), body,
+	      RR_NET_SETTING_OK_BYTES + 1u);
+	body[4] = 2u;
+	check("setting_ok", "flag_2", setting_ok_ok(body, RR_NET_SETTING_OK_BYTES), body, RR_NET_SETTING_OK_BYTES);
+	body[4] = 0x80u;
+	check("setting_ok", "flag_top", setting_ok_ok(body, RR_NET_SETTING_OK_BYTES), body, RR_NET_SETTING_OK_BYTES);
 
 	/* Headers: what the C decoder accepts and refuses. */
 	header(1, RR_NET_FRAME_SERVER_HELLO, 0, 0, 36);

@@ -15,8 +15,9 @@ import org.junit.jupiter.api.Test;
 
 /**
  * The cluster codecs ({@code GROUP_LIST}, {@code GROUP_INFO} and its member rows; {@code NODE_LIST},
- * {@code NODE_LIST_OK} and its settings block; {@code HEALTH}, {@code HEALTH_OK}) against frames made
- * by the server's C codecs, and the Java decoder refuses exactly what the C decoder refuses.
+ * {@code NODE_LIST_OK} and its settings block; {@code HEALTH}, {@code HEALTH_OK}; the FOUND, MEMBER
+ * and SETTING frames) against frames made by the server's C codecs, and the Java decoder refuses
+ * exactly what the C decoder refuses.
  */
 class ClusterFramesTest {
 
@@ -298,6 +299,88 @@ class ClusterFramesTest {
             assertTrue(cs.stream().anyMatch(c -> c.name.equals(n) && !c.cAccepts), n);
         }
         assertTrue(cs.stream().anyMatch(c -> c.name.equals("valid") && c.cAccepts));
+    }
+
+    @Test
+    void memberRequests() {
+        assertArrayEquals(VECTORS.frame("member_add"), FrameCodec.encode(FrameType.MEMBER_ADD,
+            MemberFrames.encodeAdd(49, "::1", 65535, true)));
+        assertArrayEquals(VECTORS.frame("member_add_voter"), FrameCodec.encode(FrameType.MEMBER_ADD,
+            MemberFrames.encodeAdd(0x80000003, "aZ09.-:_", 1, false)));
+        assertArrayEquals(VECTORS.frame("member_promote"), FrameCodec.encode(FrameType.MEMBER_PROMOTE,
+            MemberFrames.encodeChange(50, "n1.example", 7443)));
+        assertArrayEquals(VECTORS.frame("member_remove"), FrameCodec.encode(FrameType.MEMBER_REMOVE,
+            MemberFrames.encodeChange(51, "n2.example", 0x8001)));
+
+        MemberFrames.Request add = MemberFrames.decodeRequest(FrameType.MEMBER_ADD, body("member_add"));
+        assertEquals(49, add.requestId());
+        assertEquals("::1", add.host());
+        assertEquals(65535, add.port());
+        assertTrue(add.readOnly());
+        MemberFrames.Request remove = MemberFrames.decodeRequest(FrameType.MEMBER_REMOVE, body("member_remove"));
+        assertEquals("n2.example", remove.host());
+        assertEquals(0x8001, remove.port());
+        assertFalse(remove.readOnly());
+    }
+
+    @Test
+    void memberOk() {
+        assertArrayEquals(VECTORS.frame("member_ok"), FrameCodec.encode(FrameType.MEMBER_OK,
+            MemberFrames.encodeOk(0x80000004, Integer.MAX_VALUE)));
+        assertEquals(Integer.MAX_VALUE, MemberFrames.decodeOk(body("member_ok")));
+    }
+
+    @Test
+    void memberOkRefusesWhatCRefuses() {
+        List<FrameVectors.CheckVector> cs = VECTORS.checks("member_ok");
+        for (FrameVectors.CheckVector c : cs) {
+            if (c.cAccepts) {
+                MemberFrames.decodeOk(c.body);
+            } else {
+                assertThrows(ConnectionException.class, () -> MemberFrames.decodeOk(c.body), c.toString());
+            }
+        }
+        for (String n : new String[] {"short", "long", "id_zero", "id_top_bit", "id_minus_one"}) {
+            assertTrue(cs.stream().anyMatch(c -> c.name.equals(n) && !c.cAccepts), n);
+        }
+        for (String n : new String[] {"valid", "id_one"}) {
+            assertTrue(cs.stream().anyMatch(c -> c.name.equals(n) && c.cAccepts), n);
+        }
+    }
+
+    @Test
+    void settingSetAndOk() {
+        assertArrayEquals(VECTORS.frame("setting_set"), FrameCodec.encode(FrameType.SETTING_SET,
+            SettingFrames.encodeSet(53, SettingsBlock.MAX_FRAME_BYTES, 0x8000000000000001L)));
+        assertArrayEquals(VECTORS.frame("setting_set_min_voters"), FrameCodec.encode(FrameType.SETTING_SET,
+            SettingFrames.encodeSet(0x80000005, SettingsBlock.MIN_VOTERS, 5)));
+        assertEquals(SettingsBlock.MIN_VOTERS, SettingFrames.key(body("setting_set_min_voters")));
+        assertEquals(5L, SettingFrames.value(body("setting_set_min_voters")));
+
+        assertArrayEquals(VECTORS.frame("setting_ok"), FrameCodec.encode(FrameType.SETTING_OK,
+            SettingFrames.encodeOk(54, true)));
+        assertArrayEquals(VECTORS.frame("setting_ok_now"), FrameCodec.encode(FrameType.SETTING_OK,
+            SettingFrames.encodeOk(0x80000006, false)));
+        assertTrue(SettingFrames.decodeOk(body("setting_ok")));
+        assertFalse(SettingFrames.decodeOk(body("setting_ok_now")));
+    }
+
+    @Test
+    void settingOkRefusesWhatCRefuses() {
+        List<FrameVectors.CheckVector> cs = VECTORS.checks("setting_ok");
+        for (FrameVectors.CheckVector c : cs) {
+            if (c.cAccepts) {
+                SettingFrames.decodeOk(c.body);
+            } else {
+                assertThrows(ConnectionException.class, () -> SettingFrames.decodeOk(c.body), c.toString());
+            }
+        }
+        for (String n : new String[] {"short", "long", "flag_2", "flag_top"}) {
+            assertTrue(cs.stream().anyMatch(c -> c.name.equals(n) && !c.cAccepts), n);
+        }
+        for (String n : new String[] {"no_flag", "restart"}) {
+            assertTrue(cs.stream().anyMatch(c -> c.name.equals(n) && c.cAccepts), n);
+        }
     }
 
     @Test
