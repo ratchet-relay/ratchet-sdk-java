@@ -27,6 +27,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.AfterAll;
@@ -64,7 +65,8 @@ class RatchetListenerIT {
                                         AclAction.PUBLISH,
                                         AclAction.CONSUME));
 
-        for (String topic : List.of("it-orders", "it-stops", "it-dead", "it-dead.dlt", "it-wide")) {
+        for (String topic :
+                List.of("it-orders", "it-stops", "it-dead", "it-dead.dlt", "it-wide", "it-async")) {
             client.admin().topics().create(topic, TopicOptions.defaults());
         }
     }
@@ -153,6 +155,31 @@ class RatchetListenerIT {
                 context -> {
                     Wait.until(() -> SEEN.size() == 2, "two more orders");
                     assertThat(SEEN).containsExactly("o4", "o5");
+                });
+    }
+
+    static class AsyncOrders {
+        @RatchetListener(topic = "it-async", subscription = "billing", deliveryConcurrency = "2")
+        CompletableFuture<Void> onOrder(String value) {
+            return CompletableFuture.runAsync(() -> SEEN.add(value));
+        }
+    }
+
+    @Test
+    void anAsyncListenerIsAckedWhenItsFuturesCompleteSoARestartResumesAfterThem() {
+        publish("it-async", "a1", "a2", "a3");
+        withContext(
+                AsyncOrders.class,
+                context -> {
+                    Wait.until(() -> SEEN.size() == 3, "three orders");
+                    assertThat(SEEN).containsExactlyInAnyOrder("a1", "a2", "a3");
+                });
+        publish("it-async", "a4");
+        withContext(
+                AsyncOrders.class,
+                context -> {
+                    Wait.until(() -> SEEN.size() == 1, "one more order");
+                    assertThat(SEEN).containsExactly("a4");
                 });
     }
 

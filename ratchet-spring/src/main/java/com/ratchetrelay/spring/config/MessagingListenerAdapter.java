@@ -3,6 +3,8 @@ package com.ratchetrelay.spring.config;
 import com.ratchetrelay.client.messaging.Delivery;
 import com.ratchetrelay.spring.listener.AckMode;
 import com.ratchetrelay.spring.listener.Acknowledgment;
+import com.ratchetrelay.spring.listener.AsyncBatchListener;
+import com.ratchetrelay.spring.listener.AsyncDeliveryListener;
 import com.ratchetrelay.spring.listener.BatchListener;
 import com.ratchetrelay.spring.listener.DeliveryListener;
 import com.ratchetrelay.spring.support.RatchetHeaders;
@@ -12,6 +14,7 @@ import java.lang.reflect.Type;
 import java.lang.reflect.UndeclaredThrowableException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import org.springframework.core.MethodParameter;
 import org.springframework.core.ResolvableType;
 import org.springframework.messaging.Message;
@@ -55,7 +58,8 @@ abstract class MessagingListenerAdapter {
     }
 
     /**
-     * Makes the listener of a method: a {@link DeliveryListener} or a {@link BatchListener}.
+     * Makes the listener of a method: a {@link DeliveryListener} or a {@link BatchListener}, or their
+     * async forms when the method returns a {@code CompletableFuture}.
      *
      * @throws IllegalStateException when a parameter cannot be supplied
      */
@@ -144,15 +148,20 @@ abstract class MessagingListenerAdapter {
             }
         }
 
+        boolean async = CompletableFuture.class.isAssignableFrom(method.getReturnType());
+
         if (batch) {
-            return new Batch(handler, converter, topic, subscription, payloadType, listKind);
+            Batch listener =
+                    new Batch(handler, converter, topic, subscription, payloadType, listKind);
+            return async ? new AsyncBatch(listener) : listener;
         }
 
         if (ackMode == AckMode.MANUAL) {
             throw fail(method, "the MANUAL ack mode is for batch listeners");
         }
 
-        return new Single(handler, converter, topic, subscription, payloadType);
+        Single listener = new Single(handler, converter, topic, subscription, payloadType);
+        return async ? new AsyncSingle(listener) : listener;
     }
 
     private static IllegalStateException fail(Method method, String why) {
@@ -165,9 +174,9 @@ abstract class MessagingListenerAdapter {
                         + why);
     }
 
-    void call(Message<?> message, Object... provided) {
+    Object call(Message<?> message, Object... provided) {
         try {
-            handler.invoke(message, provided);
+            return handler.invoke(message, provided);
         } catch (RuntimeException e) {
             throw e;
         } catch (Exception e) {
@@ -194,7 +203,54 @@ abstract class MessagingListenerAdapter {
 
         @Override
         public void onDelivery(Delivery delivery) {
-            call(converter.toMessage(delivery, topic, subscription, null, payloadType), delivery);
+            invoke(delivery);
+        }
+
+        Object invoke(Delivery delivery) {
+            return call(
+                    converter.toMessage(delivery, topic, subscription, null, payloadType),
+                    delivery);
+        }
+    }
+
+    /** A single listener method that returns a {@code CompletableFuture}. */
+    static final class AsyncSingle implements AsyncDeliveryListener {
+
+        private final Single single;
+
+        AsyncSingle(Single single) {
+            this.single = single;
+        }
+
+        @Override
+        public CompletableFuture<?> onDelivery(Delivery delivery) {
+            return (CompletableFuture<?>) single.invoke(delivery);
+        }
+
+        @Override
+        public String toString() {
+            return single.toString();
+        }
+    }
+
+    /** A batch listener method that returns a {@code CompletableFuture}. */
+    static final class AsyncBatch implements AsyncBatchListener {
+
+        private final Batch batch;
+
+        AsyncBatch(Batch batch) {
+            this.batch = batch;
+        }
+
+        @Override
+        public CompletableFuture<?> onBatch(
+                List<Delivery> deliveries, Acknowledgment acknowledgment) {
+            return (CompletableFuture<?>) batch.invoke(deliveries, acknowledgment);
+        }
+
+        @Override
+        public String toString() {
+            return batch.toString();
         }
     }
 
@@ -216,6 +272,10 @@ abstract class MessagingListenerAdapter {
 
         @Override
         public void onBatch(List<Delivery> deliveries, Acknowledgment acknowledgment) {
+            invoke(deliveries, acknowledgment);
+        }
+
+        Object invoke(List<Delivery> deliveries, Acknowledgment acknowledgment) {
             Object payload = deliveries;
 
             if (listKind == ListKind.MESSAGES || listKind == ListKind.PAYLOADS) {
@@ -250,7 +310,7 @@ abstract class MessagingListenerAdapter {
                 provided.add(deliveries);
             }
 
-            call(builder.build(), provided.toArray());
+            return call(builder.build(), provided.toArray());
         }
     }
 }

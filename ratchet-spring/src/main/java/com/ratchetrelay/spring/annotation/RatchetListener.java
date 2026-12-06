@@ -28,6 +28,12 @@ import java.lang.annotation.Target;
  * {@code List<Delivery>}, {@code List<Message<T>>}, {@code @Header}. {@code Acknowledgment} with the
  * {@code MANUAL} ack mode. A parameter the container cannot supply fails the start.
  *
+ * <p>A method may return a {@code CompletableFuture}: the delivery (or batch) counts as handled when
+ * the future completes, and a failed future goes to the error handler as a thrown exception does. At
+ * most {@code deliveryConcurrency} futures are in flight (default 1: in sequence order). A stop past
+ * the shutdown timeout cancels the open futures, which does not stop the work behind them: see
+ * {@code AsyncDeliveryListener}.
+ *
  * <p>Every attribute is a {@code String}, so that {@code ${...}} placeholders and {@code #{...}}
  * expressions work; an empty attribute takes the container factory's setting.
  */

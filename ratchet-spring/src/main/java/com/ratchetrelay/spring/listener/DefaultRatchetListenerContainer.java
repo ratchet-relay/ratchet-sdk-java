@@ -20,11 +20,15 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -45,6 +49,12 @@ import org.springframework.core.task.SimpleAsyncTaskExecutor;
  * batch; when one says stop, the deliveries not yet started are not started, the running ones finish,
  * nothing is acked and the container stops. A batch listener gets the whole batch on the consumer
  * thread.
+ *
+ * <p>An {@link AsyncDeliveryListener} or {@link AsyncBatchListener} is called on the consumer thread,
+ * which keeps at most N futures in flight (one per batch for a batch listener) and handles each outcome
+ * as its future completes: the error handler and any retry run on the consumer thread, never on the
+ * thread that completed the future. With N = 1 the next delivery is called after the previous future
+ * completes, in sequence order. A stop that outlasts the shutdown timeout cancels the open futures.
  *
  * <p>A failed call goes to the {@link RatchetErrorHandler} on the thread that made it; nothing is acked
  * or taken meanwhile. An unfinished batch is not acked and comes again: delivery is at least once.
@@ -190,14 +200,18 @@ public class DefaultRatchetListenerContainer implements RatchetListenerContainer
     public void setupMessageListener(Object listener) {
         Objects.requireNonNull(listener, "listener");
 
-        if (!(listener instanceof DeliveryListener) && !(listener instanceof BatchListener)) {
-            throw new IllegalArgumentException(
-                    "A listener is a DeliveryListener or a BatchListener: " + listener);
-        }
+        int kinds =
+                (listener instanceof DeliveryListener ? 1 : 0)
+                        + (listener instanceof BatchListener ? 1 : 0)
+                        + (listener instanceof AsyncDeliveryListener ? 1 : 0)
+                        + (listener instanceof AsyncBatchListener ? 1 : 0);
 
-        if (listener instanceof DeliveryListener && listener instanceof BatchListener) {
+        if (kinds != 1) {
             throw new IllegalArgumentException(
-                    "A listener is a DeliveryListener or a BatchListener, not both: " + listener);
+                    "A listener is one of DeliveryListener, BatchListener, AsyncDeliveryListener and"
+                            + " AsyncBatchListener"
+                            + (kinds > 1 ? ", not several: " : ": ")
+                            + listener);
         }
 
         lock.lock();
@@ -214,14 +228,17 @@ public class DefaultRatchetListenerContainer implements RatchetListenerContainer
         }
     }
 
+    private static boolean isBatch(Object listener) {
+        return listener instanceof BatchListener || listener instanceof AsyncBatchListener;
+    }
+
     private void check(Object listener) {
-        if (listener instanceof DeliveryListener
-                && containerProperties.getAckMode() == AckMode.MANUAL) {
+        if (!isBatch(listener) && containerProperties.getAckMode() == AckMode.MANUAL) {
             throw new IllegalStateException(
                     "Listener " + listenerId + ": the MANUAL ack mode is for batch listeners");
         }
 
-        if (listener instanceof BatchListener && containerProperties.getDeliveryConcurrency() > 1) {
+        if (isBatch(listener) && containerProperties.getDeliveryConcurrency() > 1) {
             throw new IllegalStateException(
                     "Listener "
                             + listenerId
@@ -469,6 +486,26 @@ public class DefaultRatchetListenerContainer implements RatchetListenerContainer
             Acknowledgment ack =
                     containerProperties.getAckMode() == AckMode.MANUAL ? batch::ack : null;
             outcome = invoke(run, deliveries, true, () -> batchListener.onBatch(deliveries, ack));
+        } else if (current instanceof AsyncBatchListener) {
+            AsyncBatchListener batchListener = (AsyncBatchListener) current;
+            Acknowledgment ack =
+                    containerProperties.getAckMode() == AckMode.MANUAL ? batch::ack : null;
+            AsyncCall call =
+                    new AsyncCall(deliveries, true, () -> batchListener.onBatch(deliveries, ack));
+            outcome = processAsync(run, List.of(call), 1);
+        } else if (current instanceof AsyncDeliveryListener) {
+            AsyncDeliveryListener deliveryListener = (AsyncDeliveryListener) current;
+            List<AsyncCall> calls = new ArrayList<>(deliveries.size());
+
+            for (Delivery delivery : deliveries) {
+                calls.add(
+                        new AsyncCall(
+                                List.of(delivery),
+                                false,
+                                () -> deliveryListener.onDelivery(delivery)));
+            }
+
+            outcome = processAsync(run, calls, containerProperties.getDeliveryConcurrency());
         } else if (containerProperties.getDeliveryConcurrency() == 1) {
             DeliveryListener deliveryListener = (DeliveryListener) current;
             outcome = Outcome.DONE;
@@ -569,6 +606,174 @@ public class DefaultRatchetListenerContainer implements RatchetListenerContainer
         }
 
         return result;
+    }
+
+    /**
+     * Async listeners: the consumer thread starts at most {@code limit} calls, then handles each
+     * outcome as its future completes (the error handler and any retry run here). After a stop
+     * outcome no more calls start; the ones in flight finish.
+     */
+    private Outcome processAsync(Run run, List<AsyncCall> calls, int limit)
+            throws InterruptedException {
+        BlockingQueue<AsyncCall> completed = new LinkedBlockingQueue<>();
+        List<AsyncCall> open = new ArrayList<>();
+        int next = 0;
+        Outcome result = Outcome.DONE;
+        Outcome stop = null;
+
+        try {
+            while (true) {
+                while (stop == null && open.size() < limit && next < calls.size()) {
+                    AsyncCall call = calls.get(next++);
+                    open.add(call);
+                    start(run, call, completed);
+                }
+
+                if (open.isEmpty()) {
+                    break;
+                }
+
+                AsyncCall call = completed.take();
+                Outcome outcome = settle(run, call);
+
+                if (outcome == null) {
+                    start(run, call, completed);
+                    continue;
+                }
+
+                open.remove(call);
+                endObservation(call, outcome);
+
+                if (outcome.isStop()) {
+                    if (stop == null) {
+                        stop = outcome;
+                    }
+                } else if (outcome.isSkipped()) {
+                    result = Outcome.SKIPPED;
+                }
+            }
+        } catch (InterruptedException e) {
+            for (AsyncCall call : open) {
+                call.cancel();
+                endObservation(call, Outcome.stop(e));
+            }
+
+            throw e;
+        } finally {
+            run.tasks.clear();
+        }
+
+        return stop != null ? stop : result;
+    }
+
+    /** Calls an async listener on this thread; its outcome goes to {@code completed}. */
+    private void start(Run run, AsyncCall call, BlockingQueue<AsyncCall> completed) {
+        ObservationRegistry registry = observationRegistry;
+
+        if (call.observation == null
+                && !call.batch
+                && registry != null
+                && containerProperties.isObservationEnabled()) {
+            call.observation =
+                    Observed.start(
+                            registry,
+                            containerProperties.getObservationConvention(),
+                            topic,
+                            subscription,
+                            listenerId,
+                            call.deliveries.get(0));
+        }
+
+        CompletableFuture<?> future;
+
+        try {
+            future =
+                    call.observation == null
+                            ? call.listener.get()
+                            : Observed.inScope(call.observation, call.listener);
+        } catch (RuntimeException | Error e) {
+            future = CompletableFuture.failedFuture(e);
+        }
+
+        if (future == null) {
+            future = CompletableFuture.completedFuture(null);
+        }
+
+        call.future = future;
+        call.failure = null;
+        run.tasks.add(future);
+        CompletableFuture<?> started = future;
+        future.whenComplete((value, failure) -> {
+            run.tasks.remove(started);
+            call.failure = unwrap(failure);
+            completed.add(call);
+        });
+    }
+
+    /** The outcome of a completed call, or null when it was retried (the caller starts it again). */
+    private Outcome settle(Run run, AsyncCall call) {
+        Throwable failure = call.failure;
+
+        if (failure == null) {
+            return Outcome.DONE;
+        }
+
+        if (failure instanceof CancellationException && run.stopRequested) {
+            // Cancelled by the stop: not handled, so neither recovered nor acked.
+            return Outcome.stop(failure);
+        }
+
+        if (failure instanceof Error) {
+            LOG.error(failure, () -> "Listener " + listenerId + " failed with an Error; stopping");
+            return Outcome.stop(failure);
+        }
+
+        Exception exception =
+                failure instanceof Exception
+                        ? (Exception) failure
+                        : new UndeclaredThrowableException(failure);
+        ErrorDecision decision;
+
+        try {
+            decision =
+                    errorHandler.handle(
+                            new ListenerFailure(
+                                    exception, call.deliveries, call.attempts, call.batch, this));
+        } catch (RuntimeException e) {
+            e.addSuppressed(exception);
+            LOG.error(e, () -> "The error handler of listener " + listenerId + " threw; stopping");
+            return Outcome.stop(e);
+        }
+
+        if (decision == ErrorDecision.RETRY && !run.stopRequested) {
+            call.attempts++;
+            return null;
+        }
+
+        if (decision == ErrorDecision.SKIP) {
+            return Outcome.skipped(exception);
+        }
+
+        return Outcome.stop(exception);
+    }
+
+    private static Throwable unwrap(Throwable failure) {
+        Throwable cause = failure;
+
+        while ((cause instanceof CompletionException
+                        || cause instanceof ExecutionException
+                        || cause instanceof UndeclaredThrowableException)
+                && cause.getCause() != null) {
+            cause = cause.getCause();
+        }
+
+        return cause;
+    }
+
+    private static void endObservation(AsyncCall call, Outcome outcome) {
+        if (call.observation != null) {
+            Observed.stop(call.observation, outcome.cause);
+        }
     }
 
     /** Calls a single listener for one delivery: one observation when observations are on. */
@@ -791,11 +996,74 @@ public class DefaultRatchetListenerContainer implements RatchetListenerContainer
         }
     }
 
+    /** One call of an async listener: a delivery, or a batch, and its current attempt. */
+    private static final class AsyncCall {
+        final List<Delivery> deliveries;
+        final boolean batch;
+        final Supplier<CompletableFuture<?>> listener;
+        int attempts = 1;
+        Observation observation;
+        volatile CompletableFuture<?> future;
+        volatile Throwable failure;
+
+        AsyncCall(
+                List<Delivery> deliveries, boolean batch, Supplier<CompletableFuture<?>> listener) {
+            this.deliveries = deliveries;
+            this.batch = batch;
+            this.listener = listener;
+        }
+
+        void cancel() {
+            CompletableFuture<?> f = future;
+
+            if (f != null) {
+                f.cancel(true);
+            }
+        }
+    }
+
     /** The Micrometer calls, in a class of their own so that the container loads without Micrometer. */
     private static final class Observed {
 
         private static final DefaultRatchetListenerObservationConvention DEFAULT_CONVENTION =
                 new DefaultRatchetListenerObservationConvention();
+
+        static Observation start(
+                ObservationRegistry registry,
+                RatchetListenerObservationConvention convention,
+                String topic,
+                String subscription,
+                String listenerId,
+                Delivery delivery) {
+            return RatchetListenerObservation.LISTENER_OBSERVATION
+                    .observation(
+                            convention,
+                            DEFAULT_CONVENTION,
+                            () ->
+                                    new RatchetReceiverContext(
+                                            topic, subscription, listenerId, delivery),
+                            registry)
+                    .start();
+        }
+
+        static CompletableFuture<?> inScope(
+                Observation observation, Supplier<CompletableFuture<?>> call) {
+            Observation.Scope scope = observation.openScope();
+
+            try {
+                return call.get();
+            } finally {
+                scope.close();
+            }
+        }
+
+        static void stop(Observation observation, Throwable error) {
+            if (error != null) {
+                observation.error(error);
+            }
+
+            observation.stop();
+        }
 
         static Outcome delivery(
                 ObservationRegistry registry,
