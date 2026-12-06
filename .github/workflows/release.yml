@@ -11,13 +11,12 @@
 # as the merge queue is paused.
 name: Release
 
-# Disabled until the repositories are public (merge queue). Until then, run it by hand with "Run
-# workflow" on the tag vX.Y.Z. To turn back on, restore the commented triggers below and drop the
-# workflow_dispatch line.
-on: workflow_dispatch
-# on:
-#   push:
-#     tags: ['v*']
+# Pushing a tag vX.Y.Z starts it. "Run workflow" on the tag runs it again by hand (pick the tag, not
+# main). The tag check below rejects any v* tag that is not a version.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
 
 permissions:
   contents: read
