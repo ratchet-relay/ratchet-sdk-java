@@ -177,8 +177,11 @@ public interface Nodes {
      *                                                                 host rule or a timeout that is
      *                                                                 not positive
      * @throws com.ratchetrelay.client.exception.ServerException       {@code MEMBER_IS_LEADER}
-     *                                                                 (retryable: the leader cannot
-     *                                                                 be removed),
+     *                                                                 (retryable: the node leads the
+     *                                                                 cluster group or a data group;
+     *                                                                 move each lead with
+     *                                                                 {@link DataGroups#transferLeader(String)}
+     *                                                                 and remove again),
      *                                                                 {@code MIN_VOTERS_FLOOR} (a
      *                                                                 voter, and fewer than
      *                                                                 {@code min_voters} would be

@@ -63,8 +63,9 @@ public interface DataGroups {
      * takes no publish, at most one election timeout. The call then waits, reading the group every
      * 50 ms from the node that started the transfer (only it knows that a transfer runs), until the
      * transfer is over; when the client reads from a node that hosts the group, also until that node
-     * shows the new leader. A voter that already leads is no error. To remove a leader
-     * ({@code MEMBER_IS_LEADER}), move the lead of the cluster group first.
+     * shows the new leader. A voter that already leads is no error. To remove a node that leads
+     * ({@code MEMBER_IS_LEADER}), move the lead of every group it leads first, the cluster group and
+     * data groups alike; {@link #list()} names the groups.
      *
      * @param group   the group name, {@code cluster} for the cluster group
      * @param to      the voter, as in its certificate; the voter must have an ok health report and
