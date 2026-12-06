@@ -18,6 +18,8 @@ import com.ratchetrelay.test.LocalCluster;
 import com.ratchetrelay.test.LocalRrd;
 import java.time.Duration;
 import java.util.function.Supplier;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
@@ -29,6 +31,24 @@ import org.junit.jupiter.api.Timeout;
 class LeaderTransferIT {
 
     private static final Duration WAIT = Duration.ofSeconds(60);
+
+    /**
+     * Four nodes, three of them founded, for the tests that do not move the cluster lead: each
+     * founding costs seconds. The fourth node stays outside until {@link #refusals} adds it.
+     */
+    private static LocalCluster shared;
+
+    @BeforeAll
+    static void startShared() throws Exception {
+        shared = founded(4);
+    }
+
+    @AfterAll
+    static void stopShared() throws Exception {
+        if (shared != null) {
+            shared.close();
+        }
+    }
 
     private static LocalCluster founded(int count) throws Exception {
         LocalCluster cluster = LocalCluster.startForming(3);
@@ -137,8 +157,9 @@ class LeaderTransferIT {
 
     @Test
     void movesTheLeadOfTheDefaultGroup() throws Exception {
-        try (LocalCluster cluster = founded(3);
-                RatchetClient client = clientOf(cluster, cluster.node(1))) {
+        LocalCluster cluster = shared;
+
+        try (RatchetClient client = clientOf(cluster, cluster.node(1))) {
             NodeAddress before = leaderOf(client, "default").address();
             NodeInfo picked =
                     retrying(() -> client.cluster().groups().transferLeader("default", WAIT));
@@ -148,8 +169,9 @@ class LeaderTransferIT {
 
     @Test
     void refusals() throws Exception {
-        try (LocalCluster cluster = founded(4);
-                RatchetClient client = clientOf(cluster, cluster.node(0))) {
+        LocalCluster cluster = shared;
+
+        try (RatchetClient client = clientOf(cluster, cluster.node(0))) {
             DataGroups groups = client.cluster().groups();
             NodeAddress learner = cluster.node(3).address();
             client.cluster().nodes().addReadOnly(learner);
