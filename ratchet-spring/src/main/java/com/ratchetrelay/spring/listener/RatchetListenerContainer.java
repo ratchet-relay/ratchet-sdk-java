@@ -53,10 +53,11 @@ public interface RatchetListenerContainer {
     String getSubscription();
 
     /**
-     * Sets the listener: a {@link DeliveryListener} or a {@link BatchListener}.
+     * Sets the listener: a {@link DeliveryListener}, {@link BatchListener},
+     * {@link AsyncDeliveryListener} or {@link AsyncBatchListener}.
      *
      * @param listener the listener
-     * @throws IllegalArgumentException when it is neither
+     * @throws IllegalArgumentException when it is none of them, or several
      * @throws IllegalStateException    when the settings do not suit it (a {@code MANUAL} ack mode on a
      *                                  single listener, a delivery concurrency above 1 on a batch
      *                                  listener), or the container runs

@@ -139,6 +139,13 @@ is, `String` as UTF-8, a generated Protobuf message class in the Protobuf binary
 with a Protobuf schema has the content type `application/x-protobuf`, so only a Protobuf message
 class (or `byte[]`) can read it.
 
+A listener method may return a `CompletableFuture`: the delivery counts as handled when the future
+completes, a failed future goes to the error handler, and the batch is acked when every future has
+completed. `delivery-concurrency` (or the annotation's `deliveryConcurrency`) bounds the futures in
+flight; the default of 1 keeps sequence order. A stop that outlasts `shutdown-timeout` cancels the
+open futures and does not ack, but cancelling a `CompletableFuture` does not stop the work behind it:
+make that work safe to repeat, or stop it when the future you returned is cancelled.
+
 With an `ObservationRegistry` bean (for example from Boot's actuator),
 `ratchet.template.observation-enabled` and `ratchet.listener.observation-enabled` turn on Micrometer
 observations: `ratchet.template` for each send, `ratchet.listener` for each delivery to a single

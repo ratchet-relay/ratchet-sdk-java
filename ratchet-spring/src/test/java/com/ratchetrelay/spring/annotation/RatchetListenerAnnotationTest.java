@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.BeanCreationException;
@@ -208,6 +209,50 @@ class RatchetListenerAnnotationTest {
         void later(String value) {
             SEEN.add(value);
         }
+    }
+
+    static class AsyncListeners {
+        static final List<CompletableFuture<Void>> FUTURES =
+                Collections.synchronizedList(new ArrayList<>());
+
+        @RatchetListener(id = "async", topic = "orders", subscription = "async")
+        CompletableFuture<Void> single(String value) {
+            SEEN.add("async " + value);
+            CompletableFuture<Void> future = new CompletableFuture<>();
+            FUTURES.add(future);
+            return future;
+        }
+
+        @RatchetListener(
+                id = "async-batch",
+                topic = "orders",
+                subscription = "async-batch",
+                batch = "true")
+        CompletableFuture<String> batch(List<String> values) {
+            return CompletableFuture.supplyAsync(() -> {
+                SEEN.add("async batch " + values);
+                return "ignored";
+            });
+        }
+    }
+
+    @Test
+    void methodsReturningACompletableFutureAreAckedWhenTheFutureCompletes() {
+        AsyncListeners.FUTURES.clear();
+        start(AsyncListeners.class);
+        RatchetListenerEndpointRegistry registry =
+                context.getBean(RatchetListenerEndpointRegistry.class);
+        FakeSubscription single = subscription("orders", "async");
+        single.push(1, "a");
+        Wait.until(() -> AsyncListeners.FUTURES.size() == 1, "call");
+        assertThat(single.acks).isEmpty();
+        AsyncListeners.FUTURES.get(0).complete(null);
+        Wait.until(() -> single.acks.size() == 1, "ack");
+        FakeSubscription batch = subscription("orders", "async-batch");
+        batch.push(4, "x", "y");
+        Wait.until(() -> batch.acks.size() == 1, "batch ack");
+        assertThat(SEEN).containsExactly("async a", "async batch [x, y]");
+        assertThat(registry.getListenerContainer("async")).get().matches(c -> c.isRunning());
     }
 
     @Test
