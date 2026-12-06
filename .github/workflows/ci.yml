@@ -86,9 +86,10 @@ jobs:
 
       - name: Build rrd, rr_certgen and rr_protobuf
         if: steps.cache.outputs.cache-hit != 'true'
-        # rr_certgen is a bash script that configure writes; it is not a build target.
+        # rr_certgen is a bash script that configure writes; it is not a build target. RR_WERROR off:
+        # the server's own CI owns its warnings, and a GCC warning must not stop the SDK's tests.
         run: |
-          cmake -S ratchet-server -B ratchet-server/build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake -S ratchet-server -B ratchet-server/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DRR_WERROR=OFF
           cmake --build ratchet-server/build --target rrd rr_protobuf
           tar -cf rrd.tar \
             ratchet-server/build/rrd \
