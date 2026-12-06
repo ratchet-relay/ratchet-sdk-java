@@ -44,12 +44,17 @@ jobs:
             exit 0
           fi
 
-          compare=$(gh api "repos/ratchet-relay/ratchet-server/compare/$old...$new")
-          commits=$(jq -r '.commits[] | "- `\(.sha[0:7])` \(.commit.message | split("\n")[0])"' <<< "$compare")
-          if jq -e '.files[]? | select(.filename == "CLIENT-CHANGES.md")' <<< "$compare" > /dev/null; then
-            changes='**`CLIENT-CHANGES.md` changed**: read the new entries before merging.'
+          # A rewritten server history leaves the old ref with no common ancestor: compare fails.
+          if compare=$(gh api "repos/ratchet-relay/ratchet-server/compare/$old...$new" 2>/dev/null); then
+            commits=$(jq -r '.commits[] | "- `\(.sha[0:7])` \(.commit.message | split("\n")[0])"' <<< "$compare")
+            if jq -e '.files[]? | select(.filename == "CLIENT-CHANGES.md")' <<< "$compare" > /dev/null; then
+              changes='**`CLIENT-CHANGES.md` changed**: read the new entries before merging.'
+            else
+              changes='`CLIENT-CHANGES.md` did not change.'
+            fi
           else
-            changes='`CLIENT-CHANGES.md` did not change.'
+            commits="- none listed: \`${old:0:7}\` is not an ancestor of \`${new:0:7}\` (history rewritten?)"
+            changes='**The server history was rewritten**: compare the newest `CLIENT-CHANGES.md` entries by hand; the client changes check still runs.'
           fi
           title="Build the integration tests against ratchet-server ${new:0:7}"
           body=$(printf '%s\n\n%s\n\n%s\n\n%s\n\n%s\n' \
