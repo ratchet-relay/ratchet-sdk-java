@@ -95,6 +95,9 @@ ratchet:
   nodes: localhost:7443
   ssl:
     bundle: ratchet
+  consumer:                   # optional; unset means the server's default
+    batch-max-messages: 500   # 1 to 4096
+    batch-max-bytes: 1MB
 spring:
   ssl:
     bundle:
@@ -112,8 +115,15 @@ spring:
 class Billing {
     @RatchetListener(topic = "orders", subscription = "billing")
     void onOrder(byte[] value) { ... }
+
+    @RatchetListener(topic = "orders", subscription = "archive", batch = "true",
+            batchMaxMessages = "1000", batchMaxBytes = "4MB")
+    void onOrders(List<byte[]> values) { ... }
 }
 ```
+
+The `ratchet.consumer` sizes apply to every listener; a listener's own `batchMaxMessages` and
+`batchMaxBytes` override them. A message larger than the byte limit comes alone.
 
 To send, inject `RatchetTemplate` and call `send(topic, value)`.
 
