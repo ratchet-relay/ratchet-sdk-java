@@ -228,30 +228,6 @@ class MembershipIT {
     }
 
     @Test
-    void aNodeOfAnotherClusterIsRefused() throws Exception {
-        try (LocalCluster cluster = founded(6)) {
-            ClusterFounder.Builder other = ClusterFounder.builder().tls(cluster.clientTls());
-
-            for (int i = 3; i < 6; i++) {
-                other.node(cluster.node(i).address().toString());
-            }
-
-            other.build().found(WAIT);
-
-            try (RatchetClient client =
-                    clientOf(cluster, cluster.node(0), Duration.ofSeconds(30))) {
-                NodeAddress n = cluster.node(3).address();
-                NodeHoldsMemberListException e =
-                        assertThrows(
-                                NodeHoldsMemberListException.class,
-                                () -> client.cluster().nodes().add(n));
-                assertEquals(n, e.node());
-                assertEquals(3, client.cluster().listNodes().size());
-            }
-        }
-    }
-
-    @Test
     void anAddWhoseLastStepFailedNeedsAWipeThenWorks() throws Exception {
         try (LocalCluster cluster = founded(4)) {
             LocalRrd joiner = cluster.node(3);

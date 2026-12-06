@@ -1,0 +1,6 @@
+# Commits that only reformat code; git blame skips them:
+#   git config blame.ignoreRevsFile .git-blame-ignore-revs
+# GitHub reads this file by itself.
+
+# Coding standard: google-java-format (AOSP) and the blank-line rules (2026-12-06).
+46b827e4e854cc995fc05996cba8a505623fb8cf

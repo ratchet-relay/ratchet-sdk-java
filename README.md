@@ -23,6 +23,12 @@ The client always uses TLS 1.3 with a client certificate, so it needs three thin
 
 The server's `rr_certgen` tool makes all three.
 
+The server denies by default. The certificate's identity is its SPIFFE ID (the first `spiffe://` URI SAN),
+and ACL rules give that identity rights on topics: `PUBLISH` to send, `CONSUME` to subscribe, `ADMIN` to
+create, alter and drop topics, `MONITOR` to read health and the node list. The identity named by the
+server's `admin_principal` setting may administer until a rule gives someone admin on `*`; use it to add the
+first rules (`client.admin().acls()`).
+
 ## Maven
 
 ```xml
