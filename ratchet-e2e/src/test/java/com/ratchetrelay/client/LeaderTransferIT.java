@@ -17,6 +17,7 @@ import com.ratchetrelay.e2e.RequiresRrd;
 import com.ratchetrelay.test.LocalCluster;
 import com.ratchetrelay.test.LocalRrd;
 import java.time.Duration;
+import java.util.List;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -50,11 +51,15 @@ class LeaderTransferIT {
         }
     }
 
+    /**
+     * Founds three nodes, waits until both groups have a leader, then starts the rest (not added).
+     */
     private static LocalCluster founded(int count) throws Exception {
         LocalCluster cluster = LocalCluster.startForming(3);
 
         try {
             cluster.founder().build().found(WAIT);
+            awaitLeaders(cluster);
 
             for (int i = 3; i < count; i++) {
                 cluster.startNode();
@@ -64,6 +69,57 @@ class LeaderTransferIT {
         } catch (Exception | Error e) {
             cluster.close();
             throw e;
+        }
+    }
+
+    /**
+     * Waits for a leader of the cluster group and of the default data group. A new topic goes to
+     * the default group, so without its leader a create waits out the server's 10 s pending limit
+     * and gets BUSY. A group that elects none fails here, with the logs.
+     */
+    private static void awaitLeaders(LocalCluster cluster) throws InterruptedException {
+        long deadline = System.nanoTime() + WAIT.toNanos();
+        String last = "";
+
+        try (RatchetClient client = clientOf(cluster, cluster.node(0))) {
+            for (; ; ) {
+                boolean clusterLed = false;
+                boolean defaultLed = false;
+
+                try {
+                    List<DataGroupInfo> groups = client.cluster().listGroups();
+                    last = groups.toString();
+
+                    for (DataGroupInfo g : groups) {
+                        if (g.leader().isPresent()) {
+                            clusterLed |= g.name().equals("cluster");
+                            defaultLed |= g.name().equals("default");
+                        }
+                    }
+                } catch (RatchetException e) {
+                    if (!e.isRetryable()) {
+                        throw e;
+                    }
+
+                    last = e.toString();
+                }
+
+                if (clusterLed && defaultLed) {
+                    return;
+                }
+
+                if (System.nanoTime() > deadline) {
+                    throw new AssertionError(
+                            "the cluster and default groups do not both have a leader "
+                                    + WAIT
+                                    + " after founding: "
+                                    + last
+                                    + "\n"
+                                    + cluster.logs());
+                }
+
+                Thread.sleep(200);
+            }
         }
     }
 
