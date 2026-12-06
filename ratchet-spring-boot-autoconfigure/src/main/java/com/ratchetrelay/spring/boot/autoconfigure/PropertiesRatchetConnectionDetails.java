@@ -23,14 +23,19 @@ final class PropertiesRatchetConnectionDetails implements RatchetConnectionDetai
     @Override
     public SslBundle getSslBundle() {
         String name = properties.getSsl().getBundle();
+
         if (name == null || name.isEmpty()) {
-            throw new IllegalStateException("ratchet.ssl.bundle is not set: Ratchet always uses TLS; name an SSL bundle"
-                + " (spring.ssl.bundle.*) with the client certificate, its key and the servers' CA");
+            throw new IllegalStateException(
+                    "ratchet.ssl.bundle is not set: Ratchet always uses TLS; name an SSL bundle"
+                            + " (spring.ssl.bundle.*) with the client certificate, its key and the servers' CA");
         }
+
         if (sslBundles == null) {
-            throw new IllegalStateException("ratchet.ssl.bundle is set, but no SslBundles bean exists"
-                + " (is SslAutoConfiguration excluded?)");
+            throw new IllegalStateException(
+                    "ratchet.ssl.bundle is set, but no SslBundles bean exists"
+                            + " (is SslAutoConfiguration excluded?)");
         }
+
         return sslBundles.getBundle(name);
     }
 }

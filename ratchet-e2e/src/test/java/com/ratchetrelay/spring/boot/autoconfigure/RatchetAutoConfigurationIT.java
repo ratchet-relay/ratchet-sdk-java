@@ -50,21 +50,41 @@ class RatchetAutoConfigurationIT {
     @BeforeEach
     void start() throws Exception {
         rrd = LocalRrd.start();
-        try (RatchetClient admin = RatchetClient.builder().node(rrd.address().toString()).tls(rrd.clientTls()).build()) {
-            admin.admin().acls().change(AclChange.from(admin.admin().acls().list())
-                .grant(LocalRrd.CLIENT_ID, "boot-*", AclAction.PUBLISH, AclAction.CONSUME));
+
+        try (RatchetClient admin =
+                RatchetClient.builder()
+                        .node(rrd.address().toString())
+                        .tls(rrd.clientTls())
+                        .build()) {
+            admin.admin()
+                    .acls()
+                    .change(
+                            AclChange.from(admin.admin().acls().list())
+                                    .grant(
+                                            LocalRrd.CLIENT_ID,
+                                            "boot-*",
+                                            AclAction.PUBLISH,
+                                            AclAction.CONSUME));
         }
-        runner = new ApplicationContextRunner()
-            .withConfiguration(AutoConfigurations.of(SslAutoConfiguration.class, RatchetAutoConfiguration.class,
-                RatchetHealthContributorAutoConfiguration.class))
-            .withPropertyValues(
-                "spring.ssl.bundle.pem.ratchet.keystore.certificate=file:" + rrd.file("client/client.crt"),
-                "spring.ssl.bundle.pem.ratchet.keystore.private-key=file:" + rrd.file("client/client.key"),
-                "spring.ssl.bundle.pem.ratchet.truststore.certificate=file:" + rrd.file("client/server-ca.crt"),
-                "ratchet.ssl.bundle=ratchet",
-                "ratchet.nodes=" + rrd.address(),
-                "ratchet.server-identity=spiffe://example.org/node/*",
-                "ratchet.admin.fail-fast=true");
+
+        runner =
+                new ApplicationContextRunner()
+                        .withConfiguration(
+                                AutoConfigurations.of(
+                                        SslAutoConfiguration.class,
+                                        RatchetAutoConfiguration.class,
+                                        RatchetHealthContributorAutoConfiguration.class))
+                        .withPropertyValues(
+                                "spring.ssl.bundle.pem.ratchet.keystore.certificate=file:"
+                                        + rrd.file("client/client.crt"),
+                                "spring.ssl.bundle.pem.ratchet.keystore.private-key=file:"
+                                        + rrd.file("client/client.key"),
+                                "spring.ssl.bundle.pem.ratchet.truststore.certificate=file:"
+                                        + rrd.file("client/server-ca.crt"),
+                                "ratchet.ssl.bundle=ratchet",
+                                "ratchet.nodes=" + rrd.address(),
+                                "ratchet.server-identity=spiffe://example.org/node/*",
+                                "ratchet.admin.fail-fast=true");
     }
 
     @AfterEach
@@ -76,40 +96,50 @@ class RatchetAutoConfigurationIT {
 
     @Test
     void connectsWithTheSslBundleCreatesTopicsAndIsUp() {
-        runner.withBean(RatchetTopic.class, () -> RatchetTopic.of("boot-orders")).run(context -> {
-            assertThat(context).hasNotFailed();
-            RatchetClient client = context.getBean(RatchetClient.class);
-            assertThat(((LazyRatchetClient) client).isConnected()).isTrue();
-            assertThat(client.cluster().listNodes()).hasSize(1);
-            assertThat(context.getBean(RatchetAdmin.class).describeTopics("boot-orders")).containsKey("boot-orders");
+        runner.withBean(RatchetTopic.class, () -> RatchetTopic.of("boot-orders"))
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    RatchetClient client = context.getBean(RatchetClient.class);
+                    assertThat(((LazyRatchetClient) client).isConnected()).isTrue();
+                    assertThat(client.cluster().listNodes()).hasSize(1);
+                    assertThat(context.getBean(RatchetAdmin.class).describeTopics("boot-orders"))
+                            .containsKey("boot-orders");
 
-            Health health = context.getBean(RatchetHealthIndicator.class).health();
-            assertThat(health.getStatus()).isEqualTo(Status.UP);
-            assertThat(health.getDetails()).containsEntry("worstState", "OK");
-            @SuppressWarnings("unchecked")
-            List<Map<String, Object>> nodes = (List<Map<String, Object>>) health.getDetails().get("nodes");
-            assertThat(nodes).singleElement().satisfies(node -> {
-                assertThat(node).containsEntry("address", rrd.address().toString()).containsEntry("state", "OK")
-                    .containsEntry("voting", true);
-            });
-        });
+                    Health health = context.getBean(RatchetHealthIndicator.class).health();
+                    assertThat(health.getStatus()).isEqualTo(Status.UP);
+                    assertThat(health.getDetails()).containsEntry("worstState", "OK");
+                    @SuppressWarnings("unchecked")
+                    List<Map<String, Object>> nodes =
+                            (List<Map<String, Object>>) health.getDetails().get("nodes");
+                    assertThat(nodes)
+                            .singleElement()
+                            .satisfies(node -> {
+                                assertThat(node)
+                                        .containsEntry("address", rrd.address().toString())
+                                        .containsEntry("state", "OK")
+                                        .containsEntry("voting", true);
+                            });
+                });
     }
 
     @Test
     void startsWhileTheServerIsDownAndConnectsWhenItIsBack() throws Exception {
         rrd.stop();
-        runner.withPropertyValues("ratchet.admin.fail-fast=false", "ratchet.connect-timeout=1s").run(context -> {
-            assertThat(context).hasNotFailed();
-            RatchetClient client = context.getBean(RatchetClient.class);
-            assertThat(((LazyRatchetClient) client).isConnected()).isFalse();
-            assertThat(context.getBean(RatchetHealthIndicator.class).health().getStatus()).isEqualTo(Status.DOWN);
+        runner.withPropertyValues("ratchet.admin.fail-fast=false", "ratchet.connect-timeout=1s")
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    RatchetClient client = context.getBean(RatchetClient.class);
+                    assertThat(((LazyRatchetClient) client).isConnected()).isFalse();
+                    assertThat(context.getBean(RatchetHealthIndicator.class).health().getStatus())
+                            .isEqualTo(Status.DOWN);
 
-            rrd.restart();
-            Thread.sleep(1100);
-            assertThat(client.cluster().listNodes()).hasSize(1);
-            assertThat(((LazyRatchetClient) client).isConnected()).isTrue();
-            assertThat(context.getBean(RatchetHealthIndicator.class).health().getStatus()).isEqualTo(Status.UP);
-        });
+                    rrd.restart();
+                    Thread.sleep(1100);
+                    assertThat(client.cluster().listNodes()).hasSize(1);
+                    assertThat(((LazyRatchetClient) client).isConnected()).isTrue();
+                    assertThat(context.getBean(RatchetHealthIndicator.class).health().getStatus())
+                            .isEqualTo(Status.UP);
+                });
     }
 
     public static class Order {
@@ -151,57 +181,71 @@ class RatchetAutoConfigurationIT {
     @Test
     void theTemplateSendsJsonToTheDefaultTopicInTransactions() {
         runner.withConfiguration(AutoConfigurations.of(JacksonAutoConfiguration.class))
-            .withPropertyValues("ratchet.template.default-topic=boot-placed")
-            .withBean(RatchetTopic.class, () -> RatchetTopic.of("boot-placed"))
-            .withUserConfiguration(Transactions.class)
-            .withBean(Placed.class)
-            .run(context -> {
-                assertThat(context).hasNotFailed();
-                RatchetOperations template = context.getBean(RatchetOperations.class);
-                TransactionTemplate tx = new TransactionTemplate(context.getBean(RatchetTransactionManager.class));
-                assertThatThrownBy(() -> tx.executeWithoutResult(status -> {
-                    template.sendDefault(order("o-lost"));
-                    throw new IllegalStateException("boom");
-                })).hasMessage("boom");
-                tx.executeWithoutResult(status -> template.sendDefault(order("o-kept")));
-                template.executeInTransaction(ops -> {
-                    ops.sendDefault(order("o-last"));
-                    return null;
+                .withPropertyValues("ratchet.template.default-topic=boot-placed")
+                .withBean(RatchetTopic.class, () -> RatchetTopic.of("boot-placed"))
+                .withUserConfiguration(Transactions.class)
+                .withBean(Placed.class)
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    RatchetOperations template = context.getBean(RatchetOperations.class);
+                    TransactionTemplate tx =
+                            new TransactionTemplate(
+                                    context.getBean(RatchetTransactionManager.class));
+                    assertThatThrownBy(() ->
+                                    tx.executeWithoutResult(status -> {
+                                        template.sendDefault(order("o-lost"));
+                                        throw new IllegalStateException("boom");
+                                    }))
+                            .hasMessage("boom");
+                    tx.executeWithoutResult(status -> template.sendDefault(order("o-kept")));
+                    template.executeInTransaction(ops -> {
+                        ops.sendDefault(order("o-last"));
+                        return null;
+                    });
+                    Placed placed = context.getBean(Placed.class);
+                    Wait.until(() -> placed.seen.contains("o-last"), "the last order");
+                    assertThat(placed.seen).containsExactly("o-kept", "o-last");
                 });
-                Placed placed = context.getBean(Placed.class);
-                Wait.until(() -> placed.seen.contains("o-last"), "the last order");
-                assertThat(placed.seen).containsExactly("o-kept", "o-last");
-            });
     }
 
     @Test
     void aListenerReceivesJsonAndItsHealthShowsAnEndedSubscription() {
         runner.withConfiguration(AutoConfigurations.of(JacksonAutoConfiguration.class))
-            .withBean(RatchetTopic.class, () -> RatchetTopic.of("boot-events"))
-            .withBean(Listener.class)
-            .run(context -> {
-                assertThat(context).hasNotFailed();
-                RatchetClient client = context.getBean(RatchetClient.class);
-                try (Session session = client.openSession()) {
-                    session.begin();
-                    session.publish("boot-events", Message.of(MessageId.random(),
-                        "{\"id\":\"o-1\"}".getBytes(StandardCharsets.UTF_8)));
-                    session.commit();
-                }
-                Listener listener = context.getBean(Listener.class);
-                Wait.until(() -> listener.seen.contains("o-1"), "the order");
-                RatchetListenersHealthIndicator health = context.getBean(RatchetListenersHealthIndicator.class);
-                assertThat(health.health().getStatus()).isEqualTo(Status.UP);
+                .withBean(RatchetTopic.class, () -> RatchetTopic.of("boot-events"))
+                .withBean(Listener.class)
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    RatchetClient client = context.getBean(RatchetClient.class);
 
-                client.admin().topics().drop("boot-events");
-                RatchetListenerContainer container = context.getBean(RatchetListenerEndpointRegistry.class)
-                    .getListenerContainer("boot-events/app").orElseThrow();
-                Wait.until(() -> !container.isRunning(), "the subscription ends");
-                Health down = health.health();
-                assertThat(down.getStatus()).isEqualTo(Status.DOWN);
-                @SuppressWarnings("unchecked")
-                Map<String, Map<String, Object>> stopped = (Map<String, Map<String, Object>>) down.getDetails().get("stopped");
-                assertThat(stopped.get("boot-events/app")).containsEntry("reason", "SUBSCRIPTION_ENDED");
-            });
+                    try (Session session = client.openSession()) {
+                        session.begin();
+                        session.publish(
+                                "boot-events",
+                                Message.of(
+                                        MessageId.random(),
+                                        "{\"id\":\"o-1\"}".getBytes(StandardCharsets.UTF_8)));
+                        session.commit();
+                    }
+
+                    Listener listener = context.getBean(Listener.class);
+                    Wait.until(() -> listener.seen.contains("o-1"), "the order");
+                    RatchetListenersHealthIndicator health =
+                            context.getBean(RatchetListenersHealthIndicator.class);
+                    assertThat(health.health().getStatus()).isEqualTo(Status.UP);
+
+                    client.admin().topics().drop("boot-events");
+                    RatchetListenerContainer container =
+                            context.getBean(RatchetListenerEndpointRegistry.class)
+                                    .getListenerContainer("boot-events/app")
+                                    .orElseThrow();
+                    Wait.until(() -> !container.isRunning(), "the subscription ends");
+                    Health down = health.health();
+                    assertThat(down.getStatus()).isEqualTo(Status.DOWN);
+                    @SuppressWarnings("unchecked")
+                    Map<String, Map<String, Object>> stopped =
+                            (Map<String, Map<String, Object>>) down.getDetails().get("stopped");
+                    assertThat(stopped.get("boot-events/app"))
+                            .containsEntry("reason", "SUBSCRIPTION_ENDED");
+                });
     }
 }

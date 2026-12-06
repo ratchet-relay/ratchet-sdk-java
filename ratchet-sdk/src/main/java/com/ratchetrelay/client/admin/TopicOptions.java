@@ -2,7 +2,6 @@ package com.ratchetrelay.client.admin;
 
 import com.ratchetrelay.client.internal.protocol.Names;
 import com.ratchetrelay.client.internal.protocol.Protocol;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -140,9 +139,23 @@ public final class TopicOptions {
 
     @Override
     public String toString() {
-        return "TopicOptions{partitions=" + partitions + ", maxMessageBytes=" + maxMessageBytes + ", segmentBytes="
-            + segmentBytes + ", retention=" + retention + ", encryption=" + encryption + ", group=" + group
-            + ", createsGroup=" + createsGroup + ", extensions=" + extensions + "}";
+        return "TopicOptions{partitions="
+                + partitions
+                + ", maxMessageBytes="
+                + maxMessageBytes
+                + ", segmentBytes="
+                + segmentBytes
+                + ", retention="
+                + retention
+                + ", encryption="
+                + encryption
+                + ", group="
+                + group
+                + ", createsGroup="
+                + createsGroup
+                + ", extensions="
+                + extensions
+                + "}";
     }
 
     /**
@@ -159,8 +172,7 @@ public final class TopicOptions {
         private boolean createsGroup;
         private List<String> extensions = Collections.emptyList();
 
-        private Builder() {
-        }
+        private Builder() {}
 
         /**
          * Sets the partitions.
@@ -172,6 +184,7 @@ public final class TopicOptions {
             if (partitions < 1) {
                 throw new IllegalArgumentException("partitions must be 1 or more: " + partitions);
             }
+
             this.partitions = partitions;
             return this;
         }
@@ -184,8 +197,10 @@ public final class TopicOptions {
          */
         public Builder maxMessageBytes(long bytes) {
             if (bytes < 1 || bytes > MAX_MESSAGE_LIMIT) {
-                throw new IllegalArgumentException("maxMessageBytes must be 1 to " + MAX_MESSAGE_LIMIT + ": " + bytes);
+                throw new IllegalArgumentException(
+                        "maxMessageBytes must be 1 to " + MAX_MESSAGE_LIMIT + ": " + bytes);
             }
+
             this.maxMessageBytes = bytes;
             return this;
         }
@@ -201,6 +216,7 @@ public final class TopicOptions {
             if (bytes < 1) {
                 throw new IllegalArgumentException("segmentBytes must be 1 or more: " + bytes);
             }
+
             this.segmentBytes = bytes;
             return this;
         }
@@ -254,9 +270,12 @@ public final class TopicOptions {
 
         private void setGroup(String name, boolean create) {
             Names.topicName("group name", name);
+
             if (group != null && createsGroup != create) {
-                throw new IllegalStateException("set either group(name) or createGroup(name), not both");
+                throw new IllegalStateException(
+                        "set either group(name) or createGroup(name), not both");
             }
+
             this.group = name;
             this.createsGroup = create;
         }
@@ -269,18 +288,25 @@ public final class TopicOptions {
          */
         public Builder extensions(String... names) {
             Objects.requireNonNull(names, "names");
+
             if (names.length > Protocol.EXTS_MAX) {
-                throw new IllegalArgumentException("at most " + Protocol.EXTS_MAX + " extensions, not " + names.length);
+                throw new IllegalArgumentException(
+                        "at most " + Protocol.EXTS_MAX + " extensions, not " + names.length);
             }
+
             Set<String> seen = new HashSet<>();
             List<String> list = new ArrayList<>(names.length);
+
             for (String n : names) {
                 Names.extensionName(n);
+
                 if (!seen.add(n)) {
                     throw new IllegalArgumentException("extension '" + n + "' is named twice");
                 }
+
                 list.add(n);
             }
+
             this.extensions = list;
             return this;
         }

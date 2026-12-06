@@ -20,7 +20,6 @@ import com.ratchetrelay.client.messaging.Message;
 import com.ratchetrelay.client.messaging.PublishResult;
 import com.ratchetrelay.client.messaging.Session;
 import com.ratchetrelay.client.messaging.TransactionId;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -64,9 +63,12 @@ final class SessionImpl implements Session {
     @Override
     public void begin() {
         checkOpen();
+
         if (state != State.NONE) {
-            throw new IllegalStateException("a transaction is already open: commit or roll it back first");
+            throw new IllegalStateException(
+                    "a transaction is already open: commit or roll it back first");
         }
+
         state = State.BEGUN;
     }
 
@@ -81,20 +83,28 @@ final class SessionImpl implements Session {
         checkOpen();
         Names.topicName("topic name", topic);
         Objects.requireNonNull(messages, "messages");
+
         if (state == State.NONE) {
-            throw new IllegalStateException("no transaction: call begin() first, or use RatchetClient.send()");
+            throw new IllegalStateException(
+                    "no transaction: call begin() first, or use RatchetClient.send()");
         }
+
         List<List<Message>> chunks = chunks(topic, messages, limits);
+
         if (chunks.isEmpty()) {
             return Collections.emptyList();
         }
+
         if (state == State.BEGUN) {
             sendBegin(topic);
         }
+
         List<PublishResult> results = new ArrayList<>(messages.size());
+
         for (List<Message> chunk : chunks) {
             results.addAll(publishChunk(topic, chunk));
         }
+
         return Collections.unmodifiableList(results);
     }
 
@@ -107,35 +117,48 @@ final class SessionImpl implements Session {
         List<List<Message>> out = new ArrayList<>();
         List<Message> chunk = new ArrayList<>();
         long chunkBytes = PublishFrame.FIXED;
+
         for (int i = 0; i < messages.size(); i++) {
             Message m = messages.get(i);
+
             if (m == null) {
                 throw new NullPointerException("message " + i + " is null");
             }
+
             long size = PublishFrame.messageBytes(topicBytes, m.value().length);
             checkSize(m, size, limits);
-            if (chunk.size() == PublishFrame.COUNT_MAX || chunkBytes + size > limits.maxFrameBytes()) {
+
+            if (chunk.size() == PublishFrame.COUNT_MAX
+                    || chunkBytes + size > limits.maxFrameBytes()) {
                 out.add(chunk);
                 chunk = new ArrayList<>();
                 chunkBytes = PublishFrame.FIXED;
             }
+
             chunk.add(m);
             chunkBytes += size;
         }
+
         if (!chunk.isEmpty()) {
             out.add(chunk);
         }
+
         return out;
     }
 
     /** A message the server would refuse for its size, or that does not fit a frame. */
     static void checkSize(Message m, long frameBytes, ServerLimits limits) {
         if (m.value().length > limits.maxMessageBytes()) {
-            throw new IllegalArgumentException(m + " is larger than the " + limits.maxMessageBytes()
-                + " bytes the server takes");
+            throw new IllegalArgumentException(
+                    m
+                            + " is larger than the "
+                            + limits.maxMessageBytes()
+                            + " bytes the server takes");
         }
+
         if (PublishFrame.FIXED + frameBytes > limits.maxFrameBytes()) {
-            throw new IllegalArgumentException(m + " does not fit in a frame of " + limits.maxFrameBytes() + " bytes");
+            throw new IllegalArgumentException(
+                    m + " does not fit in a frame of " + limits.maxFrameBytes() + " bytes");
         }
     }
 
@@ -145,8 +168,10 @@ final class SessionImpl implements Session {
         NodeAddress target = router.topicLeader(topic);
         boolean fromHint = target != null;
         int redirects = 0;
-        for (;;) {
+
+        for (; ; ) {
             Connection c;
+
             try {
                 c = connectionTo(target);
             } catch (ConnectionException e) {
@@ -157,14 +182,18 @@ final class SessionImpl implements Session {
                     target = null;
                     continue;
                 }
+
                 state = State.NONE;
                 throw new TransactionLostException("cannot " + what + ": " + e.getMessage(), e);
             } catch (RuntimeException e) {
                 state = State.NONE;
                 throw e;
             }
+
             fromHint = false;
-            Router.Reply r = exchange(c, what, FrameType.BEGIN, id -> TxnFrames.encodeBegin(id, topic));
+            Router.Reply r =
+                    exchange(c, what, FrameType.BEGIN, id -> TxnFrames.encodeBegin(id, topic));
+
             switch (r.type()) {
                 case FrameType.BEGIN_OK:
                     TxnFrames.decodeBeginOk(r.body());
@@ -174,20 +203,29 @@ final class SessionImpl implements Session {
                 case FrameType.REDIRECT:
                     if (redirects == router.maxRedirects()) {
                         lose(c);
-                        throw new TransactionLostException(what + " was redirected more than " + router.maxRedirects()
-                            + " times; the last redirect was from " + c.address());
+                        throw new TransactionLostException(
+                                what
+                                        + " was redirected more than "
+                                        + router.maxRedirects()
+                                        + " times; the last redirect was from "
+                                        + c.address());
                     }
+
                     redirects++;
+
                     try {
                         target = router.redirectTarget(c, r.body());
                     } catch (ConnectionException e) {
                         lose(c);
-                        throw new TransactionLostException("cannot " + what + ": " + e.getMessage(), e);
+                        throw new TransactionLostException(
+                                "cannot " + what + ": " + e.getMessage(), e);
                     }
+
                     router.topicLeader(topic, target);
                     break;
                 case FrameType.ERROR:
-                    // Nothing is open on the server. Like any failed publish, it ends the transaction.
+                    // Nothing is open on the server. Like any failed publish, it ends the
+                    // transaction.
                     state = State.NONE;
                     throw refused(c, what, r.body());
                 default:
@@ -199,40 +237,70 @@ final class SessionImpl implements Session {
     /** The session connection, to the node when one is named; another node replaces it. */
     private Connection connectionTo(NodeAddress node) {
         Connection c = connection;
+
         if (c != null && c.isOpen() && (node == null || c.address().equals(node))) {
             return c;
         }
+
         if (c != null) {
             c.close();
             connection = null;
         }
+
         connection = router.openSessionConnection(node);
         return connection;
     }
 
     private List<PublishResult> publishChunk(String topic, List<Message> chunk) {
         Connection c = connection;
-        String what = "publish " + chunk.size() + (chunk.size() == 1 ? " message" : " messages") + " to topic '"
-            + topic + "'";
-        Router.Reply r = exchange(c, what, FrameType.PUBLISH,
-            id -> PublishFrame.encode(id, PublishFrame.MODE_IN_TXN, PublishFrame.ACK_COMMIT, topic, chunk));
+        String what =
+                "publish "
+                        + chunk.size()
+                        + (chunk.size() == 1 ? " message" : " messages")
+                        + " to topic '"
+                        + topic
+                        + "'";
+        Router.Reply r =
+                exchange(
+                        c,
+                        what,
+                        FrameType.PUBLISH,
+                        id ->
+                                PublishFrame.encode(
+                                        id,
+                                        PublishFrame.MODE_IN_TXN,
+                                        PublishFrame.ACK_COMMIT,
+                                        topic,
+                                        chunk));
+
         switch (r.type()) {
             case FrameType.PUBLISH_OK:
                 byte[] statuses = PublishFrame.decodeOk(r.body());
+
                 if (statuses.length != chunk.size()) {
-                    throw protocolError(c, what, "answered " + chunk.size() + " messages with " + statuses.length
-                        + " statuses");
+                    throw protocolError(
+                            c,
+                            what,
+                            "answered "
+                                    + chunk.size()
+                                    + " messages with "
+                                    + statuses.length
+                                    + " statuses");
                 }
+
                 List<PublishResult> out = new ArrayList<>(statuses.length);
+
                 for (byte s : statuses) {
                     if (s == PublishFrame.STATUS_OK) {
                         out.add(PublishResult.PUBLISHED);
                     } else if (s == PublishFrame.STATUS_CONFLICT) {
                         out.add(PublishResult.DUPLICATE);
                     } else {
-                        throw protocolError(c, what, "answered with the unknown status " + (s & 0xFF));
+                        throw protocolError(
+                                c, what, "answered with the unknown status " + (s & 0xFF));
                     }
                 }
+
                 return out;
             case FrameType.ERROR:
                 // The server aborted the transaction.
@@ -241,12 +309,23 @@ final class SessionImpl implements Session {
             case FrameType.EXT_REJECTED:
                 state = State.NONE;
                 ExtRejected x = ExtRejected.decode(r.body());
-                throw new RejectedException(x.extension(), x.code(), x.text(), "server " + c.address()
-                    + " refused to " + what + "; the transaction is rolled back");
+                throw new RejectedException(
+                        x.extension(),
+                        x.code(),
+                        x.text(),
+                        "server "
+                                + c.address()
+                                + " refused to "
+                                + what
+                                + "; the transaction is rolled back");
             case FrameType.REDIRECT:
                 lose(c);
-                throw new TransactionLostException("cannot " + what + ": " + c.address()
-                    + " no longer leads the topic's data group, so the transaction is gone");
+                throw new TransactionLostException(
+                        "cannot "
+                                + what
+                                + ": "
+                                + c.address()
+                                + " no longer leads the topic's data group, so the transaction is gone");
             default:
                 throw protocolError(c, what, FrameType.PUBLISH, r.type());
         }
@@ -255,18 +334,22 @@ final class SessionImpl implements Session {
     @Override
     public void commit() {
         checkOpen();
+
         if (state == State.NONE) {
             throw new IllegalStateException("no transaction: call begin() first");
         }
+
         if (state == State.BEGUN) {
             // Nothing was published: there is nothing to commit.
             state = State.NONE;
             return;
         }
+
         Connection c = connection;
         String what = "commit the transaction";
         Router.Reply r = decide(c, what, FrameType.COMMIT, id -> TxnFrames.encodeRef(id, null));
         state = State.NONE;
+
         switch (r.type()) {
             case FrameType.COMMIT_OK:
                 TxnFrames.decodeCommitOk(r.body());
@@ -281,28 +364,39 @@ final class SessionImpl implements Session {
     @Override
     public TransactionId prepare() {
         checkOpen();
+
         if (state == State.NONE) {
             throw new IllegalStateException("no transaction: call begin() first");
         }
+
         if (state == State.BEGUN) {
-            throw new IllegalStateException("nothing to prepare: publish a message in the transaction first");
+            throw new IllegalStateException(
+                    "nothing to prepare: publish a message in the transaction first");
         }
+
         Connection c = connection;
         String what = "prepare the transaction";
         Router.Reply r = decide(c, what, FrameType.PREPARE, TxnFrames::encodePrepare);
         state = State.NONE;
+
         switch (r.type()) {
             case FrameType.PREPARE_OK:
                 byte[] id = TxnFrames.decodePrepareOk(r.body());
+
                 try {
                     return Values.transactionId().fromWire(id);
                 } catch (IllegalArgumentException e) {
-                    throw protocolError(c, what, "answered with a bad transaction id: " + e.getMessage());
+                    throw protocolError(
+                            c, what, "answered with a bad transaction id: " + e.getMessage());
                 }
             case FrameType.REDIRECT:
                 lose(c);
-                throw new TransactionLostException("cannot " + what + ": " + c.address()
-                    + " no longer leads the topic's data group, so the transaction is gone");
+                throw new TransactionLostException(
+                        "cannot "
+                                + what
+                                + ": "
+                                + c.address()
+                                + " no longer leads the topic's data group, so the transaction is gone");
             case FrameType.ERROR:
                 throw refusedDecision(c, what, r.body());
             default:
@@ -320,18 +414,27 @@ final class SessionImpl implements Session {
         } catch (ConnectionException e) {
             state = State.NONE;
             lose(c);
-            throw new ConnectionException("cannot " + what + " on " + c.address() + ": " + e.getMessage()
-                + "; the outcome is unknown", e);
+            throw new ConnectionException(
+                    "cannot "
+                            + what
+                            + " on "
+                            + c.address()
+                            + ": "
+                            + e.getMessage()
+                            + "; the outcome is unknown",
+                    e);
         }
     }
 
     @Override
     public void rollback() {
         checkOpen();
+
         if (state != State.OPEN) {
             state = State.NONE;
             return;
         }
+
         state = State.NONE;
         discard(connection);
     }
@@ -346,13 +449,16 @@ final class SessionImpl implements Session {
         if (closed) {
             return;
         }
+
         if (state == State.OPEN) {
             discard(connection);
         }
+
         state = State.NONE;
         closed = true;
         Connection c = connection;
         connection = null;
+
         if (c != null) {
             c.close();
         }
@@ -364,18 +470,31 @@ final class SessionImpl implements Session {
      */
     private void discard(Connection c) {
         try {
-            Router.Reply r = router.exchangeOn(c, "roll back the transaction", FrameType.ROLLBACK,
-                id -> TxnFrames.encodeRef(id, null));
+            Router.Reply r =
+                    router.exchangeOn(
+                            c,
+                            "roll back the transaction",
+                            FrameType.ROLLBACK,
+                            id -> TxnFrames.encodeRef(id, null));
+
             if (r.type() == FrameType.ROLLBACK_OK) {
                 TxnFrames.decodeRollbackOk(r.body());
                 return;
             }
-            LOG.log(System.Logger.Level.DEBUG, "{0} answered ROLLBACK with {1}: closing the session connection",
-                c.address(), FrameType.name(r.type()));
+
+            LOG.log(
+                    System.Logger.Level.DEBUG,
+                    "{0} answered ROLLBACK with {1}: closing the session connection",
+                    c.address(),
+                    FrameType.name(r.type()));
         } catch (RatchetException e) {
-            LOG.log(System.Logger.Level.DEBUG, "rollback on {0} failed: {1}: closing the session connection",
-                c.address(), e.getMessage());
+            LOG.log(
+                    System.Logger.Level.DEBUG,
+                    "rollback on {0} failed: {1}: closing the session connection",
+                    c.address(),
+                    e.getMessage());
         }
+
         lose(c);
     }
 
@@ -388,8 +507,8 @@ final class SessionImpl implements Session {
             return router.exchangeOn(c, what, type, body);
         } catch (ConnectionException e) {
             lose(c);
-            throw new TransactionLostException("cannot " + what + ": " + e.getMessage()
-                + "; the transaction is gone", e);
+            throw new TransactionLostException(
+                    "cannot " + what + ": " + e.getMessage() + "; the transaction is gone", e);
         }
     }
 
@@ -397,6 +516,7 @@ final class SessionImpl implements Session {
     private void lose(Connection c) {
         state = State.NONE;
         c.close();
+
         if (connection == c) {
             connection = null;
         }
@@ -405,11 +525,17 @@ final class SessionImpl implements Session {
     /** An {@code ERROR} during the transaction: {@code TXN_ABORTED} means it is gone. */
     private RatchetException refused(Connection c, String what, byte[] body) {
         ErrorFrame e = ErrorFrame.decode(body);
+
         if (WireErrorCodes.fromWire(e.code()) == ErrorCode.TXN_ABORTED) {
             state = State.NONE;
-            return new TransactionLostException("server " + c.address() + " refused to " + what
-                + ": the transaction is gone (it ran past the transaction timeout, or its data group changed leader)");
+            return new TransactionLostException(
+                    "server "
+                            + c.address()
+                            + " refused to "
+                            + what
+                            + ": the transaction is gone (it ran past the transaction timeout, or its data group changed leader)");
         }
+
         return Router.refusal(c.address(), what, body);
     }
 
@@ -419,20 +545,29 @@ final class SessionImpl implements Session {
      */
     private RatchetException refusedDecision(Connection c, String what, byte[] body) {
         RatchetException e = refused(c, what, body);
+
         if (!(e instanceof TransactionLostException)) {
             discard(c);
         }
+
         return e;
     }
 
     private ConnectionException protocolError(Connection c, String what, int sent, int got) {
-        return protocolError(c, what, "answered " + FrameType.name(sent) + " with " + FrameType.name(got));
+        return protocolError(
+                c, what, "answered " + FrameType.name(sent) + " with " + FrameType.name(got));
     }
 
     private ConnectionException protocolError(Connection c, String what, String detail) {
         lose(c);
-        return new ConnectionException("protocol error: " + c.address() + " " + detail + " (" + what
-            + "); the transaction is gone");
+        return new ConnectionException(
+                "protocol error: "
+                        + c.address()
+                        + " "
+                        + detail
+                        + " ("
+                        + what
+                        + "); the transaction is gone");
     }
 
     private void checkOpen() {

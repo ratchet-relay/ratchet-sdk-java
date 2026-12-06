@@ -7,12 +7,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.ratchetrelay.client.exception.ConnectionException;
 import com.ratchetrelay.client.exception.ErrorCode;
-
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
-
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
@@ -37,10 +35,13 @@ class FrameCodecTest {
 
     @Test
     void clientHelloMatchesC() {
-        assertArrayEquals(VECTORS.frame("client_hello"),
-            FrameCodec.encode(FrameType.CLIENT_HELLO, ClientHello.encode(Protocol.CLIENT_VERSION, 0)));
-        assertArrayEquals(VECTORS.frame("client_hello_caps"),
-            FrameCodec.encode(FrameType.CLIENT_HELLO, ClientHello.encode(1, 0x01020304)));
+        assertArrayEquals(
+                VECTORS.frame("client_hello"),
+                FrameCodec.encode(
+                        FrameType.CLIENT_HELLO, ClientHello.encode(Protocol.CLIENT_VERSION, 0)));
+        assertArrayEquals(
+                VECTORS.frame("client_hello_caps"),
+                FrameCodec.encode(FrameType.CLIENT_HELLO, ClientHello.encode(1, 0x01020304)));
     }
 
     @Test
@@ -67,7 +68,8 @@ class FrameCodecTest {
         assertEquals(ErrorCode.BUSY, WireErrorCodes.fromWire(e.code()));
         assertArrayEquals(busy, FrameCodec.encode(FrameType.ERROR, e.encode()));
 
-        ErrorFrame unknown = ErrorFrame.decode(decodeBody(VECTORS.frame("error_unknown"), FrameType.ERROR));
+        ErrorFrame unknown =
+                ErrorFrame.decode(decodeBody(VECTORS.frame("error_unknown"), FrameType.ERROR));
         assertEquals(7, unknown.requestId());
         assertEquals(999, unknown.code());
         assertEquals(ErrorCode.UNKNOWN, WireErrorCodes.fromWire(unknown.code()));
@@ -79,16 +81,20 @@ class FrameCodecTest {
         byte[] ping = VECTORS.frame("ping");
         assertEquals(token, Ping.decode(decodeBody(ping, FrameType.PING)));
         assertArrayEquals(ping, FrameCodec.encode(FrameType.PING, Ping.encode(token)));
-        assertArrayEquals(VECTORS.frame("pong"), FrameCodec.encode(FrameType.PONG, Ping.encode(token)));
+        assertArrayEquals(
+                VECTORS.frame("pong"), FrameCodec.encode(FrameType.PONG, Ping.encode(token)));
     }
 
     @Test
     void emptyAndLongBodiesMatchC() {
-        assertArrayEquals(VECTORS.frame("empty"), FrameCodec.encode(FrameType.FOUND_OK, new byte[0]));
+        assertArrayEquals(
+                VECTORS.frame("empty"), FrameCodec.encode(FrameType.FOUND_OK, new byte[0]));
         byte[] body = new byte[1000];
+
         for (int i = 0; i < body.length; i++) {
             body[i] = (byte) (i * 7 + 3);
         }
+
         byte[] frame = VECTORS.frame("long");
         assertArrayEquals(frame, FrameCodec.encode(FrameType.PUBLISH, body));
         assertArrayEquals(body, decodeBody(frame, FrameType.PUBLISH));
@@ -97,19 +103,24 @@ class FrameCodecTest {
     @Test
     void everyBitFlipBreaksTheCrc() {
         byte[] frame = VECTORS.frame("server_hello");
+
         for (int at = 0; at < frame.length; at++) {
             if (at >= 12 && at < 16) {
                 continue; // the CRC field itself
             }
+
             byte[] bad = frame.clone();
             bad[at] ^= 0x01;
             byte[] header = Arrays.copyOf(bad, Protocol.HEADER_BYTES);
             byte[] body = Arrays.copyOfRange(bad, Protocol.HEADER_BYTES, bad.length);
             final int flipped = at;
-            assertThrows(ConnectionException.class, () -> {
-                FrameHeader h = FrameCodec.decodeHeader(header);
-                FrameCodec.checkCrc(header, h, Arrays.copyOf(body, h.bodyLength()));
-            }, () -> "a flip at byte " + flipped + " went through");
+            assertThrows(
+                    ConnectionException.class,
+                    () -> {
+                        FrameHeader h = FrameCodec.decodeHeader(header);
+                        FrameCodec.checkCrc(header, h, Arrays.copyOf(body, h.bodyLength()));
+                    },
+                    () -> "a flip at byte " + flipped + " went through");
         }
     }
 
@@ -120,39 +131,52 @@ class FrameCodecTest {
     @TestFactory
     List<DynamicTest> headersAreJudgedLikeC() {
         List<DynamicTest> tests = new ArrayList<>();
+
         for (FrameVectors.HeaderVector v : VECTORS.headers) {
             boolean javaAccepts = v.cAccepts && FrameType.isClient(v.type());
-            tests.add(DynamicTest.dynamicTest(v.toString(), () -> {
-                if (javaAccepts) {
-                    FrameHeader h = FrameCodec.decodeHeader(v.bytes);
-                    assertEquals(v.type(), h.type());
-                    assertEquals(0xA1B2C3D4, h.crc());
-                } else {
-                    assertThrows(ConnectionException.class, () -> FrameCodec.decodeHeader(v.bytes));
-                }
-            }));
+            tests.add(
+                    DynamicTest.dynamicTest(
+                            v.toString(),
+                            () -> {
+                                if (javaAccepts) {
+                                    FrameHeader h = FrameCodec.decodeHeader(v.bytes);
+                                    assertEquals(v.type(), h.type());
+                                    assertEquals(0xA1B2C3D4, h.crc());
+                                } else {
+                                    assertThrows(
+                                            ConnectionException.class,
+                                            () -> FrameCodec.decodeHeader(v.bytes));
+                                }
+                            }));
         }
+
         return tests;
     }
 
     @Test
     void theVectorsCoverTheCaseWhereJavaIsStricter() {
-        assertTrue(VECTORS.headers.stream().anyMatch(v -> v.cAccepts && !FrameType.isClient(v.type())));
+        assertTrue(
+                VECTORS.headers.stream()
+                        .anyMatch(v -> v.cAccepts && !FrameType.isClient(v.type())));
     }
 
     @Test
     void frameTypesMatchProtocolH() {
         int clientTypes = 0;
+
         for (Map.Entry<String, Integer> e : VECTORS.frameTypes.entrySet()) {
             int type = e.getValue();
+
             if (type < FrameType.FIRST_CLIENT) {
                 assertTrue(!FrameType.isClient(type), e.getKey());
                 continue;
             }
+
             clientTypes++;
             assertTrue(FrameType.isClient(type), e.getKey());
             assertEquals(e.getKey(), FrameType.name(type));
         }
+
         // 16 to 74 without the retired 23: every Java client type is in protocol.h.
         assertEquals(FrameType.LAST_CLIENT - FrameType.FIRST_CLIENT, clientTypes);
         assertTrue(!FrameType.isClient(FrameType.RETIRED_23));
@@ -163,6 +187,7 @@ class FrameCodecTest {
         for (Map.Entry<String, Integer> e : VECTORS.errorCodes.entrySet()) {
             assertEquals(e.getKey(), WireErrorCodes.fromWire(e.getValue()).name());
         }
+
         // Every code but UNKNOWN is on the wire.
         assertEquals(ErrorCode.values().length - 1, VECTORS.errorCodes.size());
         assertEquals(ErrorCode.UNKNOWN, WireErrorCodes.fromWire(0));
@@ -171,10 +196,13 @@ class FrameCodecTest {
 
     @Test
     void encodeRefusesBadInput() {
-        assertThrows(IllegalArgumentException.class, () -> FrameCodec.encode(FrameType.RETIRED_23, new byte[0]));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> FrameCodec.encode(FrameType.RETIRED_23, new byte[0]));
         assertThrows(IllegalArgumentException.class, () -> FrameCodec.encode(2, new byte[0]));
-        assertThrows(IllegalArgumentException.class,
-            () -> FrameCodec.encode(FrameType.PUBLISH, new byte[Protocol.CLIENT_BODY_MAX + 1]));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> FrameCodec.encode(FrameType.PUBLISH, new byte[Protocol.CLIENT_BODY_MAX + 1]));
     }
 
     @Test

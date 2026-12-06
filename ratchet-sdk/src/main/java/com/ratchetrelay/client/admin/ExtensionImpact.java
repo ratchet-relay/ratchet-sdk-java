@@ -1,7 +1,6 @@
 package com.ratchetrelay.client.admin;
 
 import com.ratchetrelay.client.internal.impl.Values;
-
 import java.util.Objects;
 
 /**
@@ -19,7 +18,8 @@ public final class ExtensionImpact {
     private final long removed;
     private final long enabledCount;
 
-    private ExtensionImpact(long topicId, long extensionVersion, long added, long removed, long enabledCount) {
+    private ExtensionImpact(
+            long topicId, long extensionVersion, long added, long removed, long enabledCount) {
         this.topicId = topicId;
         this.extensionVersion = extensionVersion;
         this.added = added;
@@ -77,12 +77,17 @@ public final class ExtensionImpact {
         if (this == o) {
             return true;
         }
+
         if (!(o instanceof ExtensionImpact)) {
             return false;
         }
+
         ExtensionImpact other = (ExtensionImpact) o;
-        return topicId == other.topicId && extensionVersion == other.extensionVersion && added == other.added
-            && removed == other.removed && enabledCount == other.enabledCount;
+        return topicId == other.topicId
+                && extensionVersion == other.extensionVersion
+                && added == other.added
+                && removed == other.removed
+                && enabledCount == other.enabledCount;
     }
 
     @Override
@@ -92,7 +97,16 @@ public final class ExtensionImpact {
 
     @Override
     public String toString() {
-        return "ExtensionImpact{topicId=" + topicId + ", extensionVersion=" + extensionVersion + ", added=" + added
-            + ", removed=" + removed + ", enabledCount=" + enabledCount + "}";
+        return "ExtensionImpact{topicId="
+                + topicId
+                + ", extensionVersion="
+                + extensionVersion
+                + ", added="
+                + added
+                + ", removed="
+                + removed
+                + ", enabledCount="
+                + enabledCount
+                + "}";
     }
 }

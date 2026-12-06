@@ -16,10 +16,13 @@ public final class BatchFrame {
 
     /** Flag: the message was sent before. */
     public static final int REDELIVERED = 1;
+
     /** Flag: the first message of its transaction. */
     public static final int TXN_FIRST = 2;
+
     /** Flag: the last message of its transaction. */
     public static final int TXN_LAST = 4;
+
     /** Most entries. */
     public static final int COUNT_MAX = 4096;
 
@@ -36,7 +39,13 @@ public final class BatchFrame {
         private final byte[] value;
 
         /** Makes one. Tests use it to play a server. */
-        public Entry(long sequence, long commitTimeMicros, int flags, long schemaVersion, byte[] id, byte[] value) {
+        public Entry(
+                long sequence,
+                long commitTimeMicros,
+                int flags,
+                long schemaVersion,
+                byte[] id,
+                byte[] value) {
             this.sequence = sequence;
             this.commitTimeMicros = commitTimeMicros;
             this.flags = flags;
@@ -79,7 +88,12 @@ public final class BatchFrame {
     private final List<Entry> entries;
 
     /** Makes a {@code BATCH}. Tests use it to play a server. */
-    public BatchFrame(long subscriptionId, long generation, int flags, int deliveryCount, List<Entry> entries) {
+    public BatchFrame(
+            long subscriptionId,
+            long generation,
+            int flags,
+            int deliveryCount,
+            List<Entry> entries) {
         this.subscriptionId = subscriptionId;
         this.generation = generation;
         this.flags = flags;
@@ -96,18 +110,25 @@ public final class BatchFrame {
      */
     public static BatchFrame decode(byte[] body) {
         if (body.length < FIXED || body[9] != 0) {
-            throw FrameCodec.corrupt("BATCH of " + body.length + " bytes or with a reserved byte set");
+            throw FrameCodec.corrupt(
+                    "BATCH of " + body.length + " bytes or with a reserved byte set");
         }
+
         long count = LittleEndian.getUnsignedInt(body, 20);
+
         if (count == 0 || count > COUNT_MAX) {
             throw FrameCodec.corrupt("BATCH of " + count + " messages");
         }
+
         List<Entry> entries = new ArrayList<>((int) count);
         int p = FIXED;
+
         for (int i = 0; i < count; i++) {
             if (body.length - p < ENTRY_FIXED || body[p + 17] != 0) {
-                throw FrameCodec.corrupt("BATCH ends inside entry " + (i + 1) + " or has a reserved byte set");
+                throw FrameCodec.corrupt(
+                        "BATCH ends inside entry " + (i + 1) + " or has a reserved byte set");
             }
+
             long seq = LittleEndian.getLong(body, p);
             long ts = LittleEndian.getLong(body, p + 8);
             int entryFlags = body[p + 16] & 0xFF;
@@ -115,19 +136,28 @@ public final class BatchFrame {
             entries.add(new Entry(seq, ts, entryFlags, r.payloadTag, r.id, r.value(body)));
             p = r.end;
         }
+
         if (p != body.length) {
-            throw FrameCodec.corrupt("BATCH with " + (body.length - p) + " bytes after its messages");
+            throw FrameCodec.corrupt(
+                    "BATCH with " + (body.length - p) + " bytes after its messages");
         }
-        return new BatchFrame(LittleEndian.getUnsignedInt(body, 0), LittleEndian.getUnsignedInt(body, 4),
-            body[8] & 0xFF, LittleEndian.getShort(body, 10), Collections.unmodifiableList(entries));
+
+        return new BatchFrame(
+                LittleEndian.getUnsignedInt(body, 0),
+                LittleEndian.getUnsignedInt(body, 4),
+                body[8] & 0xFF,
+                LittleEndian.getShort(body, 10),
+                Collections.unmodifiableList(entries));
     }
 
     /** Encodes the {@code BATCH}: records with no key and no header. Tests use it to play a server. */
     public byte[] encode() {
         int size = FIXED;
+
         for (Entry e : entries) {
             size += ENTRY_FIXED + RecordReader.size(e.value);
         }
+
         byte[] out = new byte[size];
         LittleEndian.putInt(out, 0, (int) subscriptionId);
         LittleEndian.putInt(out, 4, (int) generation);
@@ -136,6 +166,7 @@ public final class BatchFrame {
         LittleEndian.putLong(out, 12, entries.get(0).sequence);
         LittleEndian.putInt(out, 20, entries.size());
         int p = FIXED;
+
         for (Entry e : entries) {
             LittleEndian.putLong(out, p, e.sequence);
             LittleEndian.putLong(out, p + 8, e.commitTimeMicros);
@@ -143,6 +174,7 @@ public final class BatchFrame {
             p += ENTRY_FIXED;
             p += RecordReader.write(out, p, e.schemaVersion, e.id, e.value);
         }
+
         return out;
     }
 

@@ -28,9 +28,22 @@ public final class ExtensionCommandException extends RatchetException {
      * @param retryable whether the same call may succeed, for the extension's code
      * @param message   what failed
      */
-    public ExtensionCommandException(String extension, String op, long code, String text, boolean retryable,
-                                     String message) {
-        super(message + ": " + extension + " " + op + " failed with code " + code + (text.isEmpty() ? "" : ": " + text));
+    public ExtensionCommandException(
+            String extension,
+            String op,
+            long code,
+            String text,
+            boolean retryable,
+            String message) {
+        super(
+                message
+                        + ": "
+                        + extension
+                        + " "
+                        + op
+                        + " failed with code "
+                        + code
+                        + (text.isEmpty() ? "" : ": " + text));
         this.extension = Objects.requireNonNull(extension, "extension");
         this.op = Objects.requireNonNull(op, "op");
         this.code = code;

@@ -33,9 +33,11 @@ public final class SettingResult {
         if (this == o) {
             return true;
         }
+
         if (!(o instanceof SettingResult)) {
             return false;
         }
+
         return restartRequired == ((SettingResult) o).restartRequired;
     }
 

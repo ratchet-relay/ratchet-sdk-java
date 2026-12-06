@@ -49,9 +49,17 @@ class RatchetTemplateIT {
     @BeforeAll
     static void start() throws Exception {
         rrd = LocalRrd.start();
-        client = RatchetClient.builder().node(rrd.address().toString()).tls(rrd.clientTls()).build();
-        client.admin().acls().change(AclChange.from(client.admin().acls().list())
-            .grant(LocalRrd.CLIENT_ID, "tpl-*", AclAction.PUBLISH, AclAction.CONSUME));
+        client =
+                RatchetClient.builder().node(rrd.address().toString()).tls(rrd.clientTls()).build();
+        client.admin()
+                .acls()
+                .change(
+                        AclChange.from(client.admin().acls().list())
+                                .grant(
+                                        LocalRrd.CLIENT_ID,
+                                        "tpl-*",
+                                        AclAction.PUBLISH,
+                                        AclAction.CONSUME));
         factory = new DefaultRatchetSessionFactory(client);
         template = new RatchetTemplate(factory);
     }
@@ -61,9 +69,11 @@ class RatchetTemplateIT {
         if (factory != null) {
             factory.destroy();
         }
+
         if (client != null) {
             client.close();
         }
+
         if (rrd != null) {
             rrd.close();
         }
@@ -82,19 +92,26 @@ class RatchetTemplateIT {
             return null;
         });
         List<String> values = new ArrayList<>();
+
         try (Subscription sub = client.subscribe(topic, "reader")) {
             long deadline = System.nanoTime() + Duration.ofSeconds(30).toNanos();
+
             while (!values.contains("end")) {
-                assertThat(System.nanoTime()).as("the end marker of " + topic + " in time").isLessThan(deadline);
+                assertThat(System.nanoTime())
+                        .as("the end marker of " + topic + " in time")
+                        .isLessThan(deadline);
                 Optional<Batch> batch = sub.take(Duration.ofSeconds(1));
+
                 if (batch.isPresent()) {
                     for (Delivery delivery : batch.get().deliveries()) {
                         values.add(new String(delivery.value(), StandardCharsets.UTF_8));
                     }
+
                     batch.get().ack();
                 }
             }
         }
+
         return values;
     }
 
@@ -104,15 +121,22 @@ class RatchetTemplateIT {
         template.send(topic, "a");
         template.send(topic, Map.of("n", 1));
         List<String> values = new ArrayList<>();
+
         try (Subscription sub = client.subscribe(topic, "reader")) {
             long deadline = System.nanoTime() + Duration.ofSeconds(30).toNanos();
+
             while (values.size() < 2 && System.nanoTime() < deadline) {
-                sub.take(Duration.ofSeconds(1)).ifPresent(batch -> {
-                    batch.deliveries().forEach(d -> values.add(new String(d.value(), StandardCharsets.UTF_8)));
-                    batch.ack();
-                });
+                sub.take(Duration.ofSeconds(1))
+                        .ifPresent(batch -> {
+                            batch.deliveries()
+                                    .forEach(d ->
+                                            values.add(
+                                                    new String(d.value(), StandardCharsets.UTF_8)));
+                            batch.ack();
+                        });
             }
         }
+
         assertThat(values).containsExactlyInAnyOrder("a", "{\"n\":1}");
     }
 
@@ -124,10 +148,12 @@ class RatchetTemplateIT {
             ops.send(topic, "two");
             return null;
         });
-        assertThatThrownBy(() -> template.executeInTransaction(ops -> {
-            ops.send(topic, "lost");
-            throw new IllegalStateException("boom");
-        })).hasMessage("boom");
+        assertThatThrownBy(() ->
+                        template.executeInTransaction(ops -> {
+                            ops.send(topic, "lost");
+                            throw new IllegalStateException("boom");
+                        }))
+                .hasMessage("boom");
         assertThat(readToEnd(topic)).containsExactly("one", "two", "end");
         assertThat(factory.idleCount()).isEqualTo(1);
     }
@@ -151,22 +177,27 @@ class RatchetTemplateIT {
     @Test
     void anUnknownTopicFailsTheTransaction() {
         String topic = newTopic();
-        assertThatThrownBy(() -> template.executeInTransaction(ops -> {
-            ops.send(topic, "staged");
-            ops.send("tpl-missing", "x");
-            return null;
-        })).isInstanceOf(ServerException.class);
+        assertThatThrownBy(() ->
+                        template.executeInTransaction(ops -> {
+                            ops.send(topic, "staged");
+                            ops.send("tpl-missing", "x");
+                            return null;
+                        }))
+                .isInstanceOf(ServerException.class);
         assertThat(readToEnd(topic)).containsExactly("end");
     }
 
     @Test
     void transactionalMethodsCommitOrRollBackTheirSends() {
         String topic = newTopic();
-        try (AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext(Transactions.class)) {
+
+        try (AnnotationConfigApplicationContext context =
+                new AnnotationConfigApplicationContext(Transactions.class)) {
             Orders orders = context.getBean(Orders.class);
             orders.place(topic, "o1", "o2");
             assertThatThrownBy(() -> orders.placeAndFail(topic, "lost")).hasMessage("boom");
         }
+
         assertThat(readToEnd(topic)).containsExactly("o1", "o2", "end");
     }
 
@@ -174,12 +205,15 @@ class RatchetTemplateIT {
     void anotherManagersTransactionCommitsOrRollsBackTheSends() {
         String topic = newTopic();
         List<String> calls = new ArrayList<>();
-        TransactionTemplate other = new TransactionTemplate(new RatchetTemplateTest.OtherTransactionManager(calls));
+        TransactionTemplate other =
+                new TransactionTemplate(new RatchetTemplateTest.OtherTransactionManager(calls));
         other.executeWithoutResult(status -> template.send(topic, "kept"));
-        assertThatThrownBy(() -> other.executeWithoutResult(status -> {
-            template.send(topic, "lost");
-            throw new IllegalStateException("boom");
-        })).hasMessage("boom");
+        assertThatThrownBy(() ->
+                        other.executeWithoutResult(status -> {
+                            template.send(topic, "lost");
+                            throw new IllegalStateException("boom");
+                        }))
+                .hasMessage("boom");
         assertThat(calls).containsExactly("other commit", "other rollback");
         assertThat(readToEnd(topic)).containsExactly("kept", "end");
     }

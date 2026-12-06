@@ -1,7 +1,6 @@
 package com.ratchetrelay.client.admin;
 
 import com.ratchetrelay.client.internal.impl.Values;
-
 import java.util.List;
 import java.util.Objects;
 
@@ -47,9 +46,11 @@ public final class AclTable {
         if (this == o) {
             return true;
         }
+
         if (!(o instanceof AclTable)) {
             return false;
         }
+
         AclTable other = (AclTable) o;
         return version == other.version && rules.equals(other.rules);
     }

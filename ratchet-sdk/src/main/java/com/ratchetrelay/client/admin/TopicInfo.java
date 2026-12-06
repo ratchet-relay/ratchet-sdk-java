@@ -1,7 +1,6 @@
 package com.ratchetrelay.client.admin;
 
 import com.ratchetrelay.client.internal.impl.Values;
-
 import java.util.List;
 import java.util.Objects;
 
@@ -27,9 +26,19 @@ public final class TopicInfo {
     private final String group;
     private final List<String> extensions;
 
-    private TopicInfo(String name, long id, int partitions, long maxMessageBytes, long segmentBytes,
-                      Retention retention, long messageCount, boolean encrypted, long settingsVersion,
-                      long extensionVersion, String group, List<String> extensions) {
+    private TopicInfo(
+            String name,
+            long id,
+            int partitions,
+            long maxMessageBytes,
+            long segmentBytes,
+            Retention retention,
+            long messageCount,
+            boolean encrypted,
+            long settingsVersion,
+            long extensionVersion,
+            String group,
+            List<String> extensions) {
         this.name = name;
         this.id = id;
         this.partitions = partitions;
@@ -162,28 +171,69 @@ public final class TopicInfo {
         if (this == o) {
             return true;
         }
+
         if (!(o instanceof TopicInfo)) {
             return false;
         }
+
         TopicInfo other = (TopicInfo) o;
-        return id == other.id && partitions == other.partitions && maxMessageBytes == other.maxMessageBytes
-            && segmentBytes == other.segmentBytes && messageCount == other.messageCount
-            && encrypted == other.encrypted && settingsVersion == other.settingsVersion
-            && extensionVersion == other.extensionVersion && name.equals(other.name)
-            && retention.equals(other.retention) && group.equals(other.group) && extensions.equals(other.extensions);
+        return id == other.id
+                && partitions == other.partitions
+                && maxMessageBytes == other.maxMessageBytes
+                && segmentBytes == other.segmentBytes
+                && messageCount == other.messageCount
+                && encrypted == other.encrypted
+                && settingsVersion == other.settingsVersion
+                && extensionVersion == other.extensionVersion
+                && name.equals(other.name)
+                && retention.equals(other.retention)
+                && group.equals(other.group)
+                && extensions.equals(other.extensions);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(name, id, partitions, maxMessageBytes, segmentBytes, retention, messageCount, encrypted,
-            settingsVersion, extensionVersion, group, extensions);
+        return Objects.hash(
+                name,
+                id,
+                partitions,
+                maxMessageBytes,
+                segmentBytes,
+                retention,
+                messageCount,
+                encrypted,
+                settingsVersion,
+                extensionVersion,
+                group,
+                extensions);
     }
 
     @Override
     public String toString() {
-        return "TopicInfo{name=" + name + ", id=" + id + ", partitions=" + partitions + ", maxMessageBytes="
-            + maxMessageBytes + ", segmentBytes=" + segmentBytes + ", retention=" + retention + ", messageCount="
-            + messageCount + ", encrypted=" + encrypted + ", settingsVersion=" + settingsVersion
-            + ", extensionVersion=" + extensionVersion + ", group=" + group + ", extensions=" + extensions + "}";
+        return "TopicInfo{name="
+                + name
+                + ", id="
+                + id
+                + ", partitions="
+                + partitions
+                + ", maxMessageBytes="
+                + maxMessageBytes
+                + ", segmentBytes="
+                + segmentBytes
+                + ", retention="
+                + retention
+                + ", messageCount="
+                + messageCount
+                + ", encrypted="
+                + encrypted
+                + ", settingsVersion="
+                + settingsVersion
+                + ", extensionVersion="
+                + extensionVersion
+                + ", group="
+                + group
+                + ", extensions="
+                + extensions
+                + "}";
     }
 }

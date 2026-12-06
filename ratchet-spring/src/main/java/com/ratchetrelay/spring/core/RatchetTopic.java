@@ -46,9 +46,11 @@ public final class RatchetTopic {
     public static RatchetTopic of(String name, TopicOptions options) {
         Objects.requireNonNull(name, "name");
         Objects.requireNonNull(options, "options");
+
         if (name.isEmpty()) {
             throw new IllegalArgumentException("a topic name must not be empty");
         }
+
         return new RatchetTopic(name, options);
     }
 
@@ -67,9 +69,11 @@ public final class RatchetTopic {
         if (this == o) {
             return true;
         }
+
         if (!(o instanceof RatchetTopic)) {
             return false;
         }
+
         RatchetTopic other = (RatchetTopic) o;
         return name.equals(other.name) && sameOptions(options, other.options);
     }
@@ -77,13 +81,13 @@ public final class RatchetTopic {
     /** {@link TopicOptions} has no {@code equals}: compare what it holds. */
     static boolean sameOptions(TopicOptions a, TopicOptions b) {
         return a.partitions() == b.partitions()
-            && a.maxMessageBytes() == b.maxMessageBytes()
-            && a.segmentBytes() == b.segmentBytes()
-            && a.retention().equals(b.retention())
-            && a.encryption() == b.encryption()
-            && a.group().equals(b.group())
-            && a.createsGroup() == b.createsGroup()
-            && a.extensions().equals(b.extensions());
+                && a.maxMessageBytes() == b.maxMessageBytes()
+                && a.segmentBytes() == b.segmentBytes()
+                && a.retention().equals(b.retention())
+                && a.encryption() == b.encryption()
+                && a.group().equals(b.group())
+                && a.createsGroup() == b.createsGroup()
+                && a.extensions().equals(b.extensions());
     }
 
     @Override

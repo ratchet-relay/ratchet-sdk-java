@@ -16,8 +16,12 @@ public final class ListenerFailure {
     private final boolean batch;
     private final RatchetListenerContainer container;
 
-    ListenerFailure(Exception exception, List<Delivery> deliveries, int attempts, boolean batch,
-        RatchetListenerContainer container) {
+    ListenerFailure(
+            Exception exception,
+            List<Delivery> deliveries,
+            int attempts,
+            boolean batch,
+            RatchetListenerContainer container) {
         this.exception = Objects.requireNonNull(exception, "exception");
         this.deliveries = List.copyOf(deliveries);
         this.attempts = attempts;
@@ -72,7 +76,15 @@ public final class ListenerFailure {
 
     @Override
     public String toString() {
-        return "ListenerFailure{" + container.getListenerId() + ", attempt " + attempts + ", " + deliveries.size()
-            + (deliveries.size() == 1 ? " delivery" : " deliveries") + ", " + exception + "}";
+        return "ListenerFailure{"
+                + container.getListenerId()
+                + ", attempt "
+                + attempts
+                + ", "
+                + deliveries.size()
+                + (deliveries.size() == 1 ? " delivery" : " deliveries")
+                + ", "
+                + exception
+                + "}";
     }
 }

@@ -17,29 +17,42 @@ final class RawPayloadArgumentResolver implements HandlerMethodArgumentResolver 
     @Override
     public boolean supportsParameter(MethodParameter parameter) {
         Class<?> type = parameter.getParameterType();
+
         if (type != byte[].class && type != String.class) {
             return false;
         }
+
         if (parameter.getParameterAnnotations().length == 0) {
             return true;
         }
+
         Payload payload = parameter.getParameterAnnotation(Payload.class);
-        return payload != null && payload.expression().isEmpty() && parameter.getParameterAnnotations().length == 1;
+        return payload != null
+                && payload.expression().isEmpty()
+                && parameter.getParameterAnnotations().length == 1;
     }
 
     @Override
     public Object resolveArgument(MethodParameter parameter, Message<?> message) {
         Object payload = message.getPayload();
+
         if (parameter.getParameterType().isInstance(payload)) {
             return payload;
         }
+
         if (parameter.getParameterType() == byte[].class && payload instanceof String) {
             return ((String) payload).getBytes(StandardCharsets.UTF_8);
         }
+
         if (parameter.getParameterType() == String.class && payload instanceof byte[]) {
             return new String((byte[]) payload, StandardCharsets.UTF_8);
         }
-        throw new MessageConversionException(message,
-            "Cannot pass a " + payload.getClass().getName() + " payload as " + parameter.getParameterType().getName());
+
+        throw new MessageConversionException(
+                message,
+                "Cannot pass a "
+                        + payload.getClass().getName()
+                        + " payload as "
+                        + parameter.getParameterType().getName());
     }
 }

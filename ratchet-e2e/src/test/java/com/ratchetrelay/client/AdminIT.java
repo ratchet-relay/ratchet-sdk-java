@@ -21,13 +21,11 @@ import com.ratchetrelay.client.exception.ServerException;
 import com.ratchetrelay.client.exception.StaleVersionException;
 import com.ratchetrelay.e2e.RequiresRrd;
 import com.ratchetrelay.test.LocalRrd;
-
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
-
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -51,7 +49,8 @@ class AdminIT {
     @BeforeAll
     static void start() throws Exception {
         rrd = LocalRrd.start();
-        client = RatchetClient.builder().node(rrd.address().toString()).tls(rrd.clientTls()).build();
+        client =
+                RatchetClient.builder().node(rrd.address().toString()).tls(rrd.clientTls()).build();
     }
 
     @AfterAll
@@ -59,6 +58,7 @@ class AdminIT {
         if (client != null) {
             client.close();
         }
+
         if (rrd != null) {
             rrd.close();
         }
@@ -66,20 +66,25 @@ class AdminIT {
 
     private static List<String> names(List<TopicInfo> topics) {
         List<String> out = new ArrayList<>();
+
         for (TopicInfo t : topics) {
             out.add(t.name());
         }
+
         return out;
     }
 
     @Test
     void createGetListAndDrop() {
         Topics topics = client.admin().topics();
-        TopicInfo t = topics.create("sdk-it.orders", TopicOptions.builder()
-            .partitions(2)
-            .retention(Retention.of(Duration.ofDays(1)))
-            .encryption(Encryption.OFF)
-            .build());
+        TopicInfo t =
+                topics.create(
+                        "sdk-it.orders",
+                        TopicOptions.builder()
+                                .partitions(2)
+                                .retention(Retention.of(Duration.ofDays(1)))
+                                .encryption(Encryption.OFF)
+                                .build());
         assertEquals("sdk-it.orders", t.name());
         assertTrue(t.id() > 0);
         assertEquals(2, t.partitions());
@@ -91,18 +96,25 @@ class AdminIT {
         assertTrue(t.maxMessageBytes() > 0 && t.segmentBytes() > 0, t.toString());
 
         assertEquals(Optional.of(t), topics.get("sdk-it.orders"));
-        TopicInfo forever = topics.create("sdk-it.audit", TopicOptions.builder().retention(Retention.forever()).build());
+        TopicInfo forever =
+                topics.create(
+                        "sdk-it.audit",
+                        TopicOptions.builder().retention(Retention.forever()).build());
         assertTrue(forever.retention().isForever());
         TopicInfo defaults = topics.create("sdk-it-other", TopicOptions.defaults());
         assertFalse(defaults.retention().isServerDefault());
 
         List<String> prefixed = names(topics.list("sdk-it.*"));
         assertEquals(List.of("sdk-it.orders", "sdk-it.audit"), prefixed);
-        assertTrue(names(topics.list()).containsAll(List.of("sdk-it.orders", "sdk-it.audit", "sdk-it-other")));
+        assertTrue(
+                names(topics.list())
+                        .containsAll(List.of("sdk-it.orders", "sdk-it.audit", "sdk-it-other")));
         assertEquals(List.of("sdk-it-other"), names(topics.list("sdk-it-other")));
 
-        ServerException exists = assertThrows(ServerException.class,
-            () -> topics.create("sdk-it.orders", TopicOptions.defaults()));
+        ServerException exists =
+                assertThrows(
+                        ServerException.class,
+                        () -> topics.create("sdk-it.orders", TopicOptions.defaults()));
         assertEquals(ErrorCode.TOPIC_EXISTS, exists.errorCode());
 
         DropImpact preview = topics.previewDrop("sdk-it.orders");
@@ -114,7 +126,8 @@ class AdminIT {
         assertEquals(t.id(), dropped.topicId());
         assertFalse(dropped.droppedGroup().isPresent());
         assertFalse(topics.get("sdk-it.orders").isPresent());
-        ServerException gone = assertThrows(ServerException.class, () -> topics.drop("sdk-it.orders"));
+        ServerException gone =
+                assertThrows(ServerException.class, () -> topics.drop("sdk-it.orders"));
         assertEquals(ErrorCode.UNKNOWN_TOPIC, gone.errorCode());
 
         topics.drop("sdk-it.audit");
@@ -124,12 +137,20 @@ class AdminIT {
     @Test
     void aNewGroupGoesWithItsLastTopic() {
         Topics topics = client.admin().topics();
-        TopicInfo made = topics.create("sdk-it-grouped", TopicOptions.builder().createGroup("sdk-it-group").build());
+        TopicInfo made =
+                topics.create(
+                        "sdk-it-grouped",
+                        TopicOptions.builder().createGroup("sdk-it-group").build());
         assertEquals("sdk-it-group", made.group());
-        TopicInfo joined = topics.create("sdk-it-grouped2", TopicOptions.builder().group("sdk-it-group").build());
+        TopicInfo joined =
+                topics.create(
+                        "sdk-it-grouped2", TopicOptions.builder().group("sdk-it-group").build());
         assertEquals("sdk-it-group", joined.group());
-        assertEquals(List.of("sdk-it-group", "sdk-it-group"),
-            List.of(topics.get("sdk-it-grouped").orElseThrow().group(), topics.list("sdk-it-grouped2").get(0).group()));
+        assertEquals(
+                List.of("sdk-it-group", "sdk-it-group"),
+                List.of(
+                        topics.get("sdk-it-grouped").orElseThrow().group(),
+                        topics.list("sdk-it-grouped2").get(0).group()));
         assertFalse(topics.drop("sdk-it-grouped2").droppedGroup().isPresent());
 
         DropImpact preview = topics.previewDrop("sdk-it-grouped");
@@ -141,10 +162,18 @@ class AdminIT {
     @Test
     void aclRules() {
         AclTable before = client.admin().acls().list();
-        long version = client.admin().acls().change(AclChange.from(before)
-            .grant(LocalRrd.CLIENT_ID, "sdk-it-acl.*", AclAction.PUBLISH, AclAction.CONSUME)
-            .grant(OTHER, "sdk-it-acl.a", AclAction.CONSUME)
-            .grant(OTHER, "sdk-it-acl.b", AclAction.MONITOR));
+        long version =
+                client.admin()
+                        .acls()
+                        .change(
+                                AclChange.from(before)
+                                        .grant(
+                                                LocalRrd.CLIENT_ID,
+                                                "sdk-it-acl.*",
+                                                AclAction.PUBLISH,
+                                                AclAction.CONSUME)
+                                        .grant(OTHER, "sdk-it-acl.a", AclAction.CONSUME)
+                                        .grant(OTHER, "sdk-it-acl.b", AclAction.MONITOR));
         assertTrue(version > before.version());
 
         AclTable all = client.admin().acls().list();
@@ -164,62 +193,105 @@ class AdminIT {
         assertThrows(StaleVersionException.class, () -> client.admin().acls().change(stale));
 
         // Revoke one action, then remove the principal.
-        long v2 = client.admin().acls().change(AclChange.from(all)
-            .revoke(LocalRrd.CLIENT_ID, "sdk-it-acl.*", AclAction.CONSUME));
+        long v2 =
+                client.admin()
+                        .acls()
+                        .change(
+                                AclChange.from(all)
+                                        .revoke(
+                                                LocalRrd.CLIENT_ID,
+                                                "sdk-it-acl.*",
+                                                AclAction.CONSUME));
         AclTable mine = client.admin().acls().list(LocalRrd.CLIENT_ID);
         assertEquals(EnumSet.of(AclAction.PUBLISH), mine.rules().get(0).actions());
         long v3 = client.admin().acls().change(AclChange.from(mine).removePrincipal(OTHER));
         assertTrue(v3 > v2);
         assertTrue(client.admin().acls().list(OTHER).rules().isEmpty());
 
-        ServerException none = assertThrows(ServerException.class, () -> client.admin().acls().change(
-            AclChange.from(client.admin().acls().list()).revoke(OTHER, "sdk-it-acl.a", AclAction.CONSUME)));
+        ServerException none =
+                assertThrows(
+                        ServerException.class,
+                        () ->
+                                client.admin()
+                                        .acls()
+                                        .change(
+                                                AclChange.from(client.admin().acls().list())
+                                                        .revoke(
+                                                                OTHER,
+                                                                "sdk-it-acl.a",
+                                                                AclAction.CONSUME)));
         assertEquals(ErrorCode.NOT_FOUND, none.errorCode());
 
-        client.admin().acls().change(AclChange.from(client.admin().acls().list()).removePrincipal(LocalRrd.CLIENT_ID));
+        client.admin()
+                .acls()
+                .change(
+                        AclChange.from(client.admin().acls().list())
+                                .removePrincipal(LocalRrd.CLIENT_ID));
     }
 
     @Test
     void aClientWithoutFullAdminSeesItsOwnRulesAndThoseItAdministers() {
         Acls acls = client.admin().acls();
-        acls.change(AclChange.from(acls.list())
-            .grant(LocalRrd.PEER_ID, "sdk-it-scope.a", AclAction.CONSUME)
-            .grant(THIRD, "sdk-it-scope.x.y", AclAction.CONSUME)
-            .grant(THIRD, "sdk-it-scope.z", AclAction.PUBLISH)
-            .grant(THIRD, "sdk-it-scope2.q", AclAction.CONSUME)
-            .grant(THIRD, "sdk-it-scope*", AclAction.CONSUME)
-            .grant(THIRD, "*", AclAction.MONITOR));
+        acls.change(
+                AclChange.from(acls.list())
+                        .grant(LocalRrd.PEER_ID, "sdk-it-scope.a", AclAction.CONSUME)
+                        .grant(THIRD, "sdk-it-scope.x.y", AclAction.CONSUME)
+                        .grant(THIRD, "sdk-it-scope.z", AclAction.PUBLISH)
+                        .grant(THIRD, "sdk-it-scope2.q", AclAction.CONSUME)
+                        .grant(THIRD, "sdk-it-scope*", AclAction.CONSUME)
+                        .grant(THIRD, "*", AclAction.MONITOR));
 
-        try (RatchetClient peer = RatchetClient.builder().node(rrd.address().toString()).tls(rrd.peerTls()).build()) {
+        try (RatchetClient peer =
+                RatchetClient.builder().node(rrd.address().toString()).tls(rrd.peerTls()).build()) {
             Acls peerAcls = peer.admin().acls();
 
             // No admin anywhere: only the rule whose principal pattern matches the peer.
             AclTable own = peerAcls.list();
-            assertEquals(List.of(rule(LocalRrd.PEER_ID, "sdk-it-scope.a", AclAction.CONSUME)), rules(own));
+            assertEquals(
+                    List.of(rule(LocalRrd.PEER_ID, "sdk-it-scope.a", AclAction.CONSUME)),
+                    rules(own));
             assertEquals(acls.list().version(), own.version());
             assertTrue(peerAcls.list(THIRD).rules().isEmpty());
-            ServerException denied = assertThrows(ServerException.class,
-                () -> peerAcls.change(AclChange.from(own).grant(LocalRrd.PEER_ID, "x", AclAction.CONSUME)));
+            ServerException denied =
+                    assertThrows(
+                            ServerException.class,
+                            () ->
+                                    peerAcls.change(
+                                            AclChange.from(own)
+                                                    .grant(
+                                                            LocalRrd.PEER_ID,
+                                                            "x",
+                                                            AclAction.CONSUME)));
             assertEquals(ErrorCode.DENIED, denied.errorCode());
 
-            // Admin on sdk-it-scope.*: also the rules of others inside that pattern, in table order.
-            long version = acls.change(AclChange.from(acls.list())
-                .grant(LocalRrd.PEER_ID, "sdk-it-scope.*", AclAction.ADMIN));
+            // Admin on sdk-it-scope.*: also the rules of others inside that pattern, in table
+            // order.
+            long version =
+                    acls.change(
+                            AclChange.from(acls.list())
+                                    .grant(LocalRrd.PEER_ID, "sdk-it-scope.*", AclAction.ADMIN));
             AclTable scoped = peerAcls.list();
             assertEquals(version, scoped.version());
-            assertEquals(List.of(
-                rule(LocalRrd.PEER_ID, "sdk-it-scope.a", AclAction.CONSUME),
-                rule(THIRD, "sdk-it-scope.x.y", AclAction.CONSUME),
-                rule(THIRD, "sdk-it-scope.z", AclAction.PUBLISH),
-                rule(LocalRrd.PEER_ID, "sdk-it-scope.*", AclAction.ADMIN)), rules(scoped));
+            assertEquals(
+                    List.of(
+                            rule(LocalRrd.PEER_ID, "sdk-it-scope.a", AclAction.CONSUME),
+                            rule(THIRD, "sdk-it-scope.x.y", AclAction.CONSUME),
+                            rule(THIRD, "sdk-it-scope.z", AclAction.PUBLISH),
+                            rule(LocalRrd.PEER_ID, "sdk-it-scope.*", AclAction.ADMIN)),
+                    rules(scoped));
 
             // The principal filter narrows what the peer may see; it never widens it.
-            assertEquals(List.of(
-                rule(THIRD, "sdk-it-scope.x.y", AclAction.CONSUME),
-                rule(THIRD, "sdk-it-scope.z", AclAction.PUBLISH)), rules(peerAcls.list(THIRD)));
+            assertEquals(
+                    List.of(
+                            rule(THIRD, "sdk-it-scope.x.y", AclAction.CONSUME),
+                            rule(THIRD, "sdk-it-scope.z", AclAction.PUBLISH)),
+                    rules(peerAcls.list(THIRD)));
             assertEquals(5, acls.list(THIRD).rules().size());
         } finally {
-            acls.change(AclChange.from(acls.list()).removePrincipal(LocalRrd.PEER_ID).removePrincipal(THIRD));
+            acls.change(
+                    AclChange.from(acls.list())
+                            .removePrincipal(LocalRrd.PEER_ID)
+                            .removePrincipal(THIRD));
         }
     }
 
@@ -229,9 +301,11 @@ class AdminIT {
 
     private static List<String> rules(AclTable table) {
         List<String> out = new ArrayList<>();
+
         for (AclRule r : table.rules()) {
             out.add(r.principalPattern() + " " + r.topicPattern() + " " + r.actions());
         }
+
         return out;
     }
 }

@@ -20,7 +20,6 @@ import com.ratchetrelay.client.messaging.MessageId;
 import com.ratchetrelay.client.messaging.SeekPosition;
 import com.ratchetrelay.client.messaging.SubscribeOptions;
 import com.ratchetrelay.client.messaging.Subscription;
-
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayDeque;
@@ -62,6 +61,7 @@ final class SubscriptionImpl implements Subscription {
     private final String topic;
     private final String name;
     private final SubscribeOptions options;
+
     /** Told once when the subscription is closed or ends. */
     private final Consumer<SubscriptionImpl> onDone;
 
@@ -78,8 +78,12 @@ final class SubscriptionImpl implements Subscription {
     private boolean closed;
     private SubscriptionEndedException ended;
 
-    private SubscriptionImpl(Router router, String topic, String name, SubscribeOptions options,
-                             Consumer<SubscriptionImpl> onDone) {
+    private SubscriptionImpl(
+            Router router,
+            String topic,
+            String name,
+            SubscribeOptions options,
+            Consumer<SubscriptionImpl> onDone) {
         this.router = router;
         this.topic = topic;
         this.name = name;
@@ -94,8 +98,12 @@ final class SubscriptionImpl implements Subscription {
      * @throws ServerException     when the server refuses
      * @throws ConnectionException when no node answers
      */
-    static SubscriptionImpl open(Router router, String topic, String name, SubscribeOptions options,
-                                 Consumer<SubscriptionImpl> onDone) {
+    static SubscriptionImpl open(
+            Router router,
+            String topic,
+            String name,
+            SubscribeOptions options,
+            Consumer<SubscriptionImpl> onDone) {
         SubscriptionImpl s = new SubscriptionImpl(router, topic, name, options, onDone);
         s.subscribe();
         return s;
@@ -104,6 +112,7 @@ final class SubscriptionImpl implements Subscription {
     /** True once closed or ended. */
     boolean isDone() {
         lock.lock();
+
         try {
             return closed || ended != null;
         } finally {
@@ -114,12 +123,15 @@ final class SubscriptionImpl implements Subscription {
     @Override
     public Batch take() {
         lock.lock();
+
         try {
-            for (;;) {
+            for (; ; ) {
                 Batch b = next();
+
                 if (b != null) {
                     return b;
                 }
+
                 changed.await();
             }
         } catch (InterruptedException e) {
@@ -135,15 +147,19 @@ final class SubscriptionImpl implements Subscription {
         Objects.requireNonNull(timeout, "timeout");
         long left = timeout.isNegative() ? 0 : saturatedNanos(timeout);
         lock.lock();
+
         try {
-            for (;;) {
+            for (; ; ) {
                 Batch b = next();
+
                 if (b != null) {
                     return Optional.of(b);
                 }
+
                 if (left <= 0) {
                     return Optional.empty();
                 }
+
                 left = changed.awaitNanos(left);
             }
         } catch (InterruptedException e) {
@@ -159,6 +175,7 @@ final class SubscriptionImpl implements Subscription {
         if (ended != null) {
             throw new SubscriptionEndedException(ended.getMessage(), ended.getCause());
         }
+
         Queued q = queue.poll();
         return q == null ? null : q.batch;
     }
@@ -172,25 +189,34 @@ final class SubscriptionImpl implements Subscription {
         long sub;
         long e;
         lock.lock();
+
         try {
             if (ended != null) {
                 throw new SubscriptionEndedException(ended.getMessage(), ended.getCause());
             }
+
             c = connection;
             sub = subscriptionId;
             e = epoch;
         } finally {
             lock.unlock();
         }
+
         String what = "seek " + this + " to " + position;
+
         if (c == null || !c.isOpen()) {
             throw new ConnectionException("cannot " + what + ": the subscription is reconnecting");
         }
-        Router.Reply r = router.exchangeOn(c, what, FrameType.SEEK, id -> ConsumeFrames.seek(id, sub, kind, value));
+
+        Router.Reply r =
+                router.exchangeOn(
+                        c, what, FrameType.SEEK, id -> ConsumeFrames.seek(id, sub, kind, value));
+
         switch (r.type()) {
             case FrameType.SEEK_OK:
                 long gen = ConsumeFrames.seekOkGeneration(r.body());
                 lock.lock();
+
                 try {
                     if (epoch == e && after(gen, generation)) {
                         raiseGeneration(gen);
@@ -199,12 +225,18 @@ final class SubscriptionImpl implements Subscription {
                 } finally {
                     lock.unlock();
                 }
+
                 return;
             case FrameType.ERROR:
                 throw Router.refusal(r.node(), what, r.body());
             default:
-                throw new ConnectionException("protocol error: server " + r.node() + " answered " + what + " with "
-                    + FrameType.name(r.type()));
+                throw new ConnectionException(
+                        "protocol error: server "
+                                + r.node()
+                                + " answered "
+                                + what
+                                + " with "
+                                + FrameType.name(r.type()));
         }
     }
 
@@ -223,15 +255,19 @@ final class SubscriptionImpl implements Subscription {
         Connection c;
         boolean first;
         lock.lock();
+
         try {
             if (closed) {
                 return;
             }
+
             closed = true;
             first = ended == null;
+
             if (first) {
                 ended = new SubscriptionEndedException(this + " is closed", null);
             }
+
             queue.clear();
             c = connection;
             connection = null;
@@ -239,9 +275,11 @@ final class SubscriptionImpl implements Subscription {
         } finally {
             lock.unlock();
         }
+
         if (c != null) {
             c.close();
         }
+
         if (first) {
             onDone.accept(this);
         }
@@ -253,7 +291,6 @@ final class SubscriptionImpl implements Subscription {
     }
 
     // ---- subscribing
-
     /**
      * Connects and subscribes, following redirects. Starts a new epoch first, so batches that come
      * right after {@code SUBSCRIBE_OK} are kept.
@@ -261,60 +298,90 @@ final class SubscriptionImpl implements Subscription {
     private void subscribe() {
         String what = "subscribe " + this;
         NodeAddress node = null;
-        for (int redirects = 0;; redirects++) {
+
+        for (int redirects = 0; ; redirects++) {
             Listener listener = newEpoch();
             Connection c = router.openSubscriptionConnection(node, listener);
             Router.Reply r;
+
             try {
-                r = router.exchangeOn(c, what, FrameType.SUBSCRIBE, id -> SubscribeFrame.encodeRequest(id,
-                    SubscribeFrame.START_RESUME, name, topic, options.batchMaxMessages(), options.batchMaxBytes()));
+                r =
+                        router.exchangeOn(
+                                c,
+                                what,
+                                FrameType.SUBSCRIBE,
+                                id ->
+                                        SubscribeFrame.encodeRequest(
+                                                id,
+                                                SubscribeFrame.START_RESUME,
+                                                name,
+                                                topic,
+                                                options.batchMaxMessages(),
+                                                options.batchMaxBytes()));
             } catch (RuntimeException ex) {
                 c.close();
                 throw ex;
             }
+
             switch (r.type()) {
                 case FrameType.SUBSCRIBE_OK:
                     SubscribeFrame ok;
+
                     try {
                         ok = SubscribeFrame.decode(r.body());
                     } catch (RuntimeException ex) {
                         c.close();
                         throw ex;
                     }
+
                     if (install(listener, c, ok)) {
                         return;
                     }
+
                     c.close();
                     throw new SubscriptionEndedException(this + " is closed", null);
                 case FrameType.REDIRECT:
                     if (redirects == router.maxRedirects()) {
                         c.close();
-                        throw new ConnectionException("cannot " + what + ": redirected more than "
-                            + router.maxRedirects() + " times");
+                        throw new ConnectionException(
+                                "cannot "
+                                        + what
+                                        + ": redirected more than "
+                                        + router.maxRedirects()
+                                        + " times");
                     }
+
                     try {
                         node = router.redirectTarget(c, r.body());
                     } finally {
                         c.close();
                     }
+
                     break;
                 case FrameType.ERROR:
                     c.close();
                     throw Router.refusal(r.node(), what, r.body());
                 default:
                     c.close();
-                    throw new ConnectionException("protocol error: server " + r.node() + " answered " + what
-                        + " with " + FrameType.name(r.type()));
+                    throw new ConnectionException(
+                            "protocol error: server "
+                                    + r.node()
+                                    + " answered "
+                                    + what
+                                    + " with "
+                                    + FrameType.name(r.type()));
             }
         }
     }
 
     private Listener newEpoch() {
         lock.lock();
+
         try {
             if (closed) {
                 throw new SubscriptionEndedException(this + " is closed", null);
             }
+
             epoch++;
             queue.clear();
             subscriptionId = UNKNOWN;
@@ -329,21 +396,27 @@ final class SubscriptionImpl implements Subscription {
     /** Makes the connection current; false when the subscription was closed meanwhile. */
     private boolean install(Listener listener, Connection c, SubscribeFrame ok) {
         lock.lock();
+
         try {
             if (closed || listener.epoch != epoch) {
                 return false;
             }
+
             connection = c;
             subscriptionId = ok.subscriptionId();
+
             if (generation == UNKNOWN || after(ok.generation(), generation)) {
                 raiseGeneration(ok.generation());
             }
+
             // Drop batches of another subscription id that came before the answer.
             queue.removeIf(q -> q.subscriptionId != subscriptionId);
+
             if (!c.isOpen()) {
                 // Lost before it was current: its listener ignored the close.
                 startReconnect();
             }
+
             return true;
         } finally {
             lock.unlock();
@@ -353,9 +426,11 @@ final class SubscriptionImpl implements Subscription {
     /** Starts the reconnect thread unless it runs. Holds the lock. */
     private void startReconnect() {
         connection = null;
+
         if (reconnecting || closed || ended != null) {
             return;
         }
+
         reconnecting = true;
         Thread t = new Thread(this::reconnectLoop, "ratchet-subscription " + topic + "/" + name);
         t.setDaemon(true);
@@ -364,8 +439,10 @@ final class SubscriptionImpl implements Subscription {
 
     private void reconnectLoop() {
         long backoff = BACKOFF_FIRST_NANOS;
-        for (;;) {
+
+        for (; ; ) {
             lock.lock();
+
             try {
                 if (closed || ended != null) {
                     reconnecting = false;
@@ -374,11 +451,14 @@ final class SubscriptionImpl implements Subscription {
             } finally {
                 lock.unlock();
             }
+
             try {
                 subscribe();
                 lock.lock();
+
                 try {
                     reconnecting = false;
+
                     if (connection == null && !closed && ended == null) {
                         // Lost again while it was being installed.
                         startReconnect();
@@ -386,6 +466,7 @@ final class SubscriptionImpl implements Subscription {
                 } finally {
                     lock.unlock();
                 }
+
                 LOG.log(System.Logger.Level.DEBUG, "{0} subscribed again", this);
                 return;
             } catch (IllegalStateException e) {
@@ -399,13 +480,25 @@ final class SubscriptionImpl implements Subscription {
                     end(new SubscriptionEndedException(this + " ended: " + e.getMessage(), e));
                     return;
                 }
-                LOG.log(System.Logger.Level.DEBUG, "{0} cannot subscribe again yet: {1}", this, e.getMessage());
+
+                LOG.log(
+                        System.Logger.Level.DEBUG,
+                        "{0} cannot subscribe again yet: {1}",
+                        this,
+                        e.getMessage());
             } catch (RatchetException e) {
-                LOG.log(System.Logger.Level.DEBUG, "{0} cannot subscribe again yet: {1}", this, e.getMessage());
+                LOG.log(
+                        System.Logger.Level.DEBUG,
+                        "{0} cannot subscribe again yet: {1}",
+                        this,
+                        e.getMessage());
             }
+
             lock.lock();
+
             try {
                 long left = backoff;
+
                 while (left > 0 && !closed && ended == null) {
                     left = changed.awaitNanos(left);
                 }
@@ -415,6 +508,7 @@ final class SubscriptionImpl implements Subscription {
             } finally {
                 lock.unlock();
             }
+
             backoff = Math.min(backoff * 2, BACKOFF_MAX_NANOS);
         }
     }
@@ -441,12 +535,15 @@ final class SubscriptionImpl implements Subscription {
         Connection c;
         boolean first;
         lock.lock();
+
         try {
             reconnecting = false;
             first = ended == null;
+
             if (first) {
                 ended = e;
             }
+
             queue.clear();
             c = connection;
             connection = null;
@@ -454,17 +551,19 @@ final class SubscriptionImpl implements Subscription {
         } finally {
             lock.unlock();
         }
+
         LOG.log(System.Logger.Level.DEBUG, "{0}", e.getMessage());
+
         if (c != null) {
             c.close();
         }
+
         if (first) {
             onDone.accept(this);
         }
     }
 
     // ---- pushed frames
-
     private final class Listener implements Router.PushListener {
 
         private final long epoch;
@@ -483,24 +582,33 @@ final class SubscriptionImpl implements Subscription {
                     onEnd(this, body);
                     break;
                 default:
-                    LOG.log(System.Logger.Level.DEBUG, "{0} dropped a pushed {1} frame", SubscriptionImpl.this,
-                        FrameType.name(type));
+                    LOG.log(
+                            System.Logger.Level.DEBUG,
+                            "{0} dropped a pushed {1} frame",
+                            SubscriptionImpl.this,
+                            FrameType.name(type));
             }
         }
 
         @Override
         public void onClosed(RatchetException cause) {
             lock.lock();
+
             try {
                 if (epoch != SubscriptionImpl.this.epoch || closed || ended != null) {
                     return;
                 }
+
                 if (connection == null && !reconnecting) {
                     // Not installed yet: install() sees the closed connection.
                     return;
                 }
-                LOG.log(System.Logger.Level.DEBUG, "{0} lost its connection: {1}", SubscriptionImpl.this,
-                    cause == null ? "closed" : cause.getMessage());
+
+                LOG.log(
+                        System.Logger.Level.DEBUG,
+                        "{0} lost its connection: {1}",
+                        SubscriptionImpl.this,
+                        cause == null ? "closed" : cause.getMessage());
                 startReconnect();
             } finally {
                 lock.unlock();
@@ -511,6 +619,7 @@ final class SubscriptionImpl implements Subscription {
     private void onBatch(Listener l, byte[] body) {
         BatchFrame f;
         List<Delivery> deliveries;
+
         try {
             f = BatchFrame.decode(body);
             deliveries = deliveries(f);
@@ -518,29 +627,41 @@ final class SubscriptionImpl implements Subscription {
             dropConnection(l, e.getMessage());
             return;
         }
+
         lock.lock();
+
         try {
             if (l.epoch != epoch || closed || ended != null) {
                 return;
             }
+
             if (subscriptionId != UNKNOWN && f.subscriptionId() != subscriptionId) {
-                LOG.log(System.Logger.Level.DEBUG, "{0} dropped a batch for subscription id {1}", this,
-                    f.subscriptionId());
+                LOG.log(
+                        System.Logger.Level.DEBUG,
+                        "{0} dropped a batch for subscription id {1}",
+                        this,
+                        f.subscriptionId());
                 return;
             }
+
             long gen = f.generation();
+
             if (generation != UNKNOWN && after(generation, gen)) {
                 return; // sent before a seek
             }
+
             if (generation == UNKNOWN || after(gen, generation)) {
                 raiseGeneration(gen);
                 lastQueued = UNKNOWN;
             }
+
             long first = f.entries().get(0).sequence();
+
             if (lastQueued != UNKNOWN && first <= lastQueued) {
                 // Delivery restarted from the cursor: what is queued comes again.
                 queue.removeIf(q -> q.generation == gen);
             }
+
             lastQueued = f.lastSequence();
             long e = epoch;
             long sub = f.subscriptionId();
@@ -557,6 +678,7 @@ final class SubscriptionImpl implements Subscription {
     private void raiseGeneration(long gen) {
         generation = gen;
         Iterator<Queued> it = queue.iterator();
+
         while (it.hasNext()) {
             if (after(gen, it.next().generation)) {
                 it.remove();
@@ -567,34 +689,54 @@ final class SubscriptionImpl implements Subscription {
     private List<Delivery> deliveries(BatchFrame f) {
         boolean redelivered = (f.flags() & BatchFrame.REDELIVERED) != 0;
         List<Delivery> out = new ArrayList<>(f.entries().size());
+
         for (BatchFrame.Entry e : f.entries()) {
             MessageId id;
+
             try {
                 id = MessageId.fromBytes(e.id());
             } catch (IllegalArgumentException ex) {
-                throw new ConnectionException("protocol error: a delivered message with id " + ex.getMessage());
+                throw new ConnectionException(
+                        "protocol error: a delivered message with id " + ex.getMessage());
             }
+
             long ts = e.commitTimeMicros();
+
             if (ts < 0) {
-                throw new ConnectionException("protocol error: a commit time of " + Long.toUnsignedString(ts) + " us");
+                throw new ConnectionException(
+                        "protocol error: a commit time of " + Long.toUnsignedString(ts) + " us");
             }
+
             Instant commitTime = Instant.ofEpochSecond(ts / 1_000_000L, (ts % 1_000_000L) * 1_000L);
-            out.add(Values.delivery().create(e.sequence(), commitTime, id, e.value(), e.schemaVersion(), redelivered,
-                (e.flags() & BatchFrame.TXN_FIRST) != 0, (e.flags() & BatchFrame.TXN_LAST) != 0));
+            out.add(
+                    Values.delivery()
+                            .create(
+                                    e.sequence(),
+                                    commitTime,
+                                    id,
+                                    e.value(),
+                                    e.schemaVersion(),
+                                    redelivered,
+                                    (e.flags() & BatchFrame.TXN_FIRST) != 0,
+                                    (e.flags() & BatchFrame.TXN_LAST) != 0));
         }
+
         return Collections.unmodifiableList(out);
     }
 
     /** An ERROR with request id 0: the server stopped this subscription. */
     private void onEnd(Listener l, byte[] body) {
         ErrorFrame e;
+
         try {
             e = ErrorFrame.decode(body);
         } catch (ConnectionException ex) {
             dropConnection(l, ex.getMessage());
             return;
         }
+
         lock.lock();
+
         try {
             if (l.epoch != epoch || closed || ended != null) {
                 return;
@@ -602,10 +744,19 @@ final class SubscriptionImpl implements Subscription {
         } finally {
             lock.unlock();
         }
+
         ErrorCode code = WireErrorCodes.fromWire(e.code());
+
         if (endsForGood(code)) {
-            end(new SubscriptionEndedException(this + " ended: the server stopped it with " + code + " (" + e.code()
-                + ")", new ServerException(code, e.code(), "the server stopped " + this)));
+            end(
+                    new SubscriptionEndedException(
+                            this
+                                    + " ended: the server stopped it with "
+                                    + code
+                                    + " ("
+                                    + e.code()
+                                    + ")",
+                            new ServerException(code, e.code(), "the server stopped " + this)));
         } else {
             dropConnection(l, "the server stopped it with " + code + " (" + e.code() + ")");
         }
@@ -615,15 +766,19 @@ final class SubscriptionImpl implements Subscription {
     private void dropConnection(Listener l, String why) {
         Connection c;
         lock.lock();
+
         try {
             if (l.epoch != epoch) {
                 return;
             }
+
             c = connection;
         } finally {
             lock.unlock();
         }
+
         LOG.log(System.Logger.Level.WARNING, "{0} drops its connection: {1}", this, why);
+
         if (c != null) {
             c.close();
         }
@@ -632,22 +787,31 @@ final class SubscriptionImpl implements Subscription {
     private void ack(long e, long sub, long gen, long sequence) {
         Connection c;
         lock.lock();
+
         try {
             if (closed || ended != null || e != epoch || gen != generation) {
                 return;
             }
+
             c = connection;
         } finally {
             lock.unlock();
         }
+
         if (c == null) {
             return;
         }
+
         try {
             router.sendOn(c, FrameType.ACK, id -> ConsumeFrames.ack(id, sub, gen, sequence));
         } catch (ConnectionException ex) {
             // The messages come again after the reconnect.
-            LOG.log(System.Logger.Level.DEBUG, "{0} could not ack sequence {1}: {2}", this, sequence, ex.getMessage());
+            LOG.log(
+                    System.Logger.Level.DEBUG,
+                    "{0} could not ack sequence {1}: {2}",
+                    this,
+                    sequence,
+                    ex.getMessage());
         }
     }
 

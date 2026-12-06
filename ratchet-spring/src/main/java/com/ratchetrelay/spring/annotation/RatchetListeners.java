@@ -9,7 +9,7 @@ import java.lang.annotation.Target;
 /**
  * Holds several {@link RatchetListener}s on one method; Java adds it when the annotation is repeated.
  */
-@Target({ ElementType.METHOD, ElementType.ANNOTATION_TYPE })
+@Target({ElementType.METHOD, ElementType.ANNOTATION_TYPE})
 @Retention(RetentionPolicy.RUNTIME)
 @Documented
 public @interface RatchetListeners {

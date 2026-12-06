@@ -13,8 +13,7 @@ public final class SettingFrames {
     private static final int SET_BYTES = 14;
     private static final int OK_BYTES = 5;
 
-    private SettingFrames() {
-    }
+    private SettingFrames() {}
 
     /**
      * Encodes a {@code SETTING_SET}. The caller checked the value's range.
@@ -41,9 +40,13 @@ public final class SettingFrames {
      */
     public static boolean decodeOk(byte[] body) {
         if (body.length != OK_BYTES || (body[4] & ~RESTART) != 0) {
-            throw FrameCodec.corrupt("SETTING_OK of " + body.length + " bytes"
-                + (body.length == OK_BYTES ? " with flags " + (body[4] & 0xFF) : ""));
+            throw FrameCodec.corrupt(
+                    "SETTING_OK of "
+                            + body.length
+                            + " bytes"
+                            + (body.length == OK_BYTES ? " with flags " + (body[4] & 0xFF) : ""));
         }
+
         return (body[4] & RESTART) != 0;
     }
 

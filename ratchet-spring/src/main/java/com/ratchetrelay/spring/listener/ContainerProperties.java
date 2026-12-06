@@ -17,8 +17,7 @@ public class ContainerProperties {
     private AsyncTaskExecutor listenerTaskExecutor;
 
     /** The defaults: {@code BATCH} acks, one delivery at a time, 30 seconds to shut down. */
-    public ContainerProperties() {
-    }
+    public ContainerProperties() {}
 
     /**
      * Sets when the container acks. Default {@link AckMode#BATCH}.
@@ -48,8 +47,10 @@ public class ContainerProperties {
      */
     public void setDeliveryConcurrency(int deliveryConcurrency) {
         if (deliveryConcurrency < 1) {
-            throw new IllegalArgumentException("deliveryConcurrency must be 1 or more: " + deliveryConcurrency);
+            throw new IllegalArgumentException(
+                    "deliveryConcurrency must be 1 or more: " + deliveryConcurrency);
         }
+
         this.deliveryConcurrency = deliveryConcurrency;
     }
 
@@ -70,9 +71,12 @@ public class ContainerProperties {
      */
     public void setShutdownTimeout(Duration shutdownTimeout) {
         Objects.requireNonNull(shutdownTimeout, "shutdownTimeout");
+
         if (shutdownTimeout.isNegative()) {
-            throw new IllegalArgumentException("shutdownTimeout must not be negative: " + shutdownTimeout);
+            throw new IllegalArgumentException(
+                    "shutdownTimeout must not be negative: " + shutdownTimeout);
         }
+
         this.shutdownTimeout = shutdownTimeout;
     }
 
@@ -126,7 +130,14 @@ public class ContainerProperties {
 
     @Override
     public String toString() {
-        return "ContainerProperties{ackMode=" + ackMode + ", deliveryConcurrency=" + deliveryConcurrency
-            + ", shutdownTimeout=" + shutdownTimeout + ", " + subscribeOptions + "}";
+        return "ContainerProperties{ackMode="
+                + ackMode
+                + ", deliveryConcurrency="
+                + deliveryConcurrency
+                + ", shutdownTimeout="
+                + shutdownTimeout
+                + ", "
+                + subscribeOptions
+                + "}";
     }
 }

@@ -28,8 +28,15 @@ public final class TopicExt {
     private final long enabled;
 
     /** Makes a {@code TOPIC_EXT_OK}. Tests use it to play a server. */
-    public TopicExt(int requestId, boolean dryRun, long logIndex, long topicId, long extensionVersion, long added,
-                    long removed, long enabled) {
+    public TopicExt(
+            int requestId,
+            boolean dryRun,
+            long logIndex,
+            long topicId,
+            long extensionVersion,
+            long added,
+            long removed,
+            long enabled) {
         this.requestId = requestId;
         this.dryRun = dryRun;
         this.logIndex = logIndex;
@@ -51,15 +58,30 @@ public final class TopicExt {
      * @param disable         valid extension names to disable
      * @return the body
      */
-    public static byte[] encodeRequest(int requestId, String name, boolean dryRun, long expectedVersion,
-                                       List<String> enable, List<String> disable) {
+    public static byte[] encodeRequest(
+            int requestId,
+            String name,
+            boolean dryRun,
+            long expectedVersion,
+            List<String> enable,
+            List<String> disable) {
         Set<String> both = new HashSet<>(enable);
         both.retainAll(disable);
-        if (enable.size() > Protocol.EXTS_MAX || disable.size() > Protocol.EXTS_MAX
-            || enable.size() + disable.size() == 0 || !both.isEmpty()) {
-            throw new IllegalArgumentException("TOPIC_EXT with " + enable.size() + " to enable and "
-                + disable.size() + " to disable, " + both.size() + " in both");
+
+        if (enable.size() > Protocol.EXTS_MAX
+                || disable.size() > Protocol.EXTS_MAX
+                || enable.size() + disable.size() == 0
+                || !both.isEmpty()) {
+            throw new IllegalArgumentException(
+                    "TOPIC_EXT with "
+                            + enable.size()
+                            + " to enable and "
+                            + disable.size()
+                            + " to disable, "
+                            + both.size()
+                            + " in both");
         }
+
         byte[] n = Names.bytes(name);
         int a = ExtensionNames.size(enable);
         int b = ExtensionNames.size(disable);
@@ -84,19 +106,25 @@ public final class TopicExt {
      * @throws com.ratchetrelay.client.exception.ConnectionException for a body the C decoder refuses
      */
     public static TopicExt decode(byte[] body) {
-        if (body.length != OK_BYTES || LittleEndian.getShort(body, 6) != 0 || LittleEndian.getInt(body, 36) != 0
-            || (LittleEndian.getShort(body, 4) & ~DRY_RUN) != 0) {
-            throw FrameCodec.corrupt("TOPIC_EXT_OK of " + body.length + " bytes, or with unknown flags or reserved bytes set");
+        if (body.length != OK_BYTES
+                || LittleEndian.getShort(body, 6) != 0
+                || LittleEndian.getInt(body, 36) != 0
+                || (LittleEndian.getShort(body, 4) & ~DRY_RUN) != 0) {
+            throw FrameCodec.corrupt(
+                    "TOPIC_EXT_OK of "
+                            + body.length
+                            + " bytes, or with unknown flags or reserved bytes set");
         }
+
         return new TopicExt(
-            LittleEndian.getInt(body, 0),
-            (LittleEndian.getShort(body, 4) & DRY_RUN) != 0,
-            LittleEndian.getLong(body, 8),
-            LittleEndian.getUnsignedInt(body, 16),
-            LittleEndian.getUnsignedInt(body, 20),
-            LittleEndian.getUnsignedInt(body, 24),
-            LittleEndian.getUnsignedInt(body, 28),
-            LittleEndian.getUnsignedInt(body, 32));
+                LittleEndian.getInt(body, 0),
+                (LittleEndian.getShort(body, 4) & DRY_RUN) != 0,
+                LittleEndian.getLong(body, 8),
+                LittleEndian.getUnsignedInt(body, 16),
+                LittleEndian.getUnsignedInt(body, 20),
+                LittleEndian.getUnsignedInt(body, 24),
+                LittleEndian.getUnsignedInt(body, 28),
+                LittleEndian.getUnsignedInt(body, 32));
     }
 
     /** Encodes the {@code TOPIC_EXT_OK}. Tests use it to play a server. */

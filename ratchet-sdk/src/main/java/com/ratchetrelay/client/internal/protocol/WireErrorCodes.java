@@ -9,22 +9,50 @@ public final class WireErrorCodes {
 
     /** The codes 1 to 41 in wire order: index {@code n - 1} holds code {@code n}. */
     private static final ErrorCode[] BY_CODE = {
-        ErrorCode.BAD_REQUEST, ErrorCode.DENIED, ErrorCode.TOPIC_EXISTS, ErrorCode.NO_LEADER,
-        ErrorCode.TOO_MANY_CONNECTIONS, ErrorCode.BUSY, ErrorCode.INTERNAL, ErrorCode.ACL_VERSION,
-        ErrorCode.NOT_FOUND, ErrorCode.LIMIT, ErrorCode.UNKNOWN_TOPIC, ErrorCode.MESSAGE_TOO_LARGE,
-        ErrorCode.TXN_TOO_LARGE, ErrorCode.TXN_ABORTED, ErrorCode.TXN_UNKNOWN, ErrorCode.TXN_COMMITTED,
-        ErrorCode.UNKNOWN_SUBSCRIPTION, ErrorCode.CURSOR_BEHIND_RETENTION, ErrorCode.TOPIC_DELETED,
-        ErrorCode.TOPIC_VERSION, ErrorCode.CONFIRM_REQUIRED, ErrorCode.CONFLICT, ErrorCode.EXT_MISSING,
-        ErrorCode.EXT_UNKNOWN_OP, ErrorCode.EXT_FAILED, ErrorCode.NOT_ACCEPTING,
-        ErrorCode.MEMBER_EXISTS, ErrorCode.NOT_MEMBER, ErrorCode.NOT_CAUGHT_UP,
-        ErrorCode.MEMBER_IS_LEADER, ErrorCode.MEMBER_ID_CONFLICT, ErrorCode.FORMING,
-        ErrorCode.NOT_FORMING, ErrorCode.SELF_NOT_IN_LIST, ErrorCode.FOUND_MISMATCH,
-        ErrorCode.MIN_VOTERS_FLOOR, ErrorCode.MIN_VOTERS_ABOVE, ErrorCode.TXN_GROUPS,
-        ErrorCode.GROUP_EXISTS, ErrorCode.NOT_VOTER, ErrorCode.NO_CANDIDATE,
+        ErrorCode.BAD_REQUEST,
+        ErrorCode.DENIED,
+        ErrorCode.TOPIC_EXISTS,
+        ErrorCode.NO_LEADER,
+        ErrorCode.TOO_MANY_CONNECTIONS,
+        ErrorCode.BUSY,
+        ErrorCode.INTERNAL,
+        ErrorCode.ACL_VERSION,
+        ErrorCode.NOT_FOUND,
+        ErrorCode.LIMIT,
+        ErrorCode.UNKNOWN_TOPIC,
+        ErrorCode.MESSAGE_TOO_LARGE,
+        ErrorCode.TXN_TOO_LARGE,
+        ErrorCode.TXN_ABORTED,
+        ErrorCode.TXN_UNKNOWN,
+        ErrorCode.TXN_COMMITTED,
+        ErrorCode.UNKNOWN_SUBSCRIPTION,
+        ErrorCode.CURSOR_BEHIND_RETENTION,
+        ErrorCode.TOPIC_DELETED,
+        ErrorCode.TOPIC_VERSION,
+        ErrorCode.CONFIRM_REQUIRED,
+        ErrorCode.CONFLICT,
+        ErrorCode.EXT_MISSING,
+        ErrorCode.EXT_UNKNOWN_OP,
+        ErrorCode.EXT_FAILED,
+        ErrorCode.NOT_ACCEPTING,
+        ErrorCode.MEMBER_EXISTS,
+        ErrorCode.NOT_MEMBER,
+        ErrorCode.NOT_CAUGHT_UP,
+        ErrorCode.MEMBER_IS_LEADER,
+        ErrorCode.MEMBER_ID_CONFLICT,
+        ErrorCode.FORMING,
+        ErrorCode.NOT_FORMING,
+        ErrorCode.SELF_NOT_IN_LIST,
+        ErrorCode.FOUND_MISMATCH,
+        ErrorCode.MIN_VOTERS_FLOOR,
+        ErrorCode.MIN_VOTERS_ABOVE,
+        ErrorCode.TXN_GROUPS,
+        ErrorCode.GROUP_EXISTS,
+        ErrorCode.NOT_VOTER,
+        ErrorCode.NO_CANDIDATE,
     };
 
-    private WireErrorCodes() {
-    }
+    private WireErrorCodes() {}
 
     /**
      * The code for a wire number.
@@ -36,6 +64,7 @@ public final class WireErrorCodes {
         if (code >= 1 && code <= BY_CODE.length) {
             return BY_CODE[code - 1];
         }
+
         return ErrorCode.UNKNOWN;
     }
 
@@ -51,6 +80,7 @@ public final class WireErrorCodes {
                 return i + 1;
             }
         }
+
         throw new IllegalArgumentException("no wire number for " + code);
     }
 }

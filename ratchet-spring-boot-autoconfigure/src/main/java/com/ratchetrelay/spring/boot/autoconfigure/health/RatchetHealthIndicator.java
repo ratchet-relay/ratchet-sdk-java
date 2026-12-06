@@ -38,19 +38,25 @@ public class RatchetHealthIndicator extends AbstractHealthIndicator {
     protected void doHealthCheck(Health.Builder builder) {
         ClusterHealth health = client.cluster().health();
         List<Map<String, Object>> nodes = new ArrayList<>();
+
         for (NodeInfo node : health.nodes()) {
             Map<String, Object> details = new LinkedHashMap<>();
             details.put("address", node.address().toString());
             details.put("state", node.health().state().name());
             List<String> reasons = new ArrayList<>();
+
             for (HealthReason reason : node.health().reasons()) {
                 reasons.add(reason.name());
             }
+
             details.put("reasons", reasons);
             details.put("voting", node.isVoting());
             details.put("readOnly", node.isReadOnly());
             nodes.add(details);
         }
-        builder.up().withDetail("worstState", health.worstState().name()).withDetail("nodes", nodes);
+
+        builder.up()
+                .withDetail("worstState", health.worstState().name())
+                .withDetail("nodes", nodes);
     }
 }

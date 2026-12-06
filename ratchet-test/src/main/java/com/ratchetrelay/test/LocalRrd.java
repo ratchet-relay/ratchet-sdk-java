@@ -2,7 +2,6 @@ package com.ratchetrelay.test;
 
 import com.ratchetrelay.client.NodeAddress;
 import com.ratchetrelay.client.TlsConfig;
-
 import java.io.File;
 import java.io.IOException;
 import java.net.InetAddress;
@@ -48,15 +47,19 @@ public final class LocalRrd implements AutoCloseable {
 
     /** The SPIFFE ID of the {@link #clientTls()} certificate; also the bootstrap admin of the server. */
     public static final String CLIENT_ID = "spiffe://example.org/sdk/test";
+
     /** A second trusted client, with no rights until a test grants them. */
     public static final String PEER_ID = "spiffe://example.org/sdk/peer";
+
     private static final String DOMAIN = "example.org";
     private static final long READY_TIMEOUT_MS = 20_000;
 
     /** The folder of this node: its certificate, rr.conf and data. */
     private final Path dir;
+
     /** The folder of the CAs and client certificates: {@link #dir} for a standalone server. */
     private final Path shared;
+
     private final boolean clustered;
     private final String rrd;
     private final String certgen;
@@ -69,7 +72,8 @@ public final class LocalRrd implements AutoCloseable {
     private static final String PROTOBUF = "ratchet.protobuf";
     private static final String SERVER = "ratchet.server";
 
-    private LocalRrd(Map<String, Map<String, String>> settings) throws IOException, InterruptedException {
+    private LocalRrd(Map<String, Map<String, String>> settings)
+            throws IOException, InterruptedException {
         this(null, Files.createTempDirectory("ratchet-it-"), settings);
     }
 
@@ -78,7 +82,8 @@ public final class LocalRrd implements AutoCloseable {
      * {@code dir}, with the CAs and client certificates of {@code shared}, which
      * {@link #prepareShared(Path)} made.
      */
-    LocalRrd(Path shared, Path dir, Map<String, Map<String, String>> settings) throws IOException, InterruptedException {
+    LocalRrd(Path shared, Path dir, Map<String, Map<String, String>> settings)
+            throws IOException, InterruptedException {
         rrd = binary(RRD, "build/rrd");
         certgen = binary(CERTGEN, "build/tools/rr_certgen");
 
@@ -86,16 +91,20 @@ public final class LocalRrd implements AutoCloseable {
         this.shared = shared == null ? dir : shared;
         this.clustered = shared != null;
         port = freePort();
+
         try {
             if (!clustered) {
                 prepareShared(dir);
             }
+
             prepare(settings);
         } catch (IOException | InterruptedException | RuntimeException e) {
             deleteDir();
             throw e;
         }
+
         log = dir.resolve("data/rrd.log");
+
         try {
             launch();
         } catch (IOException | InterruptedException | RuntimeException e) {
@@ -109,10 +118,17 @@ public final class LocalRrd implements AutoCloseable {
         int before = Files.exists(log) ? log().length() : 0;
         // rr_certgen takes long options as --name=VALUE only; rrd (server 97a2b8b) still takes
         // "--config FILE" and "-D DIR" with a space, and not --config=FILE.
-        process = new ProcessBuilder(rrd, "--config", dir.resolve("rr.conf").toString(), "-D", dir.resolve("data").toString())
-            .redirectErrorStream(true)
-            .redirectOutput(ProcessBuilder.Redirect.appendTo(dir.resolve("rrd.out").toFile()))
-            .start();
+        process =
+                new ProcessBuilder(
+                                rrd,
+                                "--config",
+                                dir.resolve("rr.conf").toString(),
+                                "-D",
+                                dir.resolve("data").toString())
+                        .redirectErrorStream(true)
+                        .redirectOutput(
+                                ProcessBuilder.Redirect.appendTo(dir.resolve("rrd.out").toFile()))
+                        .start();
         waitReady(before);
     }
 
@@ -123,6 +139,7 @@ public final class LocalRrd implements AutoCloseable {
      */
     public void stop() throws InterruptedException {
         process.destroy();
+
         if (!process.waitFor(15, TimeUnit.SECONDS)) {
             process.destroyForcibly().waitFor(5, TimeUnit.SECONDS);
         }
@@ -138,9 +155,11 @@ public final class LocalRrd implements AutoCloseable {
     public void wipe() throws IOException, InterruptedException {
         stop();
         Path data = dir.resolve("data");
+
         try (Stream<Path> files = Files.walk(data)) {
             files.sorted(Comparator.reverseOrder()).forEach(p -> p.toFile().delete());
         }
+
         Files.createDirectories(data.resolve("extensions"));
         launch();
     }
@@ -156,6 +175,7 @@ public final class LocalRrd implements AutoCloseable {
         if (process.isAlive()) {
             throw new IllegalStateException("the server is running");
         }
+
         launch();
     }
 
@@ -166,7 +186,8 @@ public final class LocalRrd implements AutoCloseable {
      * @return whether both binaries exist and can be run
      */
     public static boolean isAvailable() {
-        return executable(path(RRD, "build/rrd")) && executable(path(CERTGEN, "build/tools/rr_certgen"));
+        return executable(path(RRD, "build/rrd"))
+                && executable(path(CERTGEN, "build/tools/rr_certgen"));
     }
 
     /**
@@ -183,9 +204,11 @@ public final class LocalRrd implements AutoCloseable {
     /** The path a property names, else the file under ratchet.server, else null. */
     private static String path(String property, String underServer) {
         String path = System.getProperty(property, "");
+
         if (!path.isEmpty()) {
             return path;
         }
+
         String server = System.getProperty(SERVER, "");
         return server.isEmpty() ? null : Path.of(server, underServer).toString();
     }
@@ -197,14 +220,28 @@ public final class LocalRrd implements AutoCloseable {
     /** The path of a binary; throws when it is not set or not there. */
     static String binary(String property, String underServer) {
         String path = path(property, underServer);
+
         if (path == null) {
-            throw new IllegalStateException("no " + new File(underServer).getName() + ": set -D" + property
-                + " to the file, or -D" + SERVER + " to a built server repository");
+            throw new IllegalStateException(
+                    "no "
+                            + new File(underServer).getName()
+                            + ": set -D"
+                            + property
+                            + " to the file, or -D"
+                            + SERVER
+                            + " to a built server repository");
         }
+
         if (!executable(path)) {
-            throw new IllegalStateException("no " + new File(path).getName() + " at " + path
-                + ": build the server, or set -D" + property);
+            throw new IllegalStateException(
+                    "no "
+                            + new File(path).getName()
+                            + " at "
+                            + path
+                            + ": build the server, or set -D"
+                            + property);
         }
+
         return path;
     }
 
@@ -224,17 +261,28 @@ public final class LocalRrd implements AutoCloseable {
         makeCa(root, openssl, "other-clients-ca");
         clientCert(root, certgen, "client", "clients-ca", CLIENT_ID);
         clientCert(root, certgen, "peer", "clients-ca", PEER_ID);
-        clientCert(root, certgen, "stranger", "other-clients-ca", "spiffe://example.org/sdk/stranger");
+        clientCert(
+                root, certgen, "stranger", "other-clients-ca", "spiffe://example.org/sdk/stranger");
     }
 
-    private void prepare(Map<String, Map<String, String>> settings) throws IOException, InterruptedException {
+    private void prepare(Map<String, Map<String, String>> settings)
+            throws IOException, InterruptedException {
         Files.createDirectories(dir.resolve("tls"));
         Files.createDirectories(dir.resolve("data/extensions"));
         writeConf(dir.resolve("rr.conf"), settings);
-        run(dir, certgen, "node", "--host=127.0.0.1", "--port=" + port, "--domain=" + DOMAIN,
-            "--generate-key", "--name=node", "--out-dir=" + dir.resolve("tls"), "--days=1",
-            "--ca-cert=" + shared.resolve("tls/nodes-ca.pem"),
-            "--ca-key=" + shared.resolve("ca/nodes-ca.key"));
+        run(
+                dir,
+                certgen,
+                "node",
+                "--host=127.0.0.1",
+                "--port=" + port,
+                "--domain=" + DOMAIN,
+                "--generate-key",
+                "--name=node",
+                "--out-dir=" + dir.resolve("tls"),
+                "--days=1",
+                "--ca-cert=" + shared.resolve("tls/nodes-ca.pem"),
+                "--ca-key=" + shared.resolve("ca/nodes-ca.key"));
     }
 
     /**
@@ -261,7 +309,8 @@ public final class LocalRrd implements AutoCloseable {
      * @throws IOException           when a certificate cannot be made or the server does not start
      * @throws InterruptedException  when interrupted while waiting for it
      */
-    public static LocalRrd start(Map<String, Map<String, String>> settings) throws IOException, InterruptedException {
+    public static LocalRrd start(Map<String, Map<String, String>> settings)
+            throws IOException, InterruptedException {
         // Before the folder is made, so a missing binary leaves nothing behind.
         binary(RRD, "build/rrd");
         binary(CERTGEN, "build/tools/rr_certgen");
@@ -312,7 +361,8 @@ public final class LocalRrd implements AutoCloseable {
      * @return the TLS configuration
      */
     public TlsConfig clientTls() {
-        return TlsConfig.fromPem(file("client/client.crt"), file("client/client.key"), file("client/server-ca.crt"));
+        return TlsConfig.fromPem(
+                file("client/client.crt"), file("client/client.key"), file("client/server-ca.crt"));
     }
 
     /**
@@ -322,7 +372,8 @@ public final class LocalRrd implements AutoCloseable {
      * @return the TLS configuration
      */
     public TlsConfig peerTls() {
-        return TlsConfig.fromPem(file("client/peer.crt"), file("client/peer.key"), file("client/server-ca.crt"));
+        return TlsConfig.fromPem(
+                file("client/peer.crt"), file("client/peer.key"), file("client/server-ca.crt"));
     }
 
     /**
@@ -332,7 +383,10 @@ public final class LocalRrd implements AutoCloseable {
      * @return the TLS configuration
      */
     public TlsConfig strangerTls() {
-        return TlsConfig.fromPem(file("client/stranger.crt"), file("client/stranger.key"), file("client/server-ca.crt"));
+        return TlsConfig.fromPem(
+                file("client/stranger.crt"),
+                file("client/stranger.key"),
+                file("client/server-ca.crt"));
     }
 
     /**
@@ -364,6 +418,7 @@ public final class LocalRrd implements AutoCloseable {
     @Override
     public void close() throws IOException {
         process.destroy();
+
         try {
             if (!process.waitFor(15, TimeUnit.SECONDS)) {
                 process.destroyForcibly().waitFor(5, TimeUnit.SECONDS);
@@ -372,6 +427,7 @@ public final class LocalRrd implements AutoCloseable {
             process.destroyForcibly();
             Thread.currentThread().interrupt();
         }
+
         deleteDir();
     }
 
@@ -409,64 +465,114 @@ public final class LocalRrd implements AutoCloseable {
         Map<String, String> logging = new LinkedHashMap<>();
         logging.put("level", "info");
         logging.put("format", "text");
-        // A file in the data directory: with stderr the INFO lines, the ready line among them, do not appear.
+        // A file in the data directory: with stderr the INFO lines, the ready line among them, do
+        // not appear.
         logging.put("file", "rrd.log");
         s.put("logging", logging);
+
         for (Map.Entry<String, Map<String, String>> e : extra.entrySet()) {
             s.computeIfAbsent(e.getKey(), k -> new LinkedHashMap<>()).putAll(e.getValue());
         }
+
         StringBuilder text = new StringBuilder();
+
         for (Map.Entry<String, Map<String, String>> section : s.entrySet()) {
             text.append('[').append(section.getKey()).append("]\n");
+
             for (Map.Entry<String, String> kv : section.getValue().entrySet()) {
                 text.append(kv.getKey()).append(" = ").append(kv.getValue()).append('\n');
             }
         }
+
         Files.write(conf, text.toString().getBytes(StandardCharsets.UTF_8));
     }
 
-    private static void makeCa(Path dir, String openssl, String name) throws IOException, InterruptedException {
-        run(dir, openssl, "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes",
-            "-keyout", dir.resolve("ca/" + name + ".key").toString(), "-out", dir.resolve("tls/" + name + ".pem").toString(),
-            "-subj", "/CN=" + name, "-days", "2", "-addext", "basicConstraints=critical,CA:TRUE,pathlen:0",
-            "-addext", "keyUsage=critical,keyCertSign,cRLSign");
-        Files.setPosixFilePermissions(dir.resolve("ca/" + name + ".key"), PosixFilePermissions.fromString("rw-------"));
+    private static void makeCa(Path dir, String openssl, String name)
+            throws IOException, InterruptedException {
+        run(
+                dir,
+                openssl,
+                "req",
+                "-x509",
+                "-newkey",
+                "ec",
+                "-pkeyopt",
+                "ec_paramgen_curve:P-256",
+                "-nodes",
+                "-keyout",
+                dir.resolve("ca/" + name + ".key").toString(),
+                "-out",
+                dir.resolve("tls/" + name + ".pem").toString(),
+                "-subj",
+                "/CN=" + name,
+                "-days",
+                "2",
+                "-addext",
+                "basicConstraints=critical,CA:TRUE,pathlen:0",
+                "-addext",
+                "keyUsage=critical,keyCertSign,cRLSign");
+        Files.setPosixFilePermissions(
+                dir.resolve("ca/" + name + ".key"), PosixFilePermissions.fromString("rw-------"));
     }
 
     private static void clientCert(Path dir, String certgen, String name, String ca, String id)
-        throws IOException, InterruptedException {
-        run(dir, certgen, "--spiffe-id=" + id, "--generate-key", "--name=" + name,
-            "--out-dir=" + dir.resolve("client"), "--days=1", "--ca-cert=" + dir.resolve("tls/" + ca + ".pem"),
-            "--ca-key=" + dir.resolve("ca/" + ca + ".key"), "--server-ca=" + dir.resolve("tls/nodes-ca.pem"), "--force");
+            throws IOException, InterruptedException {
+        run(
+                dir,
+                certgen,
+                "--spiffe-id=" + id,
+                "--generate-key",
+                "--name=" + name,
+                "--out-dir=" + dir.resolve("client"),
+                "--days=1",
+                "--ca-cert=" + dir.resolve("tls/" + ca + ".pem"),
+                "--ca-key=" + dir.resolve("ca/" + ca + ".key"),
+                "--server-ca=" + dir.resolve("tls/nodes-ca.pem"),
+                "--force");
     }
 
     private static void run(Path dir, String... command) throws IOException, InterruptedException {
         List<String> cmd = new ArrayList<>(List.of(command));
         Path out = Files.createTempFile(dir, "cmd-", ".out");
-        Process p = new ProcessBuilder(cmd).redirectErrorStream(true).redirectOutput(out.toFile()).start();
+        Process p =
+                new ProcessBuilder(cmd)
+                        .redirectErrorStream(true)
+                        .redirectOutput(out.toFile())
+                        .start();
+
         if (!p.waitFor(30, TimeUnit.SECONDS) || p.exitValue() != 0) {
             p.destroyForcibly();
-            throw new IOException(String.join(" ", cmd) + " failed:\n"
-                + new String(Files.readAllBytes(out), StandardCharsets.UTF_8));
+            throw new IOException(
+                    String.join(" ", cmd)
+                            + " failed:\n"
+                            + new String(Files.readAllBytes(out), StandardCharsets.UTF_8));
         }
     }
 
     private void waitReady(int logFrom) throws IOException, InterruptedException {
         long deadline = System.currentTimeMillis() + READY_TIMEOUT_MS;
+
         while (System.currentTimeMillis() < deadline) {
             if (!process.isAlive()) {
-                throw new IOException("rrd exited with " + process.exitValue() + ":\n" + log() + output());
+                throw new IOException(
+                        "rrd exited with " + process.exitValue() + ":\n" + log() + output());
             }
-            // Clustered: "rrd ready, node links on ...". Standalone: "Ratchet Relay Server (rrd) ready, standalone, ...".
+
+            // Clustered: "rrd ready, node links on ...". Standalone: "Ratchet Relay Server (rrd)
+            // ready, standalone, ...".
             String all = log();
             String text = all.length() > logFrom ? all.substring(logFrom) : "";
+
             if (text.contains("rrd ready") || text.contains("(rrd) ready")) {
                 return;
             }
+
             Thread.sleep(50);
         }
+
         process.destroyForcibly();
-        throw new IOException("rrd was not ready in " + READY_TIMEOUT_MS + " ms:\n" + log() + output());
+        throw new IOException(
+                "rrd was not ready in " + READY_TIMEOUT_MS + " ms:\n" + log() + output());
     }
 
     private static int freePort() throws IOException {
@@ -483,11 +589,18 @@ public final class LocalRrd implements AutoCloseable {
      */
     public static Map<String, Map<String, String>> withProtobuf() {
         String so = path(PROTOBUF, "build/src/extension/rr_protobuf/rr_protobuf.so");
+
         if (so == null || !new File(so).isFile()) {
-            throw new IllegalStateException("no rr_protobuf.so" + (so == null ? "" : " at " + so)
-                + ": build the server, or set -D" + PROTOBUF + " to the file, or -D" + SERVER
-                + " to a built server repository");
+            throw new IllegalStateException(
+                    "no rr_protobuf.so"
+                            + (so == null ? "" : " at " + so)
+                            + ": build the server, or set -D"
+                            + PROTOBUF
+                            + " to the file, or -D"
+                            + SERVER
+                            + " to a built server repository");
         }
+
         return settings("extensions", "extension", new File(so).getAbsolutePath());
     }
 
@@ -499,10 +612,12 @@ public final class LocalRrd implements AutoCloseable {
      */
     public static Map<String, Map<String, String>> settings(String... sectionKeyValue) {
         Map<String, Map<String, String>> out = new LinkedHashMap<>();
+
         for (int i = 0; i + 2 < sectionKeyValue.length + 1; i += 3) {
-            out.computeIfAbsent(sectionKeyValue[i], k -> new LinkedHashMap<>()).put(sectionKeyValue[i + 1], sectionKeyValue[i + 2]);
+            out.computeIfAbsent(sectionKeyValue[i], k -> new LinkedHashMap<>())
+                    .put(sectionKeyValue[i + 1], sectionKeyValue[i + 2]);
         }
+
         return out;
     }
-
 }

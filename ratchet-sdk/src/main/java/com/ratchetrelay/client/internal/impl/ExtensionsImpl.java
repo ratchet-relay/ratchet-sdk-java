@@ -7,7 +7,6 @@ import com.ratchetrelay.client.internal.protocol.ExtCommand;
 import com.ratchetrelay.client.internal.protocol.FrameType;
 import com.ratchetrelay.client.internal.protocol.Names;
 import com.ratchetrelay.client.internal.routing.Router;
-
 import java.util.Objects;
 
 /**
@@ -44,13 +43,23 @@ final class ExtensionsImpl implements Extensions {
         Names.extensionName(extension);
         ExtCommand.opName(op);
         Objects.requireNonNull(body, "body");
+
         if (body.length > ExtCommand.BODY_MAX) {
-            throw new IllegalArgumentException("an extension request takes at most " + ExtCommand.BODY_MAX
-                + " bytes, not " + body.length);
+            throw new IllegalArgumentException(
+                    "an extension request takes at most "
+                            + ExtCommand.BODY_MAX
+                            + " bytes, not "
+                            + body.length);
         }
+
         String what = extension + " " + op + (topic.isEmpty() ? "" : " on topic '" + topic + "'");
-        Router.Reply reply = router.call(Router.Route.CLUSTER_LEADER, what, FrameType.EXT_COMMAND,
-            id -> ExtCommand.encodeRequest(id, extension, op, topic, body), FrameType.EXT_COMMAND_OK);
+        Router.Reply reply =
+                router.call(
+                        Router.Route.CLUSTER_LEADER,
+                        what,
+                        FrameType.EXT_COMMAND,
+                        id -> ExtCommand.encodeRequest(id, extension, op, topic, body),
+                        FrameType.EXT_COMMAND_OK);
         ExtCommand c = ExtCommand.decode(reply.body());
         return Values.extensionReply().create(c.code(), c.text(), c.reply());
     }

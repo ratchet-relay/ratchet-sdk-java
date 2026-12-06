@@ -30,13 +30,16 @@ import org.springframework.util.backoff.FixedBackOff;
 class DefaultRatchetListenerContainerTest {
 
     private final FakeClient fake = new FakeClient();
-    private final List<RatchetListenerStoppedEvent> events = Collections.synchronizedList(new ArrayList<>());
+    private final List<RatchetListenerStoppedEvent> events =
+            Collections.synchronizedList(new ArrayList<>());
     private final List<String> received = Collections.synchronizedList(new ArrayList<>());
     private DefaultRatchetListenerContainer container;
 
     private DefaultRatchetListenerContainer container(ContainerProperties properties) {
-        container = new DefaultRatchetListenerContainer(fake.client(), "orders", "billing", properties);
-        container.setApplicationEventPublisher(event -> events.add((RatchetListenerStoppedEvent) event));
+        container =
+                new DefaultRatchetListenerContainer(fake.client(), "orders", "billing", properties);
+        container.setApplicationEventPublisher(
+                event -> events.add((RatchetListenerStoppedEvent) event));
         return container;
     }
 
@@ -67,10 +70,13 @@ class DefaultRatchetListenerContainerTest {
     @Test
     void callsTheListenerInOrderOnOneThreadThenAcksTheBatch() {
         Set<String> threads = ConcurrentHashMap.newKeySet();
-        container().setupMessageListener((DeliveryListener) d -> {
-            threads.add(Thread.currentThread().getName());
-            received.add(text(d));
-        });
+        container()
+                .setupMessageListener(
+                        (DeliveryListener)
+                                d -> {
+                                    threads.add(Thread.currentThread().getName());
+                                    received.add(text(d));
+                                });
         container.start();
         assertThat(container.isRunning()).isTrue();
         FakeSubscription sub = subscription();
@@ -79,7 +85,10 @@ class DefaultRatchetListenerContainerTest {
         Wait.until(() -> sub.acks.size() == 2, "two acks");
         assertThat(received).containsExactly("a", "b", "c", "d");
         assertThat(sub.acks).containsExactly(3L, 4L);
-        assertThat(threads).singleElement().asString().startsWith("ratchet-listener-orders/billing-");
+        assertThat(threads)
+                .singleElement()
+                .asString()
+                .startsWith("ratchet-listener-orders/billing-");
         assertThat(fake.calls).contains("subscribe orders/billing");
     }
 
@@ -87,12 +96,15 @@ class DefaultRatchetListenerContainerTest {
     void retriesInPlaceThenGoesOn() {
         AtomicInteger calls = new AtomicInteger();
         container().setErrorHandler(retries(2, DeliveryRecoverers.STOP));
-        container.setupMessageListener((DeliveryListener) d -> {
-            if (calls.incrementAndGet() < 3) {
-                throw new IllegalStateException("not yet");
-            }
-            received.add(text(d));
-        });
+        container.setupMessageListener(
+                (DeliveryListener)
+                        d -> {
+                            if (calls.incrementAndGet() < 3) {
+                                throw new IllegalStateException("not yet");
+                            }
+
+                            received.add(text(d));
+                        });
         container.start();
         FakeSubscription sub = subscription();
         sub.push(1, "a");
@@ -106,10 +118,12 @@ class DefaultRatchetListenerContainerTest {
     void stopsWithoutAckingWhenTheRetriesAreUsedUp() {
         AtomicInteger calls = new AtomicInteger();
         container().setErrorHandler(retries(2, DeliveryRecoverers.STOP));
-        container.setupMessageListener((DeliveryListener) d -> {
-            calls.incrementAndGet();
-            throw new IllegalStateException("broken");
-        });
+        container.setupMessageListener(
+                (DeliveryListener)
+                        d -> {
+                            calls.incrementAndGet();
+                            throw new IllegalStateException("broken");
+                        });
         container.start();
         FakeSubscription sub = subscription();
         sub.push(1, "a", "b");
@@ -127,12 +141,15 @@ class DefaultRatchetListenerContainerTest {
     @Test
     void skipsWithTheSkipRecovererAndAcks() {
         container().setErrorHandler(retries(1, DeliveryRecoverers.SKIP));
-        container.setupMessageListener((DeliveryListener) d -> {
-            if (text(d).equals("bad")) {
-                throw new IllegalStateException("bad value");
-            }
-            received.add(text(d));
-        });
+        container.setupMessageListener(
+                (DeliveryListener)
+                        d -> {
+                            if (text(d).equals("bad")) {
+                                throw new IllegalStateException("bad value");
+                            }
+
+                            received.add(text(d));
+                        });
         container.start();
         FakeSubscription sub = subscription();
         sub.push(1, "a", "bad", "c");
@@ -145,10 +162,12 @@ class DefaultRatchetListenerContainerTest {
     void doesNotRetryAConversionFailure() {
         AtomicInteger calls = new AtomicInteger();
         container().setErrorHandler(retries(5, DeliveryRecoverers.STOP));
-        container.setupMessageListener((DeliveryListener) d -> {
-            calls.incrementAndGet();
-            throw new MessageConversionException("not JSON");
-        });
+        container.setupMessageListener(
+                (DeliveryListener)
+                        d -> {
+                            calls.incrementAndGet();
+                            throw new MessageConversionException("not JSON");
+                        });
         container.start();
         subscription().push(1, "a");
         Wait.until(() -> !container.isRunning(), "stop");
@@ -158,9 +177,11 @@ class DefaultRatchetListenerContainerTest {
     @Test
     void aRecovererThatAnswersRetryStops() {
         container().setErrorHandler(retries(0, failure -> ErrorDecision.RETRY));
-        container.setupMessageListener((DeliveryListener) d -> {
-            throw new IllegalStateException("broken");
-        });
+        container.setupMessageListener(
+                (DeliveryListener)
+                        d -> {
+                            throw new IllegalStateException("broken");
+                        });
         container.start();
         subscription().push(1, "a");
         Wait.until(() -> !container.isRunning(), "stop");
@@ -169,12 +190,15 @@ class DefaultRatchetListenerContainerTest {
 
     @Test
     void anErrorHandlerThatThrowsStops() {
-        container().setErrorHandler(failure -> {
-            throw new IllegalArgumentException("handler broke");
-        });
-        container.setupMessageListener((DeliveryListener) d -> {
-            throw new IllegalStateException("broken");
-        });
+        container()
+                .setErrorHandler(failure -> {
+                    throw new IllegalArgumentException("handler broke");
+                });
+        container.setupMessageListener(
+                (DeliveryListener)
+                        d -> {
+                            throw new IllegalStateException("broken");
+                        });
         container.start();
         subscription().push(1, "a");
         Wait.until(() -> !container.isRunning(), "stop");
@@ -184,10 +208,13 @@ class DefaultRatchetListenerContainerTest {
     @Test
     void batchListenerGetsTheBatchAndTheContainerAcks() {
         List<Integer> sizes = Collections.synchronizedList(new ArrayList<>());
-        container().setupMessageListener((BatchListener) (deliveries, ack) -> {
-            assertThat(ack).isNull();
-            sizes.add(deliveries.size());
-        });
+        container()
+                .setupMessageListener(
+                        (BatchListener)
+                                (deliveries, ack) -> {
+                                    assertThat(ack).isNull();
+                                    sizes.add(deliveries.size());
+                                });
         container.start();
         FakeSubscription sub = subscription();
         sub.push(1, "a", "b", "c");
@@ -200,12 +227,15 @@ class DefaultRatchetListenerContainerTest {
     void batchListenerFailureRetriesTheWholeBatch() {
         List<Integer> sizes = Collections.synchronizedList(new ArrayList<>());
         container().setErrorHandler(retries(1, DeliveryRecoverers.STOP));
-        container.setupMessageListener((BatchListener) (deliveries, ack) -> {
-            sizes.add(deliveries.size());
-            if (sizes.size() == 1) {
-                throw new IllegalStateException("first try");
-            }
-        });
+        container.setupMessageListener(
+                (BatchListener)
+                        (deliveries, ack) -> {
+                            sizes.add(deliveries.size());
+
+                            if (sizes.size() == 1) {
+                                throw new IllegalStateException("first try");
+                            }
+                        });
         container.start();
         FakeSubscription sub = subscription();
         sub.push(1, "a", "b");
@@ -218,12 +248,16 @@ class DefaultRatchetListenerContainerTest {
         ContainerProperties properties = new ContainerProperties();
         properties.setAckMode(AckMode.MANUAL);
         CountDownLatch handled = new CountDownLatch(2);
-        container(properties).setupMessageListener((BatchListener) (deliveries, ack) -> {
-            if (text(deliveries.get(0)).equals("ack")) {
-                ack.acknowledge();
-            }
-            handled.countDown();
-        });
+        container(properties)
+                .setupMessageListener(
+                        (BatchListener)
+                                (deliveries, ack) -> {
+                                    if (text(deliveries.get(0)).equals("ack")) {
+                                        ack.acknowledge();
+                                    }
+
+                                    handled.countDown();
+                                });
         container.start();
         FakeSubscription sub = subscription();
         sub.push(1, "no");
@@ -237,18 +271,22 @@ class DefaultRatchetListenerContainerTest {
     void refusesSettingsThatDoNotSuitTheListener() {
         ContainerProperties manual = new ContainerProperties();
         manual.setAckMode(AckMode.MANUAL);
-        assertThatThrownBy(() -> container(manual).setupMessageListener((DeliveryListener) d -> { }))
-            .isInstanceOf(IllegalStateException.class).hasMessageContaining("MANUAL");
+        assertThatThrownBy(() -> container(manual).setupMessageListener((DeliveryListener) d -> {}))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("MANUAL");
 
         ContainerProperties concurrent = new ContainerProperties();
         concurrent.setDeliveryConcurrency(2);
-        assertThatThrownBy(() -> container(concurrent).setupMessageListener((BatchListener) (d, a) -> { }))
-            .isInstanceOf(IllegalStateException.class).hasMessageContaining("delivery concurrency");
+        assertThatThrownBy(() ->
+                        container(concurrent).setupMessageListener((BatchListener) (d, a) -> {}))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("delivery concurrency");
 
         assertThatThrownBy(() -> container().setupMessageListener("not a listener"))
-            .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> container().start()).isInstanceOf(IllegalStateException.class)
-            .hasMessageContaining("no listener");
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> container().start())
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("no listener");
         container = null;
     }
 
@@ -259,18 +297,23 @@ class DefaultRatchetListenerContainerTest {
         AtomicInteger running = new AtomicInteger();
         AtomicInteger most = new AtomicInteger();
         Set<String> threads = ConcurrentHashMap.newKeySet();
-        container(properties).setupMessageListener((DeliveryListener) d -> {
-            int now = running.incrementAndGet();
-            most.accumulateAndGet(now, Math::max);
-            threads.add(Thread.currentThread().getName());
-            try {
-                Thread.sleep(50);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            }
-            received.add(text(d));
-            running.decrementAndGet();
-        });
+        container(properties)
+                .setupMessageListener(
+                        (DeliveryListener)
+                                d -> {
+                                    int now = running.incrementAndGet();
+                                    most.accumulateAndGet(now, Math::max);
+                                    threads.add(Thread.currentThread().getName());
+
+                                    try {
+                                        Thread.sleep(50);
+                                    } catch (InterruptedException e) {
+                                        Thread.currentThread().interrupt();
+                                    }
+
+                                    received.add(text(d));
+                                    running.decrementAndGet();
+                                });
         container.start();
         FakeSubscription sub = subscription();
         sub.push(1, "a", "b", "c", "d", "e", "f", "g", "h", "i");
@@ -287,17 +330,21 @@ class DefaultRatchetListenerContainerTest {
         properties.setDeliveryConcurrency(2);
         AtomicInteger calls = new AtomicInteger();
         container(properties).setErrorHandler(retries(0, DeliveryRecoverers.STOP));
-        container.setupMessageListener((DeliveryListener) d -> {
-            calls.incrementAndGet();
-            if (text(d).equals("bad")) {
-                throw new IllegalStateException("bad value");
-            }
-            try {
-                Thread.sleep(300);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            }
-        });
+        container.setupMessageListener(
+                (DeliveryListener)
+                        d -> {
+                            calls.incrementAndGet();
+
+                            if (text(d).equals("bad")) {
+                                throw new IllegalStateException("bad value");
+                            }
+
+                            try {
+                                Thread.sleep(300);
+                            } catch (InterruptedException e) {
+                                Thread.currentThread().interrupt();
+                            }
+                        });
         container.start();
         FakeSubscription sub = subscription();
         sub.push(1, "bad", "slow", "x", "y", "z");
@@ -309,27 +356,33 @@ class DefaultRatchetListenerContainerTest {
 
     @Test
     void anEndedSubscriptionStopsTheContainer() {
-        container().setupMessageListener((DeliveryListener) d -> { });
+        container().setupMessageListener((DeliveryListener) d -> {});
         container.start();
         subscription().end();
         Wait.until(() -> !container.isRunning(), "stop");
         assertThat(container.getStopCause()).get().isInstanceOf(SubscriptionEndedException.class);
         Wait.until(() -> events.size() == 1, "event");
-        assertThat(events.get(0).getReason()).isEqualTo(RatchetListenerStoppedEvent.Reason.SUBSCRIPTION_ENDED);
+        assertThat(events.get(0).getReason())
+                .isEqualTo(RatchetListenerStoppedEvent.Reason.SUBSCRIPTION_ENDED);
     }
 
     @Test
     void stopLetsTheBatchInHandFinishAndAcksIt() throws Exception {
         CountDownLatch started = new CountDownLatch(1);
-        container().setupMessageListener((DeliveryListener) d -> {
-            started.countDown();
-            try {
-                Thread.sleep(200);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            }
-            received.add(text(d));
-        });
+        container()
+                .setupMessageListener(
+                        (DeliveryListener)
+                                d -> {
+                                    started.countDown();
+
+                                    try {
+                                        Thread.sleep(200);
+                                    } catch (InterruptedException e) {
+                                        Thread.currentThread().interrupt();
+                                    }
+
+                                    received.add(text(d));
+                                });
         container.start();
         FakeSubscription sub = subscription();
         sub.push(1, "a", "b");
@@ -340,13 +393,15 @@ class DefaultRatchetListenerContainerTest {
         assertThat(sub.isClosed()).isTrue();
         assertThat(container.isRunning()).isFalse();
         assertThat(container.getStopCause()).isEmpty();
-        assertThat(events).singleElement().extracting(RatchetListenerStoppedEvent::getReason)
-            .isEqualTo(RatchetListenerStoppedEvent.Reason.NORMAL);
+        assertThat(events)
+                .singleElement()
+                .extracting(RatchetListenerStoppedEvent::getReason)
+                .isEqualTo(RatchetListenerStoppedEvent.Reason.NORMAL);
     }
 
     @Test
     void stopWakesAnIdleTake() {
-        container().setupMessageListener((DeliveryListener) d -> { });
+        container().setupMessageListener((DeliveryListener) d -> {});
         container.start();
         FakeSubscription sub = subscription();
         long start = System.nanoTime();
@@ -358,11 +413,16 @@ class DefaultRatchetListenerContainerTest {
     @Test
     void stopWakesTheBackoffSleepAndDoesNotAck() throws Exception {
         CountDownLatch failed = new CountDownLatch(1);
-        container().setErrorHandler(new DefaultRatchetErrorHandler(DeliveryRecoverers.STOP, new FixedBackOff(60_000, 3)));
-        container.setupMessageListener((DeliveryListener) d -> {
-            failed.countDown();
-            throw new IllegalStateException("broken");
-        });
+        container()
+                .setErrorHandler(
+                        new DefaultRatchetErrorHandler(
+                                DeliveryRecoverers.STOP, new FixedBackOff(60_000, 3)));
+        container.setupMessageListener(
+                (DeliveryListener)
+                        d -> {
+                            failed.countDown();
+                            throw new IllegalStateException("broken");
+                        });
         container.start();
         FakeSubscription sub = subscription();
         sub.push(1, "a");
@@ -373,8 +433,9 @@ class DefaultRatchetListenerContainerTest {
         assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(5));
         assertThat(sub.acks).isEmpty();
         assertThat(container.getStopCause()).isEmpty();
-        assertThat(events).extracting(RatchetListenerStoppedEvent::getReason)
-            .containsExactly(RatchetListenerStoppedEvent.Reason.NORMAL);
+        assertThat(events)
+                .extracting(RatchetListenerStoppedEvent::getReason)
+                .containsExactly(RatchetListenerStoppedEvent.Reason.NORMAL);
     }
 
     @Test
@@ -383,16 +444,20 @@ class DefaultRatchetListenerContainerTest {
         properties.setShutdownTimeout(Duration.ofMillis(200));
         CountDownLatch started = new CountDownLatch(1);
         AtomicInteger interrupted = new AtomicInteger();
-        container(properties).setupMessageListener((DeliveryListener) d -> {
-            started.countDown();
-            try {
-                Thread.sleep(60_000);
-            } catch (InterruptedException e) {
-                interrupted.incrementAndGet();
-                Thread.currentThread().interrupt();
-                throw new IllegalStateException("interrupted");
-            }
-        });
+        container(properties)
+                .setupMessageListener(
+                        (DeliveryListener)
+                                d -> {
+                                    started.countDown();
+
+                                    try {
+                                        Thread.sleep(60_000);
+                                    } catch (InterruptedException e) {
+                                        interrupted.incrementAndGet();
+                                        Thread.currentThread().interrupt();
+                                        throw new IllegalStateException("interrupted");
+                                    }
+                                });
         container.start();
         FakeSubscription sub = subscription();
         sub.push(1, "a");
@@ -408,12 +473,14 @@ class DefaultRatchetListenerContainerTest {
     @Test
     void triesTheSubscribeAgainWhileNoNodeAnswers() {
         AtomicInteger tries = new AtomicInteger();
-        fake.subscribe = (topic, name) -> {
-            if (tries.incrementAndGet() < 3) {
-                throw new ConnectionException("no node answers");
-            }
-            return new FakeSubscription(topic, name);
-        };
+        fake.subscribe =
+                (topic, name) -> {
+                    if (tries.incrementAndGet() < 3) {
+                        throw new ConnectionException("no node answers");
+                    }
+
+                    return new FakeSubscription(topic, name);
+                };
         container().setupMessageListener((DeliveryListener) d -> received.add(text(d)));
         container.start();
         FakeSubscription sub = subscription();
@@ -425,10 +492,11 @@ class DefaultRatchetListenerContainerTest {
 
     @Test
     void aRefusedSubscribeStopsTheContainer() {
-        fake.subscribe = (topic, name) -> {
-            throw new ServerException(ErrorCode.DENIED, 2, "subscribe");
-        };
-        container().setupMessageListener((DeliveryListener) d -> { });
+        fake.subscribe =
+                (topic, name) -> {
+                    throw new ServerException(ErrorCode.DENIED, 2, "subscribe");
+                };
+        container().setupMessageListener((DeliveryListener) d -> {});
         container.start();
         Wait.until(() -> !container.isRunning(), "stop");
         assertThat(container.getStopCause()).get().isInstanceOf(ServerException.class);
@@ -440,12 +508,15 @@ class DefaultRatchetListenerContainerTest {
     void aRestartClearsTheStopCauseAndResumes() {
         AtomicInteger calls = new AtomicInteger();
         container().setErrorHandler(retries(0, DeliveryRecoverers.STOP));
-        container.setupMessageListener((DeliveryListener) d -> {
-            if (calls.incrementAndGet() == 1) {
-                throw new IllegalStateException("first");
-            }
-            received.add(text(d));
-        });
+        container.setupMessageListener(
+                (DeliveryListener)
+                        d -> {
+                            if (calls.incrementAndGet() == 1) {
+                                throw new IllegalStateException("first");
+                            }
+
+                            received.add(text(d));
+                        });
         container.start();
         subscription().push(1, "a");
         Wait.until(() -> !container.isRunning(), "stop");
@@ -473,7 +544,7 @@ class DefaultRatchetListenerContainerTest {
 
     @Test
     void aSecondStartOrStopDoesNothing() {
-        container().setupMessageListener((DeliveryListener) d -> { });
+        container().setupMessageListener((DeliveryListener) d -> {});
         container.start();
         container.start();
         subscription();

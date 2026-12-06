@@ -18,7 +18,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
-
 import org.junit.jupiter.api.Test;
 
 /**
@@ -40,17 +39,25 @@ class MessagingValuesTest {
 
     private static List<Vector> vectors() throws IOException {
         List<Vector> out = new ArrayList<>();
-        try (InputStream in = MessagingValuesTest.class.getResourceAsStream("message-id-vectors.txt")) {
-            BufferedReader r = new BufferedReader(new InputStreamReader(in, StandardCharsets.US_ASCII));
+
+        try (InputStream in =
+                MessagingValuesTest.class.getResourceAsStream("message-id-vectors.txt")) {
+            BufferedReader r =
+                    new BufferedReader(new InputStreamReader(in, StandardCharsets.US_ASCII));
             String line;
+
             while ((line = r.readLine()) != null) {
                 if (line.isEmpty() || line.startsWith("#")) {
                     continue;
                 }
+
                 int space = line.indexOf(' ');
-                out.add(new Vector(line.substring(0, space), jsonStrings(line.substring(space + 1))));
+                out.add(
+                        new Vector(
+                                line.substring(0, space), jsonStrings(line.substring(space + 1))));
             }
         }
+
         return out;
     }
 
@@ -58,17 +65,22 @@ class MessagingValuesTest {
     private static String[] jsonStrings(String json) {
         List<String> out = new ArrayList<>();
         int i = 1;
+
         while (json.charAt(i) != ']') {
             if (json.charAt(i) == ',' || json.charAt(i) == ' ') {
                 i++;
                 continue;
             }
+
             StringBuilder b = new StringBuilder();
             i++; // the opening quote
+
             while (json.charAt(i) != '"') {
                 char c = json.charAt(i);
+
                 if (c == '\\') {
                     char e = json.charAt(i + 1);
+
                     if (e == 'u') {
                         b.append((char) Integer.parseInt(json.substring(i + 2, i + 6), 16));
                         i += 6;
@@ -81,9 +93,11 @@ class MessagingValuesTest {
                     i++;
                 }
             }
+
             i++; // the closing quote
             out.add(b.toString());
         }
+
         return out.toArray(new String[0]);
     }
 
@@ -92,6 +106,7 @@ class MessagingValuesTest {
         List<Vector> vectors = vectors();
         assertEquals(10, vectors.size());
         Set<String> ids = new HashSet<>();
+
         for (Vector v : vectors) {
             MessageId id = MessageId.from(v.parts);
             assertEquals(v.id, id.toString(), String.join("|", v.parts));
@@ -100,6 +115,7 @@ class MessagingValuesTest {
             assertEquals(2, u.variant());
             ids.add(id.toString());
         }
+
         assertEquals(vectors.size(), ids.size(), "every vector has its own id");
     }
 
@@ -169,19 +185,31 @@ class MessagingValuesTest {
     void transactionIdText() {
         TransactionId t = TransactionId.parse("020000800807060504030201");
         assertEquals("020000800807060504030201", t.toString());
-        assertEquals(t, TransactionId.parse("020000800807060504030201".toUpperCase(java.util.Locale.ROOT)));
+        assertEquals(
+                t,
+                TransactionId.parse("020000800807060504030201".toUpperCase(java.util.Locale.ROOT)));
         assertEquals(t.hashCode(), TransactionId.parse("020000800807060504030201").hashCode());
         assertNotEquals(t, TransactionId.parse("020000800807060504030202"));
-        assertThrows(IllegalArgumentException.class, () -> TransactionId.parse("02000080080706050403020"));
-        assertThrows(IllegalArgumentException.class, () -> TransactionId.parse("0200008008070605040302g1"));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> TransactionId.parse("02000080080706050403020"));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> TransactionId.parse("0200008008070605040302g1"));
         // Group 0, or log index 0, names no prepared transaction.
-        assertThrows(IllegalArgumentException.class, () -> TransactionId.parse("000000000807060504030201"));
-        assertThrows(IllegalArgumentException.class, () -> TransactionId.parse("020000800000000000000000"));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> TransactionId.parse("000000000807060504030201"));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> TransactionId.parse("020000800000000000000000"));
         assertThrows(NullPointerException.class, () -> TransactionId.parse(null));
     }
 
     @Test
     void publishResultValues() {
-        assertArrayEquals(new PublishResult[] {PublishResult.PUBLISHED, PublishResult.DUPLICATE}, PublishResult.values());
+        assertArrayEquals(
+                new PublishResult[] {PublishResult.PUBLISHED, PublishResult.DUPLICATE},
+                PublishResult.values());
     }
 }

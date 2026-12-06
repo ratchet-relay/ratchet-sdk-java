@@ -1,7 +1,6 @@
 package com.ratchetrelay.client;
 
 import com.ratchetrelay.client.internal.impl.Values;
-
 import java.time.Duration;
 
 /**
@@ -19,8 +18,12 @@ public final class ServerLimits {
     private final long transactionMaxMessages;
     private final Duration transactionTimeout;
 
-    private ServerLimits(long maxMessageBytes, long maxFrameBytes, long transactionMaxBytes,
-                         long transactionMaxMessages, Duration transactionTimeout) {
+    private ServerLimits(
+            long maxMessageBytes,
+            long maxFrameBytes,
+            long transactionMaxBytes,
+            long transactionMaxMessages,
+            Duration transactionTimeout) {
         this.maxMessageBytes = maxMessageBytes;
         this.maxFrameBytes = maxFrameBytes;
         this.transactionMaxBytes = transactionMaxBytes;
@@ -78,14 +81,17 @@ public final class ServerLimits {
         if (this == o) {
             return true;
         }
+
         if (!(o instanceof ServerLimits)) {
             return false;
         }
+
         ServerLimits other = (ServerLimits) o;
-        return maxMessageBytes == other.maxMessageBytes && maxFrameBytes == other.maxFrameBytes
-            && transactionMaxBytes == other.transactionMaxBytes
-            && transactionMaxMessages == other.transactionMaxMessages
-            && transactionTimeout.equals(other.transactionTimeout);
+        return maxMessageBytes == other.maxMessageBytes
+                && maxFrameBytes == other.maxFrameBytes
+                && transactionMaxBytes == other.transactionMaxBytes
+                && transactionMaxMessages == other.transactionMaxMessages
+                && transactionTimeout.equals(other.transactionTimeout);
     }
 
     @Override
@@ -99,8 +105,16 @@ public final class ServerLimits {
 
     @Override
     public String toString() {
-        return "ServerLimits{maxMessageBytes=" + maxMessageBytes + ", maxFrameBytes=" + maxFrameBytes
-            + ", transactionMaxBytes=" + transactionMaxBytes + ", transactionMaxMessages=" + transactionMaxMessages
-            + ", transactionTimeout=" + transactionTimeout + "}";
+        return "ServerLimits{maxMessageBytes="
+                + maxMessageBytes
+                + ", maxFrameBytes="
+                + maxFrameBytes
+                + ", transactionMaxBytes="
+                + transactionMaxBytes
+                + ", transactionMaxMessages="
+                + transactionMaxMessages
+                + ", transactionTimeout="
+                + transactionTimeout
+                + "}";
     }
 }

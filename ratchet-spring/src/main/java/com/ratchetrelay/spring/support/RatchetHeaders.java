@@ -40,6 +40,5 @@ public final class RatchetHeaders {
      */
     public static final String ACKNOWLEDGMENT = "ratchet_acknowledgment";
 
-    private RatchetHeaders() {
-    }
+    private RatchetHeaders() {}
 }

@@ -2,7 +2,6 @@ package com.ratchetrelay.client.internal.net;
 
 import com.ratchetrelay.client.NodeAddress;
 import com.ratchetrelay.client.exception.TlsException;
-
 import java.security.cert.CertificateParsingException;
 import java.security.cert.X509Certificate;
 import java.util.ArrayList;
@@ -21,8 +20,10 @@ public final class ServerIdentity {
 
     private static final String SPIFFE = "spiffe://";
     private static final String NODE_PATH = "/node/";
+
     /** The longest SPIFFE ID the SPIFFE specification allows. */
     private static final int SPIFFE_MAX = 2048;
+
     /** The subjectAltName type of a URI (RFC 5280). */
     private static final int SAN_URI = 6;
 
@@ -54,17 +55,26 @@ public final class ServerIdentity {
      */
     public static ServerIdentity pattern(String pattern) {
         Objects.requireNonNull(pattern, "pattern");
+
         if (!pattern.startsWith(SPIFFE) || pattern.length() > SPIFFE_MAX) {
-            throw new IllegalArgumentException("server identity must be a SPIFFE ID (spiffe://domain/path): " + pattern);
+            throw new IllegalArgumentException(
+                    "server identity must be a SPIFFE ID (spiffe://domain/path): " + pattern);
         }
+
         int star = pattern.indexOf('*');
+
         if (star >= 0 && star != pattern.length() - 1) {
-            throw new IllegalArgumentException("'*' may only end a server identity pattern: " + pattern);
+            throw new IllegalArgumentException(
+                    "'*' may only end a server identity pattern: " + pattern);
         }
+
         int slash = pattern.indexOf('/', SPIFFE.length());
+
         if (slash <= SPIFFE.length()) {
-            throw new IllegalArgumentException("server identity needs a trust domain and a path: " + pattern);
+            throw new IllegalArgumentException(
+                    "server identity needs a trust domain and a path: " + pattern);
         }
+
         return new ServerIdentity(pattern);
     }
 
@@ -77,22 +87,31 @@ public final class ServerIdentity {
      */
     public void check(X509Certificate cert, NodeAddress address) {
         List<String> uris = uriNames(cert);
+
         for (String uri : uris) {
             if (matches(uri)) {
                 return;
             }
         }
-        throw new TlsException("server " + address + " has the identity " + (uris.isEmpty() ? "(no URI name)" : uris)
-            + ", which does not match " + this);
+
+        throw new TlsException(
+                "server "
+                        + address
+                        + " has the identity "
+                        + (uris.isEmpty() ? "(no URI name)" : uris)
+                        + ", which does not match "
+                        + this);
     }
 
     boolean matches(String uri) {
         if (pattern == null) {
             return isNodeId(uri);
         }
+
         if (pattern.endsWith("*")) {
             return uri.startsWith(pattern.substring(0, pattern.length() - 1));
         }
+
         return uri.equals(pattern);
     }
 
@@ -104,26 +123,37 @@ public final class ServerIdentity {
         if (!uri.startsWith(SPIFFE)) {
             return false;
         }
+
         int slash = uri.indexOf('/', SPIFFE.length());
-        return slash > SPIFFE.length() && uri.startsWith(NODE_PATH, slash) && uri.length() > slash + NODE_PATH.length();
+        return slash > SPIFFE.length()
+                && uri.startsWith(NODE_PATH, slash)
+                && uri.length() > slash + NODE_PATH.length();
     }
 
     private static List<String> uriNames(X509Certificate cert) {
         Collection<List<?>> names;
+
         try {
             names = cert.getSubjectAlternativeNames();
         } catch (CertificateParsingException e) {
-            throw new TlsException("cannot read the names of the server certificate: " + e.getMessage(), e);
+            throw new TlsException(
+                    "cannot read the names of the server certificate: " + e.getMessage(), e);
         }
+
         if (names == null) {
             return Collections.emptyList();
         }
+
         List<String> out = new ArrayList<>();
+
         for (List<?> name : names) {
-            if (name.size() >= 2 && Integer.valueOf(SAN_URI).equals(name.get(0)) && name.get(1) instanceof String) {
+            if (name.size() >= 2
+                    && Integer.valueOf(SAN_URI).equals(name.get(0))
+                    && name.get(1) instanceof String) {
                 out.add((String) name.get(1));
             }
         }
+
         return out;
     }
 

@@ -3,7 +3,6 @@ package com.ratchetrelay.client;
 import com.ratchetrelay.client.exception.TlsException;
 import com.ratchetrelay.client.internal.impl.Values;
 import com.ratchetrelay.client.internal.net.Pem;
-
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -13,7 +12,6 @@ import java.security.PrivateKey;
 import java.security.cert.X509Certificate;
 import java.util.List;
 import java.util.Objects;
-
 import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.TrustManagerFactory;
@@ -52,6 +50,7 @@ public final class TlsConfig {
         PrivateKey privateKey = Pem.privateKey(read(key), key.toString());
         Pem.checkPair(privateKey, chain.get(0), key.toString(), cert.toString());
         List<X509Certificate> roots = Pem.certificates(read(ca), ca.toString());
+
         try {
             KeyStore keys = KeyStore.getInstance("PKCS12");
             keys.load(null, null);
@@ -59,13 +58,21 @@ public final class TlsConfig {
             keys.setKeyEntry("client", privateKey, password, chain.toArray(new X509Certificate[0]));
             KeyStore trust = KeyStore.getInstance("PKCS12");
             trust.load(null, null);
+
             for (int i = 0; i < roots.size(); i++) {
                 trust.setCertificateEntry("ca-" + i, roots.get(i));
             }
+
             return fromKeyStore(keys, password, trust);
         } catch (GeneralSecurityException | IOException e) {
-            throw new TlsException("cannot use the key of " + key + " with the certificate of " + cert
-                + ": " + e.getMessage(), e);
+            throw new TlsException(
+                    "cannot use the key of "
+                            + key
+                            + " with the certificate of "
+                            + cert
+                            + ": "
+                            + e.getMessage(),
+                    e);
         }
     }
 
@@ -82,10 +89,13 @@ public final class TlsConfig {
         Objects.requireNonNull(keys, "keys");
         Objects.requireNonNull(password, "password");
         Objects.requireNonNull(trust, "trust");
+
         try {
-            KeyManagerFactory kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
+            KeyManagerFactory kmf =
+                    KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
             kmf.init(keys, password);
-            TrustManagerFactory tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
+            TrustManagerFactory tmf =
+                    TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
             tmf.init(trust);
             SSLContext context = SSLContext.getInstance("TLSv1.3");
             context.init(kmf.getKeyManagers(), tmf.getTrustManagers(), null);

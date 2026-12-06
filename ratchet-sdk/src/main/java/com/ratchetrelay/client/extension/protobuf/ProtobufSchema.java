@@ -1,7 +1,6 @@
 package com.ratchetrelay.client.extension.protobuf;
 
 import com.ratchetrelay.client.internal.impl.Values;
-
 import java.util.Map;
 import java.util.Objects;
 
@@ -20,7 +19,8 @@ public final class ProtobufSchema {
     private final String rootMessage;
     private final Map<String, String> files;
 
-    private ProtobufSchema(long version, SchemaState state, String rootMessage, Map<String, String> files) {
+    private ProtobufSchema(
+            long version, SchemaState state, String rootMessage, Map<String, String> files) {
         this.version = version;
         this.state = state;
         this.rootMessage = rootMessage;
@@ -68,12 +68,16 @@ public final class ProtobufSchema {
         if (this == o) {
             return true;
         }
+
         if (!(o instanceof ProtobufSchema)) {
             return false;
         }
+
         ProtobufSchema other = (ProtobufSchema) o;
-        return version == other.version && state == other.state && rootMessage.equals(other.rootMessage)
-            && files.equals(other.files);
+        return version == other.version
+                && state == other.state
+                && rootMessage.equals(other.rootMessage)
+                && files.equals(other.files);
     }
 
     @Override
@@ -83,7 +87,14 @@ public final class ProtobufSchema {
 
     @Override
     public String toString() {
-        return "ProtobufSchema{" + version + " " + state + ", rootMessage=" + rootMessage + ", files="
-            + files.keySet() + "}";
+        return "ProtobufSchema{"
+                + version
+                + " "
+                + state
+                + ", rootMessage="
+                + rootMessage
+                + ", files="
+                + files.keySet()
+                + "}";
     }
 }

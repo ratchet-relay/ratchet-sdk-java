@@ -2,7 +2,6 @@ package com.ratchetrelay.client.internal.protocol;
 
 import com.ratchetrelay.client.messaging.Message;
 import com.ratchetrelay.client.messaging.MessageId;
-
 import java.util.ArrayList;
 import java.util.List;
 
@@ -20,29 +19,32 @@ public final class PublishFrame {
 
     /** Mode: one message that is its own transaction. */
     public static final int MODE_ALONE = 0;
+
     /** Mode: messages of the open transaction of the connection. */
     public static final int MODE_IN_TXN = 1;
 
     /** Ack: the reply comes once the message is stored. */
     public static final int ACK_COMMIT = 1;
+
     /** Ack: no reply, except a {@code REDIRECT}. Only for {@link #MODE_ALONE}. */
     public static final int ACK_NONE = 2;
 
     /** Status of a staged message. */
     public static final int STATUS_OK = 0;
+
     /** Status of a message whose id the transaction already holds. */
     public static final int STATUS_CONFLICT = 1;
 
     /** The bytes of the {@code PUBLISH} head. */
     public static final int FIXED = 8;
+
     private static final int OK_FIXED = 8;
     private static final int RECORD_FIXED = 32;
     private static final int HEADER_BLOCK_EMPTY = 2;
     private static final int ID_OFFSET = 16;
     private static final int ID_BYTES = 16;
 
-    private PublishFrame() {
-    }
+    private PublishFrame() {}
 
     /**
      * The bytes one message takes in a {@code PUBLISH}.
@@ -65,24 +67,31 @@ public final class PublishFrame {
      * @param messages  1 to {@link #COUNT_MAX} messages
      * @return the body
      */
-    public static byte[] encode(int requestId, int mode, int ack, String topic, List<Message> messages) {
+    public static byte[] encode(
+            int requestId, int mode, int ack, String topic, List<Message> messages) {
         if (messages.isEmpty() || messages.size() > COUNT_MAX) {
-            throw new IllegalArgumentException("a PUBLISH holds 1 to " + COUNT_MAX + " messages: " + messages.size());
+            throw new IllegalArgumentException(
+                    "a PUBLISH holds 1 to " + COUNT_MAX + " messages: " + messages.size());
         }
+
         byte[] name = Names.bytes(topic);
         long size = FIXED;
+
         for (Message m : messages) {
             size += messageBytes(name.length, m.value().length);
         }
+
         if (size > Integer.MAX_VALUE) {
             throw new IllegalArgumentException("a PUBLISH of " + size + " bytes is too large");
         }
+
         byte[] out = new byte[(int) size];
         LittleEndian.putInt(out, 0, requestId);
         out[4] = (byte) mode;
         out[5] = (byte) ack;
         LittleEndian.putShort(out, 6, messages.size());
         int at = FIXED;
+
         for (Message m : messages) {
             out[at] = (byte) name.length;
             System.arraycopy(name, 0, out, at + 1, name.length);
@@ -95,6 +104,7 @@ public final class PublishFrame {
             System.arraycopy(m.value(), 0, out, at, m.value().length);
             at += m.value().length;
         }
+
         return out;
     }
 
@@ -126,19 +136,23 @@ public final class PublishFrame {
         if (body.length < FIXED) {
             throw FrameCodec.corrupt("PUBLISH of " + body.length + " bytes");
         }
+
         int count = LittleEndian.getShort(body, 6);
         List<String> topics = new ArrayList<>(count);
         List<Message> messages = new ArrayList<>(count);
         int at = FIXED;
+
         for (int i = 0; i < count; i++) {
             int n = body[at] & 0xFF;
             topics.add(Names.text(body, at + 1, n));
             at += 1 + n;
             byte[] id = new byte[ID_BYTES];
             System.arraycopy(body, at + ID_OFFSET, id, 0, ID_BYTES);
+
             if (LittleEndian.getShort(body, at + RECORD_FIXED) != 0) {
                 throw FrameCodec.corrupt("PUBLISH with headers");
             }
+
             at += RECORD_FIXED + HEADER_BLOCK_EMPTY;
             int keyLength = LittleEndian.getInt(body, at);
             int valueLength = LittleEndian.getInt(body, at + 4);
@@ -148,9 +162,12 @@ public final class PublishFrame {
             at += valueLength;
             messages.add(Message.of(MessageId.fromBytes(id), value));
         }
+
         if (at != body.length) {
-            throw FrameCodec.corrupt("PUBLISH with " + (body.length - at) + " bytes after its messages");
+            throw FrameCodec.corrupt(
+                    "PUBLISH with " + (body.length - at) + " bytes after its messages");
         }
+
         return new Request(LittleEndian.getInt(body, 0), body[4], body[5], topics, messages);
     }
 
@@ -163,12 +180,17 @@ public final class PublishFrame {
      */
     public static byte[] decodeOk(byte[] body) {
         if (body.length < OK_FIXED || LittleEndian.getShort(body, 6) != 0) {
-            throw FrameCodec.corrupt("PUBLISH_OK of " + body.length + " bytes or with reserved bytes set");
+            throw FrameCodec.corrupt(
+                    "PUBLISH_OK of " + body.length + " bytes or with reserved bytes set");
         }
+
         int n = LittleEndian.getShort(body, 4);
+
         if (n > COUNT_MAX || body.length != OK_FIXED + n) {
-            throw FrameCodec.corrupt("PUBLISH_OK of " + body.length + " bytes with " + n + " statuses");
+            throw FrameCodec.corrupt(
+                    "PUBLISH_OK of " + body.length + " bytes with " + n + " statuses");
         }
+
         byte[] statuses = new byte[n];
         System.arraycopy(body, OK_FIXED, statuses, 0, n);
         return statuses;

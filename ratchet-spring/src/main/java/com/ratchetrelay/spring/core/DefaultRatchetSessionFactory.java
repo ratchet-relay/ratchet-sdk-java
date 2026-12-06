@@ -50,9 +50,12 @@ public class DefaultRatchetSessionFactory implements RatchetSessionFactory, Disp
      */
     public void setMaxIdleSessions(int maxIdleSessions) {
         if (maxIdleSessions < 0) {
-            throw new IllegalArgumentException("maxIdleSessions must be at least 0: " + maxIdleSessions);
+            throw new IllegalArgumentException(
+                    "maxIdleSessions must be at least 0: " + maxIdleSessions);
         }
+
         lock.lock();
+
         try {
             this.maxIdleSessions = maxIdleSessions;
         } finally {
@@ -67,6 +70,7 @@ public class DefaultRatchetSessionFactory implements RatchetSessionFactory, Disp
      */
     public int getMaxIdleSessions() {
         lock.lock();
+
         try {
             return maxIdleSessions;
         } finally {
@@ -83,17 +87,21 @@ public class DefaultRatchetSessionFactory implements RatchetSessionFactory, Disp
     public Session createSession() {
         Session session;
         lock.lock();
+
         try {
             if (destroyed) {
                 throw new IllegalStateException("the session factory was destroyed");
             }
+
             session = idle.pollFirst();
         } finally {
             lock.unlock();
         }
+
         if (session == null) {
             session = client.openSession();
         }
+
         return new CachedSession(this, session);
     }
 
@@ -102,6 +110,7 @@ public class DefaultRatchetSessionFactory implements RatchetSessionFactory, Disp
     public void destroy() {
         Deque<Session> toClose;
         lock.lock();
+
         try {
             destroyed = true;
             toClose = new ArrayDeque<>(idle);
@@ -109,6 +118,7 @@ public class DefaultRatchetSessionFactory implements RatchetSessionFactory, Disp
         } finally {
             lock.unlock();
         }
+
         for (Session session : toClose) {
             closeQuietly(session);
         }
@@ -117,6 +127,7 @@ public class DefaultRatchetSessionFactory implements RatchetSessionFactory, Disp
     /** How many sessions are idle; for tests. */
     int idleCount() {
         lock.lock();
+
         try {
             return idle.size();
         } finally {
@@ -127,6 +138,7 @@ public class DefaultRatchetSessionFactory implements RatchetSessionFactory, Disp
     /** Takes back a session whose caller closed it; it has no open transaction. */
     void release(Session session) {
         lock.lock();
+
         try {
             if (!destroyed && idle.size() < maxIdleSessions) {
                 idle.addFirst(session);
@@ -135,6 +147,7 @@ public class DefaultRatchetSessionFactory implements RatchetSessionFactory, Disp
         } finally {
             lock.unlock();
         }
+
         closeQuietly(session);
     }
 

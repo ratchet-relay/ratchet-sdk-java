@@ -43,7 +43,8 @@ public class DeadLetterPublishingRecoverer implements DeliveryRecoverer {
      * @param client the client
      * @param topic  picks the dead-letter topic of a failure
      */
-    public DeadLetterPublishingRecoverer(RatchetClient client, Function<ListenerFailure, String> topic) {
+    public DeadLetterPublishingRecoverer(
+            RatchetClient client, Function<ListenerFailure, String> topic) {
         this.client = Objects.requireNonNull(client, "client");
         this.topic = Objects.requireNonNull(topic, "topic");
     }
@@ -51,36 +52,62 @@ public class DeadLetterPublishingRecoverer implements DeliveryRecoverer {
     @Override
     public ErrorDecision recover(ListenerFailure failure) {
         String target;
+
         try {
             target = Objects.requireNonNull(topic.apply(failure), "dead-letter topic");
         } catch (RuntimeException e) {
             LOG.error(e, () -> "Could not pick the dead-letter topic of " + failure);
             return ErrorDecision.STOP;
         }
+
         RatchetListenerContainer container = failure.container();
         lock.lock();
+
         try {
             if (session == null) {
                 session = client.openSession();
             }
+
             session.begin();
+
             for (Delivery delivery : failure.deliveries()) {
                 session.publish(target, Message.of(delivery.messageId(), delivery.value()));
             }
+
             session.commit();
         } catch (RuntimeException e) {
             closeSession();
-            LOG.error(e, () -> "Could not publish to the dead-letter topic " + target + "; stopping " + failure);
+            LOG.error(
+                    e,
+                    () ->
+                            "Could not publish to the dead-letter topic "
+                                    + target
+                                    + "; stopping "
+                                    + failure);
             return ErrorDecision.STOP;
         } finally {
             lock.unlock();
         }
+
         for (Delivery delivery : failure.deliveries()) {
-            LOG.error(failure.exception(), () -> "Sent a delivery to the dead-letter topic " + target + " after "
-                + failure.attempts() + (failure.attempts() == 1 ? " attempt" : " attempts") + ": topic "
-                + container.getTopic() + ", subscription " + container.getSubscription() + ", sequence "
-                + delivery.sequence() + ", message id " + delivery.messageId());
+            LOG.error(
+                    failure.exception(),
+                    () ->
+                            "Sent a delivery to the dead-letter topic "
+                                    + target
+                                    + " after "
+                                    + failure.attempts()
+                                    + (failure.attempts() == 1 ? " attempt" : " attempts")
+                                    + ": topic "
+                                    + container.getTopic()
+                                    + ", subscription "
+                                    + container.getSubscription()
+                                    + ", sequence "
+                                    + delivery.sequence()
+                                    + ", message id "
+                                    + delivery.messageId());
         }
+
         return ErrorDecision.SKIP;
     }
 
@@ -91,6 +118,7 @@ public class DeadLetterPublishingRecoverer implements DeliveryRecoverer {
             } catch (RuntimeException e) {
                 LOG.debug(e, "Could not close the dead-letter session");
             }
+
             session = null;
         }
     }

@@ -30,7 +30,6 @@ import com.ratchetrelay.client.messaging.MessageId;
 import com.ratchetrelay.client.messaging.SeekPosition;
 import com.ratchetrelay.client.messaging.SubscribeOptions;
 import com.ratchetrelay.client.messaging.Subscription;
-
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -42,7 +41,6 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
-
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
@@ -56,21 +54,29 @@ import org.junit.jupiter.api.Timeout;
  * handled every frame it pushed before.
  */
 @Timeout(30)
-@SuppressWarnings("try") // the tests close clients and subscriptions inside try-with-resources on purpose
+@SuppressWarnings(
+        "try") // the tests close clients and subscriptions inside try-with-resources on purpose
 class SubscribeTest {
 
-    private static final ServerHello HELLO = new ServerHello(1, 0, 9L, 1048576L, 8454144L, 0xFFFFFFFFL, 1000L, 30000L);
+    private static final ServerHello HELLO =
+            new ServerHello(1, 0, 9L, 1048576L, 8454144L, 0xFFFFFFFFL, 1000L, 30000L);
 
     private static TlsConfig tls() {
-        return TlsConfig.fromPem(TestTls.file("client.pem"), TestTls.file("client.key"), TestTls.file("nodes-ca.pem"));
+        return TlsConfig.fromPem(
+                TestTls.file("client.pem"),
+                TestTls.file("client.key"),
+                TestTls.file("nodes-ca.pem"));
     }
 
     private static FakeServer server(FakeServer.Script... scripts) throws IOException {
         if (scripts.length == 1) {
             return new FakeServer(TestTls.context("node", "clients-ca"), scripts[0]);
         }
-        return new FakeServer(TestTls.context("node", "clients-ca"), scripts[0],
-            Arrays.copyOfRange(scripts, 1, scripts.length));
+
+        return new FakeServer(
+                TestTls.context("node", "clients-ca"),
+                scripts[0],
+                Arrays.copyOfRange(scripts, 1, scripts.length));
     }
 
     private static RatchetClient.Builder client(FakeServer server) {
@@ -105,24 +111,35 @@ class SubscribeTest {
     }
 
     /** Reads a SUBSCRIBE of the BATCH form with start RESUME and answers it. */
-    private static SubscribeFrame.Request subscribeOk(FakeServer.Peer p, long subscriptionId, long generation)
-        throws IOException {
+    private static SubscribeFrame.Request subscribeOk(
+            FakeServer.Peer p, long subscriptionId, long generation) throws IOException {
         SubscribeFrame.Request r = SubscribeFrame.decodeRequest(read(p, FrameType.SUBSCRIBE).body);
         assertEquals(SubscribeFrame.FORM_BATCH, r.form());
         assertEquals(SubscribeFrame.START_RESUME, r.start());
-        p.send(FrameType.SUBSCRIBE_OK, new SubscribeFrame(r.requestId(), subscriptionId, generation, 0, 100, 1 << 20)
-            .encode());
+        p.send(
+                FrameType.SUBSCRIBE_OK,
+                new SubscribeFrame(r.requestId(), subscriptionId, generation, 0, 100, 1 << 20)
+                        .encode());
         return r;
     }
 
     /** Pushes a BATCH of messages with these sequences; the value of each is its sequence as text. */
-    private static void batch(FakeServer.Peer p, long subscriptionId, long generation, int flags, long... sequences)
-        throws IOException {
+    private static void batch(
+            FakeServer.Peer p, long subscriptionId, long generation, int flags, long... sequences)
+            throws IOException {
         List<BatchFrame.Entry> es = new ArrayList<>();
+
         for (long s : sequences) {
-            es.add(new BatchFrame.Entry(s, 1733400000000000L + s, 0, 0, MessageId.from("m", Long.toString(s)).toBytes(),
-                Long.toString(s).getBytes(StandardCharsets.UTF_8)));
+            es.add(
+                    new BatchFrame.Entry(
+                            s,
+                            1733400000000000L + s,
+                            0,
+                            0,
+                            MessageId.from("m", Long.toString(s)).toBytes(),
+                            Long.toString(s).getBytes(StandardCharsets.UTF_8)));
         }
+
         p.send(FrameType.BATCH, new BatchFrame(subscriptionId, generation, flags, 1, es).encode());
     }
 
@@ -133,7 +150,8 @@ class SubscribeTest {
     }
 
     /** Reads an ACK and checks it. */
-    private static void ack(FakeServer.Peer p, long subscriptionId, long generation, long sequence) throws IOException {
+    private static void ack(FakeServer.Peer p, long subscriptionId, long generation, long sequence)
+            throws IOException {
         byte[] b = read(p, FrameType.ACK).body;
         assertEquals(subscriptionId, ConsumeFrames.subscriptionIdOf(b), "subscription id");
         assertEquals(generation, ConsumeFrames.ackGeneration(b), "generation");
@@ -146,9 +164,11 @@ class SubscribeTest {
 
     private static List<Long> sequences(Batch b) {
         List<Long> out = new ArrayList<>();
+
         for (Delivery d : b.deliveries()) {
             out.add(d.sequence());
         }
+
         return out;
     }
 
@@ -158,21 +178,30 @@ class SubscribeTest {
 
     @Test
     void subscribeTakeAndAck() throws Exception {
-        try (FakeServer server = server(SubscribeTest::idle, p -> {
-                 hello(p);
-                 SubscribeFrame.Request r = subscribeOk(p, 5, 1);
-                 assertEquals("orders", r.topic());
-                 assertEquals("billing", r.name());
-                 assertEquals(250, r.batchMaxMessages());
-                 assertEquals(4096, r.batchMaxBytes());
-                 // Pushed at once after the answer: the client must keep it.
-                 batch(p, 5, 1, 0, 1, 2);
-                 ack(p, 5, 1, 2);
-                 untilClosed(p);
-             });
-             RatchetClient client = client(server).build();
-             Subscription sub = client.subscribe("orders", "billing",
-                 SubscribeOptions.builder().batchMaxMessages(250).batchMaxBytes(4096).build())) {
+        try (FakeServer server =
+                        server(
+                                SubscribeTest::idle,
+                                p -> {
+                                    hello(p);
+                                    SubscribeFrame.Request r = subscribeOk(p, 5, 1);
+                                    assertEquals("orders", r.topic());
+                                    assertEquals("billing", r.name());
+                                    assertEquals(250, r.batchMaxMessages());
+                                    assertEquals(4096, r.batchMaxBytes());
+                                    // Pushed at once after the answer: the client must keep it.
+                                    batch(p, 5, 1, 0, 1, 2);
+                                    ack(p, 5, 1, 2);
+                                    untilClosed(p);
+                                });
+                RatchetClient client = client(server).build();
+                Subscription sub =
+                        client.subscribe(
+                                "orders",
+                                "billing",
+                                SubscribeOptions.builder()
+                                        .batchMaxMessages(250)
+                                        .batchMaxBytes(4096)
+                                        .build())) {
             assertEquals("orders", sub.topic());
             assertEquals("billing", sub.name());
             Batch b = sub.take();
@@ -191,17 +220,36 @@ class SubscribeTest {
 
     @Test
     void deliveryFlags() throws Exception {
-        try (FakeServer server = server(SubscribeTest::idle, p -> {
-                 hello(p);
-                 subscribeOk(p, 5, 1);
-                 List<BatchFrame.Entry> es = Arrays.asList(
-                     new BatchFrame.Entry(7, 1, BatchFrame.TXN_FIRST, 3, MessageId.from("a").toBytes(), new byte[0]),
-                     new BatchFrame.Entry(8, 1, BatchFrame.TXN_LAST, 0, MessageId.from("b").toBytes(), new byte[0]));
-                 p.send(FrameType.BATCH, new BatchFrame(5, 1, BatchFrame.REDELIVERED, 2, es).encode());
-                 untilClosed(p);
-             });
-             RatchetClient client = client(server).build();
-             Subscription sub = client.subscribe("orders", "billing")) {
+        try (FakeServer server =
+                        server(
+                                SubscribeTest::idle,
+                                p -> {
+                                    hello(p);
+                                    subscribeOk(p, 5, 1);
+                                    List<BatchFrame.Entry> es =
+                                            Arrays.asList(
+                                                    new BatchFrame.Entry(
+                                                            7,
+                                                            1,
+                                                            BatchFrame.TXN_FIRST,
+                                                            3,
+                                                            MessageId.from("a").toBytes(),
+                                                            new byte[0]),
+                                                    new BatchFrame.Entry(
+                                                            8,
+                                                            1,
+                                                            BatchFrame.TXN_LAST,
+                                                            0,
+                                                            MessageId.from("b").toBytes(),
+                                                            new byte[0]));
+                                    p.send(
+                                            FrameType.BATCH,
+                                            new BatchFrame(5, 1, BatchFrame.REDELIVERED, 2, es)
+                                                    .encode());
+                                    untilClosed(p);
+                                });
+                RatchetClient client = client(server).build();
+                Subscription sub = client.subscribe("orders", "billing")) {
             List<Delivery> ds = sub.take().deliveries();
             assertTrue(ds.get(0).isTransactionStart());
             assertFalse(ds.get(0).isTransactionEnd());
@@ -218,21 +266,32 @@ class SubscribeTest {
 
     @Test
     void subscribeFollowsARedirect() throws Exception {
-        try (FakeServer follower2 = server(p -> {
-                 hello(p);
-                 subscribeOk(p, 9, 4);
-                 batch(p, 9, 4, 0, 1);
-                 ack(p, 9, 4, 1);
-                 untilClosed(p);
-             });
-             FakeServer leader = server(SubscribeTest::idle, p -> {
-                 hello(p);
-                 int id = Protocol.requestId(read(p, FrameType.SUBSCRIBE).body);
-                 p.send(FrameType.REDIRECT, new Redirect(id, 3, follower2.address().port(), "127.0.0.1").encode());
-                 untilClosed(p);
-             });
-             RatchetClient client = client(leader).build();
-             Subscription sub = client.subscribe("orders", "billing")) {
+        try (FakeServer follower2 =
+                        server(p -> {
+                            hello(p);
+                            subscribeOk(p, 9, 4);
+                            batch(p, 9, 4, 0, 1);
+                            ack(p, 9, 4, 1);
+                            untilClosed(p);
+                        });
+                FakeServer leader =
+                        server(
+                                SubscribeTest::idle,
+                                p -> {
+                                    hello(p);
+                                    int id = Protocol.requestId(read(p, FrameType.SUBSCRIBE).body);
+                                    p.send(
+                                            FrameType.REDIRECT,
+                                            new Redirect(
+                                                            id,
+                                                            3,
+                                                            follower2.address().port(),
+                                                            "127.0.0.1")
+                                                    .encode());
+                                    untilClosed(p);
+                                });
+                RatchetClient client = client(leader).build();
+                Subscription sub = client.subscribe("orders", "billing")) {
             Batch b = sub.take();
             assertEquals(Arrays.asList(1L), sequences(b));
             b.ack();
@@ -245,14 +304,21 @@ class SubscribeTest {
 
     @Test
     void subscribeStopsAtTheRedirectLimit() throws Exception {
-        try (FakeServer server = server(SubscribeTest::idle, p -> {
-                 hello(p);
-                 int id = Protocol.requestId(read(p, FrameType.SUBSCRIBE).body);
-                 p.send(FrameType.REDIRECT, new Redirect(id, 3, 7443, "127.0.0.1").encode());
-                 untilClosed(p);
-             });
-             RatchetClient client = client(server).maxRedirects(0).build()) {
-            ConnectionException e = assertThrows(ConnectionException.class, () -> client.subscribe("orders", "billing"));
+        try (FakeServer server =
+                        server(
+                                SubscribeTest::idle,
+                                p -> {
+                                    hello(p);
+                                    int id = Protocol.requestId(read(p, FrameType.SUBSCRIBE).body);
+                                    p.send(
+                                            FrameType.REDIRECT,
+                                            new Redirect(id, 3, 7443, "127.0.0.1").encode());
+                                    untilClosed(p);
+                                });
+                RatchetClient client = client(server).maxRedirects(0).build()) {
+            ConnectionException e =
+                    assertThrows(
+                            ConnectionException.class, () -> client.subscribe("orders", "billing"));
             assertTrue(e.getMessage().contains("redirected more than 0 times"), e.getMessage());
             client.close();
             server.done.get(5, TimeUnit.SECONDS);
@@ -261,14 +327,19 @@ class SubscribeTest {
 
     @Test
     void aRefusedSubscribeThrows() throws Exception {
-        try (FakeServer server = server(SubscribeTest::idle, p -> {
-                 hello(p);
-                 int id = Protocol.requestId(read(p, FrameType.SUBSCRIBE).body);
-                 p.send(FrameType.ERROR, error(id, ErrorCode.UNKNOWN_TOPIC));
-                 untilClosed(p);
-             });
-             RatchetClient client = client(server).build()) {
-            ServerException e = assertThrows(ServerException.class, () -> client.subscribe("orders", "billing"));
+        try (FakeServer server =
+                        server(
+                                SubscribeTest::idle,
+                                p -> {
+                                    hello(p);
+                                    int id = Protocol.requestId(read(p, FrameType.SUBSCRIBE).body);
+                                    p.send(FrameType.ERROR, error(id, ErrorCode.UNKNOWN_TOPIC));
+                                    untilClosed(p);
+                                });
+                RatchetClient client = client(server).build()) {
+            ServerException e =
+                    assertThrows(
+                            ServerException.class, () -> client.subscribe("orders", "billing"));
             assertEquals(ErrorCode.UNKNOWN_TOPIC, e.errorCode());
             client.close();
             server.done.get(5, TimeUnit.SECONDS);
@@ -278,14 +349,18 @@ class SubscribeTest {
     @Test
     void namesAreCheckedBeforeSending() throws Exception {
         try (FakeServer server = server(SubscribeTest::idle);
-             RatchetClient client = client(server).build()) {
+                RatchetClient client = client(server).build()) {
             char[] n = new char[SubscribeFrame.NAME_MAX + 1];
             Arrays.fill(n, 'a');
-            assertThrows(IllegalArgumentException.class, () -> client.subscribe("orders", new String(n)));
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> client.subscribe("orders", new String(n)));
             assertThrows(IllegalArgumentException.class, () -> client.subscribe("orders", "a b"));
-            assertThrows(IllegalArgumentException.class, () -> client.subscribe("__orders", "billing"));
+            assertThrows(
+                    IllegalArgumentException.class, () -> client.subscribe("__orders", "billing"));
             assertThrows(NullPointerException.class, () -> client.subscribe("orders", null));
-            assertThrows(NullPointerException.class, () -> client.subscribe("orders", "billing", null));
+            assertThrows(
+                    NullPointerException.class, () -> client.subscribe("orders", "billing", null));
             client.close();
             assertThrows(IllegalStateException.class, () -> client.subscribe("orders", "billing"));
             client.close();
@@ -296,26 +371,34 @@ class SubscribeTest {
     @Test
     void seekRaisesTheGenerationAndDropsOlderBatches() throws Exception {
         CountDownLatch synced = new CountDownLatch(1);
-        try (FakeServer server = server(SubscribeTest::idle, p -> {
-                 hello(p);
-                 subscribeOk(p, 5, 1);
-                 batch(p, 5, 1, 0, 1, 2);
-                 FakeServer.Peer.Frame f = read(p, FrameType.SEEK);
-                 assertEquals(5, ConsumeFrames.subscriptionIdOf(f.body));
-                 assertEquals(ConsumeFrames.SEEK_SEQUENCE, ConsumeFrames.seekKind(f.body));
-                 assertEquals(1, ConsumeFrames.seekValue(f.body));
-                 batch(p, 5, 1, 0, 3);                // sent before the seek took effect
-                 p.send(FrameType.SEEK_OK, ConsumeFrames.seekOk(Protocol.requestId(f.body), 2, 0));
-                 batch(p, 5, 1, 0, 4);                // late, of the old generation
-                 batch(p, 5, 2, 0, 1, 2);
-                 sync(p);
-                 synced.countDown();
-                 // The ack of the batch taken before the seek sends nothing.
-                 ack(p, 5, 2, 2);
-                 untilClosed(p);
-             });
-             RatchetClient client = client(server).build();
-             Subscription sub = client.subscribe("orders", "billing")) {
+
+        try (FakeServer server =
+                        server(
+                                SubscribeTest::idle,
+                                p -> {
+                                    hello(p);
+                                    subscribeOk(p, 5, 1);
+                                    batch(p, 5, 1, 0, 1, 2);
+                                    FakeServer.Peer.Frame f = read(p, FrameType.SEEK);
+                                    assertEquals(5, ConsumeFrames.subscriptionIdOf(f.body));
+                                    assertEquals(
+                                            ConsumeFrames.SEEK_SEQUENCE,
+                                            ConsumeFrames.seekKind(f.body));
+                                    assertEquals(1, ConsumeFrames.seekValue(f.body));
+                                    batch(p, 5, 1, 0, 3); // sent before the seek took effect
+                                    p.send(
+                                            FrameType.SEEK_OK,
+                                            ConsumeFrames.seekOk(Protocol.requestId(f.body), 2, 0));
+                                    batch(p, 5, 1, 0, 4); // late, of the old generation
+                                    batch(p, 5, 2, 0, 1, 2);
+                                    sync(p);
+                                    synced.countDown();
+                                    // The ack of the batch taken before the seek sends nothing.
+                                    ack(p, 5, 2, 2);
+                                    untilClosed(p);
+                                });
+                RatchetClient client = client(server).build();
+                Subscription sub = client.subscribe("orders", "billing")) {
             Batch before = sub.take();
             sub.seek(SeekPosition.sequence(1));
             assertTrue(synced.await(5, TimeUnit.SECONDS));
@@ -333,20 +416,25 @@ class SubscribeTest {
     @Test
     void aRestartOfDeliveryReplacesWhatIsQueued() throws Exception {
         CountDownLatch synced = new CountDownLatch(1);
-        try (FakeServer server = server(SubscribeTest::idle, p -> {
-                 hello(p);
-                 subscribeOk(p, 5, 1);
-                 batch(p, 5, 1, 0, 1, 2);
-                 batch(p, 5, 1, 0, 3, 4);
-                 // The consumer got the lease back: delivery starts again at the cursor.
-                 batch(p, 5, 1, BatchFrame.REDELIVERED, 1, 2);
-                 batch(p, 5, 1, 0, 3, 4);
-                 sync(p);
-                 synced.countDown();
-                 untilClosed(p);
-             });
-             RatchetClient client = client(server).build();
-             Subscription sub = client.subscribe("orders", "billing")) {
+
+        try (FakeServer server =
+                        server(
+                                SubscribeTest::idle,
+                                p -> {
+                                    hello(p);
+                                    subscribeOk(p, 5, 1);
+                                    batch(p, 5, 1, 0, 1, 2);
+                                    batch(p, 5, 1, 0, 3, 4);
+                                    // The consumer got the lease back: delivery starts again at the
+                                    // cursor.
+                                    batch(p, 5, 1, BatchFrame.REDELIVERED, 1, 2);
+                                    batch(p, 5, 1, 0, 3, 4);
+                                    sync(p);
+                                    synced.countDown();
+                                    untilClosed(p);
+                                });
+                RatchetClient client = client(server).build();
+                Subscription sub = client.subscribe("orders", "billing")) {
             assertTrue(synced.await(5, TimeUnit.SECONDS));
             Batch first = sub.take();
             assertEquals(Arrays.asList(1L, 2L), sequences(first));
@@ -361,19 +449,24 @@ class SubscribeTest {
 
     @Test
     void aPushedTopicDeletedEndsTheSubscription() throws Exception {
-        try (FakeServer server = server(SubscribeTest::idle, p -> {
-                 hello(p);
-                 subscribeOk(p, 5, 1);
-                 int id = Protocol.requestId(read(p, FrameType.SEEK).body);
-                 p.send(FrameType.ERROR, error(id, ErrorCode.BAD_REQUEST));
-                 p.send(FrameType.ERROR, error(0, ErrorCode.TOPIC_DELETED));
-                 untilClosed(p);
-             });
-             RatchetClient client = client(server).build();
-             Subscription sub = client.subscribe("orders", "billing")) {
-            ServerException refused = assertThrows(ServerException.class, () -> sub.seek(SeekPosition.latest()));
+        try (FakeServer server =
+                        server(
+                                SubscribeTest::idle,
+                                p -> {
+                                    hello(p);
+                                    subscribeOk(p, 5, 1);
+                                    int id = Protocol.requestId(read(p, FrameType.SEEK).body);
+                                    p.send(FrameType.ERROR, error(id, ErrorCode.BAD_REQUEST));
+                                    p.send(FrameType.ERROR, error(0, ErrorCode.TOPIC_DELETED));
+                                    untilClosed(p);
+                                });
+                RatchetClient client = client(server).build();
+                Subscription sub = client.subscribe("orders", "billing")) {
+            ServerException refused =
+                    assertThrows(ServerException.class, () -> sub.seek(SeekPosition.latest()));
             assertEquals(ErrorCode.BAD_REQUEST, refused.errorCode());
-            SubscriptionEndedException e = assertThrows(SubscriptionEndedException.class, sub::take);
+            SubscriptionEndedException e =
+                    assertThrows(SubscriptionEndedException.class, sub::take);
             assertFalse(e.isRetryable());
             ServerException cause = assertInstanceOf(ServerException.class, e.getCause());
             assertEquals(ErrorCode.TOPIC_DELETED, cause.errorCode());
@@ -386,20 +479,24 @@ class SubscribeTest {
 
     @Test
     void aPushedTransientErrorSubscribesAgain() throws Exception {
-        try (FakeServer server = server(SubscribeTest::idle, p -> {
-                 hello(p);
-                 subscribeOk(p, 5, 1);
-                 p.send(FrameType.ERROR, error(0, ErrorCode.NOT_CAUGHT_UP));
-                 untilClosed(p);
-             }, p -> {
-                 hello(p);
-                 subscribeOk(p, 6, 3);
-                 batch(p, 6, 3, BatchFrame.REDELIVERED, 1);
-                 ack(p, 6, 3, 1);
-                 untilClosed(p);
-             });
-             RatchetClient client = client(server).build();
-             Subscription sub = client.subscribe("orders", "billing")) {
+        try (FakeServer server =
+                        server(
+                                SubscribeTest::idle,
+                                p -> {
+                                    hello(p);
+                                    subscribeOk(p, 5, 1);
+                                    p.send(FrameType.ERROR, error(0, ErrorCode.NOT_CAUGHT_UP));
+                                    untilClosed(p);
+                                },
+                                p -> {
+                                    hello(p);
+                                    subscribeOk(p, 6, 3);
+                                    batch(p, 6, 3, BatchFrame.REDELIVERED, 1);
+                                    ack(p, 6, 3, 1);
+                                    untilClosed(p);
+                                });
+                RatchetClient client = client(server).build();
+                Subscription sub = client.subscribe("orders", "billing")) {
             Batch b = sub.take();
             assertEquals(Arrays.asList(1L), sequences(b));
             assertTrue(b.deliveries().get(0).redelivered());
@@ -413,22 +510,28 @@ class SubscribeTest {
     @Test
     void aLostConnectionSubscribesAgainAndOldAcksDoNothing() throws Exception {
         CountDownLatch taken = new CountDownLatch(1);
-        try (FakeServer server = server(SubscribeTest::idle, p -> {
-                 hello(p);
-                 subscribeOk(p, 5, 1);
-                 batch(p, 5, 1, 0, 1, 2);
-                 assertTrue(taken.await(5, TimeUnit.SECONDS));
-                 // The script ends: the socket closes under the client.
-             }, p -> {
-                 hello(p);
-                 subscribeOk(p, 9, 1);
-                 batch(p, 9, 1, BatchFrame.REDELIVERED, 1, 2);
-                 // Only the ack of the new batch arrives, with the new subscription id.
-                 ack(p, 9, 1, 2);
-                 untilClosed(p);
-             });
-             RatchetClient client = client(server).build();
-             Subscription sub = client.subscribe("orders", "billing")) {
+
+        try (FakeServer server =
+                        server(
+                                SubscribeTest::idle,
+                                p -> {
+                                    hello(p);
+                                    subscribeOk(p, 5, 1);
+                                    batch(p, 5, 1, 0, 1, 2);
+                                    assertTrue(taken.await(5, TimeUnit.SECONDS));
+                                    // The script ends: the socket closes under the client.
+                                },
+                                p -> {
+                                    hello(p);
+                                    subscribeOk(p, 9, 1);
+                                    batch(p, 9, 1, BatchFrame.REDELIVERED, 1, 2);
+                                    // Only the ack of the new batch arrives, with the new
+                                    // subscription id.
+                                    ack(p, 9, 1, 2);
+                                    untilClosed(p);
+                                });
+                RatchetClient client = client(server).build();
+                Subscription sub = client.subscribe("orders", "billing")) {
             Batch old = sub.take();
             taken.countDown();
             Batch again = sub.take();
@@ -444,20 +547,27 @@ class SubscribeTest {
 
     @Test
     void aRefusalWhileSubscribingAgainEndsIt() throws Exception {
-        try (FakeServer server = server(SubscribeTest::idle, p -> {
-                 hello(p);
-                 subscribeOk(p, 5, 1);
-                 // The script ends: the socket closes under the client.
-             }, p -> {
-                 hello(p);
-                 int id = Protocol.requestId(read(p, FrameType.SUBSCRIBE).body);
-                 p.send(FrameType.ERROR, error(id, ErrorCode.DENIED));
-                 untilClosed(p);
-             });
-             RatchetClient client = client(server).build();
-             Subscription sub = client.subscribe("orders", "billing")) {
-            SubscriptionEndedException e = assertThrows(SubscriptionEndedException.class, sub::take);
-            assertEquals(ErrorCode.DENIED, assertInstanceOf(ServerException.class, e.getCause()).errorCode());
+        try (FakeServer server =
+                        server(
+                                SubscribeTest::idle,
+                                p -> {
+                                    hello(p);
+                                    subscribeOk(p, 5, 1);
+                                    // The script ends: the socket closes under the client.
+                                },
+                                p -> {
+                                    hello(p);
+                                    int id = Protocol.requestId(read(p, FrameType.SUBSCRIBE).body);
+                                    p.send(FrameType.ERROR, error(id, ErrorCode.DENIED));
+                                    untilClosed(p);
+                                });
+                RatchetClient client = client(server).build();
+                Subscription sub = client.subscribe("orders", "billing")) {
+            SubscriptionEndedException e =
+                    assertThrows(SubscriptionEndedException.class, sub::take);
+            assertEquals(
+                    ErrorCode.DENIED,
+                    assertInstanceOf(ServerException.class, e.getCause()).errorCode());
             client.close();
             server.done.get(5, TimeUnit.SECONDS);
         }
@@ -467,21 +577,28 @@ class SubscribeTest {
     void seekWhileReconnectingIsRetryable() throws Exception {
         CountDownLatch resubscribing = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
-        try (FakeServer server = server(SubscribeTest::idle, p -> {
-                 hello(p);
-                 subscribeOk(p, 5, 1);
-             }, p -> {
-                 hello(p);
-                 read(p, FrameType.SUBSCRIBE);
-                 resubscribing.countDown();
-                 assertTrue(release.await(5, TimeUnit.SECONDS));
-                 // The answer never comes; the client gives up when it closes.
-                 untilClosed(p);
-             });
-             RatchetClient client = client(server).requestTimeout(Duration.ofSeconds(20)).build();
-             Subscription sub = client.subscribe("orders", "billing")) {
+
+        try (FakeServer server =
+                        server(
+                                SubscribeTest::idle,
+                                p -> {
+                                    hello(p);
+                                    subscribeOk(p, 5, 1);
+                                },
+                                p -> {
+                                    hello(p);
+                                    read(p, FrameType.SUBSCRIBE);
+                                    resubscribing.countDown();
+                                    assertTrue(release.await(5, TimeUnit.SECONDS));
+                                    // The answer never comes; the client gives up when it closes.
+                                    untilClosed(p);
+                                });
+                RatchetClient client =
+                        client(server).requestTimeout(Duration.ofSeconds(20)).build();
+                Subscription sub = client.subscribe("orders", "billing")) {
             assertTrue(resubscribing.await(5, TimeUnit.SECONDS));
-            ConnectionException e = assertThrows(ConnectionException.class, () -> sub.seek(SeekPosition.latest()));
+            ConnectionException e =
+                    assertThrows(ConnectionException.class, () -> sub.seek(SeekPosition.latest()));
             assertTrue(e.isRetryable());
             release.countDown();
             sub.close();
@@ -493,21 +610,25 @@ class SubscribeTest {
 
     @Test
     void closeWakesAWaitingTake() throws Exception {
-        try (FakeServer server = server(SubscribeTest::idle, p -> {
-                 hello(p);
-                 subscribeOk(p, 5, 1);
-                 untilClosed(p);
-             });
-             RatchetClient client = client(server).build();
-             Subscription sub = client.subscribe("orders", "billing")) {
-            CompletableFuture<Throwable> waiting = CompletableFuture.supplyAsync(() -> {
-                try {
-                    sub.take();
-                    return null;
-                } catch (RuntimeException e) {
-                    return e;
-                }
-            });
+        try (FakeServer server =
+                        server(
+                                SubscribeTest::idle,
+                                p -> {
+                                    hello(p);
+                                    subscribeOk(p, 5, 1);
+                                    untilClosed(p);
+                                });
+                RatchetClient client = client(server).build();
+                Subscription sub = client.subscribe("orders", "billing")) {
+            CompletableFuture<Throwable> waiting =
+                    CompletableFuture.supplyAsync(() -> {
+                        try {
+                            sub.take();
+                            return null;
+                        } catch (RuntimeException e) {
+                            return e;
+                        }
+                    });
             assertFalse(waiting.isDone());
             Thread.sleep(100);
             sub.close();
@@ -520,13 +641,16 @@ class SubscribeTest {
 
     @Test
     void takeWithATimeoutReturnsEmpty() throws Exception {
-        try (FakeServer server = server(SubscribeTest::idle, p -> {
-                 hello(p);
-                 subscribeOk(p, 5, 1);
-                 untilClosed(p);
-             });
-             RatchetClient client = client(server).build();
-             Subscription sub = client.subscribe("orders", "billing")) {
+        try (FakeServer server =
+                        server(
+                                SubscribeTest::idle,
+                                p -> {
+                                    hello(p);
+                                    subscribeOk(p, 5, 1);
+                                    untilClosed(p);
+                                });
+                RatchetClient client = client(server).build();
+                Subscription sub = client.subscribe("orders", "billing")) {
             long start = System.nanoTime();
             assertEquals(Optional.empty(), sub.take(Duration.ofMillis(150)));
             assertTrue(System.nanoTime() - start >= TimeUnit.MILLISECONDS.toNanos(150));
@@ -540,18 +664,22 @@ class SubscribeTest {
 
     @Test
     void closingTheClientEndsItsSubscriptions() throws Exception {
-        try (FakeServer server = server(SubscribeTest::idle, p -> {
-                 hello(p);
-                 subscribeOk(p, 5, 1);
-                 untilClosed(p);
-             }, p -> {
-                 hello(p);
-                 subscribeOk(p, 6, 1);
-                 untilClosed(p);
-             });
-             RatchetClient client = client(server).build();
-             Subscription a = client.subscribe("orders", "billing");
-             Subscription b = client.subscribe("orders", "audit")) {
+        try (FakeServer server =
+                        server(
+                                SubscribeTest::idle,
+                                p -> {
+                                    hello(p);
+                                    subscribeOk(p, 5, 1);
+                                    untilClosed(p);
+                                },
+                                p -> {
+                                    hello(p);
+                                    subscribeOk(p, 6, 1);
+                                    untilClosed(p);
+                                });
+                RatchetClient client = client(server).build();
+                Subscription a = client.subscribe("orders", "billing");
+                Subscription b = client.subscribe("orders", "audit")) {
             client.close();
             assertThrows(SubscriptionEndedException.class, a::take);
             assertThrows(SubscriptionEndedException.class, b::take);
@@ -562,20 +690,25 @@ class SubscribeTest {
 
     @Test
     void anInterruptedTakeKeepsTheFlag() throws Exception {
-        try (FakeServer server = server(SubscribeTest::idle, p -> {
-                 hello(p);
-                 subscribeOk(p, 5, 1);
-                 untilClosed(p);
-             });
-             RatchetClient client = client(server).build();
-             Subscription sub = client.subscribe("orders", "billing")) {
+        try (FakeServer server =
+                        server(
+                                SubscribeTest::idle,
+                                p -> {
+                                    hello(p);
+                                    subscribeOk(p, 5, 1);
+                                    untilClosed(p);
+                                });
+                RatchetClient client = client(server).build();
+                Subscription sub = client.subscribe("orders", "billing")) {
             Thread.currentThread().interrupt();
+
             try {
                 assertThrows(ConnectionException.class, sub::take);
                 assertTrue(Thread.currentThread().isInterrupted());
             } finally {
                 Thread.interrupted();
             }
+
             sub.close();
             client.close();
             server.done.get(5, TimeUnit.SECONDS);

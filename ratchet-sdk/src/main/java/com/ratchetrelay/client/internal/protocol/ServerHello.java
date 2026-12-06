@@ -28,9 +28,15 @@ public final class ServerHello {
      * @param transactionMaxMessages   the most messages in a transaction
      * @param transactionTimeoutMillis the transaction timeout in milliseconds
      */
-    public ServerHello(int version, int capabilities, long sessionId, long maxMessageBytes,
-                       long maxFrameBytes, long transactionMaxBytes, long transactionMaxMessages,
-                       long transactionTimeoutMillis) {
+    public ServerHello(
+            int version,
+            int capabilities,
+            long sessionId,
+            long maxMessageBytes,
+            long maxFrameBytes,
+            long transactionMaxBytes,
+            long transactionMaxMessages,
+            long transactionTimeoutMillis) {
         this.version = version;
         this.capabilities = capabilities;
         this.sessionId = sessionId;
@@ -53,18 +59,20 @@ public final class ServerHello {
         if (body.length != Protocol.SERVER_HELLO_BYTES) {
             throw FrameCodec.corrupt("SERVER_HELLO of " + body.length + " bytes");
         }
+
         if (LittleEndian.getShort(body, 2) != 0) {
             throw FrameCodec.corrupt("SERVER_HELLO reserved bytes are not zero");
         }
+
         return new ServerHello(
-            LittleEndian.getShort(body, 0),
-            LittleEndian.getInt(body, 4),
-            LittleEndian.getLong(body, 8),
-            LittleEndian.getUnsignedInt(body, 16),
-            LittleEndian.getUnsignedInt(body, 20),
-            LittleEndian.getUnsignedInt(body, 24),
-            LittleEndian.getUnsignedInt(body, 28),
-            LittleEndian.getUnsignedInt(body, 32));
+                LittleEndian.getShort(body, 0),
+                LittleEndian.getInt(body, 4),
+                LittleEndian.getLong(body, 8),
+                LittleEndian.getUnsignedInt(body, 16),
+                LittleEndian.getUnsignedInt(body, 20),
+                LittleEndian.getUnsignedInt(body, 24),
+                LittleEndian.getUnsignedInt(body, 28),
+                LittleEndian.getUnsignedInt(body, 32));
     }
 
     /**

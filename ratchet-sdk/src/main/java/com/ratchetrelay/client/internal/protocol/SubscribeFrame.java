@@ -12,10 +12,13 @@ public final class SubscribeFrame {
 
     /** Form: one frame per run of messages. */
     public static final int FORM_BATCH = 1;
+
     /** Start: resume from the cursor; a new subscription starts at the first message left. */
     public static final int START_RESUME = 0;
+
     /** Start: the first message left; only for a cursor that was never acked. */
     public static final int START_EARLIEST = 1;
+
     /** Most bytes of a subscription name. */
     public static final int NAME_MAX = 127;
 
@@ -30,8 +33,13 @@ public final class SubscribeFrame {
     private final long batchMaxBytes;
 
     /** Makes a {@code SUBSCRIBE_OK}. Tests use it to play a server. */
-    public SubscribeFrame(int requestId, long subscriptionId, long generation, long cursor, long batchMaxMessages,
-                          long batchMaxBytes) {
+    public SubscribeFrame(
+            int requestId,
+            long subscriptionId,
+            long generation,
+            long cursor,
+            long batchMaxMessages,
+            long batchMaxBytes) {
         this.requestId = requestId;
         this.subscriptionId = subscriptionId;
         this.generation = generation;
@@ -52,13 +60,20 @@ public final class SubscribeFrame {
      * @param batchMaxBytes    0 for the server default
      * @return the body
      */
-    public static byte[] encodeRequest(int requestId, int start, String name, String topic, int batchMaxMessages,
-                                       int batchMaxBytes) {
+    public static byte[] encodeRequest(
+            int requestId,
+            int start,
+            String name,
+            String topic,
+            int batchMaxMessages,
+            int batchMaxBytes) {
         byte[] n = Names.bytes(name);
         byte[] t = Names.bytes(topic);
+
         if (n.length > NAME_MAX) {
             throw new IllegalArgumentException("a subscription name of " + n.length + " bytes");
         }
+
         byte[] out = new byte[FIXED + n.length + t.length];
         LittleEndian.putInt(out, 0, requestId);
         out[4] = FORM_BATCH;
@@ -80,12 +95,22 @@ public final class SubscribeFrame {
      * @throws com.ratchetrelay.client.exception.ConnectionException for a body the C decoder refuses
      */
     public static SubscribeFrame decode(byte[] body) {
-        if (body.length != OK_BYTES || LittleEndian.getShort(body, 28) != 0 || LittleEndian.getShort(body, 30) != 0) {
-            throw FrameCodec.corrupt("SUBSCRIBE_OK of " + body.length + " bytes or with flags or reserved bytes set");
+        if (body.length != OK_BYTES
+                || LittleEndian.getShort(body, 28) != 0
+                || LittleEndian.getShort(body, 30) != 0) {
+            throw FrameCodec.corrupt(
+                    "SUBSCRIBE_OK of "
+                            + body.length
+                            + " bytes or with flags or reserved bytes set");
         }
-        return new SubscribeFrame(LittleEndian.getInt(body, 0), LittleEndian.getUnsignedInt(body, 4),
-            LittleEndian.getUnsignedInt(body, 8), LittleEndian.getLong(body, 12), LittleEndian.getUnsignedInt(body, 20),
-            LittleEndian.getUnsignedInt(body, 24));
+
+        return new SubscribeFrame(
+                LittleEndian.getInt(body, 0),
+                LittleEndian.getUnsignedInt(body, 4),
+                LittleEndian.getUnsignedInt(body, 8),
+                LittleEndian.getLong(body, 12),
+                LittleEndian.getUnsignedInt(body, 20),
+                LittleEndian.getUnsignedInt(body, 24));
     }
 
     /** Encodes the {@code SUBSCRIBE_OK}. Tests use it to play a server. */
@@ -110,7 +135,13 @@ public final class SubscribeFrame {
         private final long batchMaxMessages;
         private final long batchMaxBytes;
 
-        Request(int requestId, int form, int start, String name, String topic, long batchMaxMessages,
+        Request(
+                int requestId,
+                int form,
+                int start,
+                String name,
+                String topic,
+                long batchMaxMessages,
                 long batchMaxBytes) {
             this.requestId = requestId;
             this.form = form;
@@ -159,11 +190,19 @@ public final class SubscribeFrame {
     public static Request decodeRequest(byte[] body) {
         int n = body[6] & 0xFF;
         int t = body[7] & 0xFF;
+
         if (body.length != FIXED + n + t) {
             throw FrameCodec.corrupt("SUBSCRIBE of " + body.length + " bytes");
         }
-        return new Request(LittleEndian.getInt(body, 0), body[4], body[5], Names.text(body, FIXED, n),
-            Names.text(body, FIXED + n, t), LittleEndian.getUnsignedInt(body, 8), LittleEndian.getUnsignedInt(body, 12));
+
+        return new Request(
+                LittleEndian.getInt(body, 0),
+                body[4],
+                body[5],
+                Names.text(body, FIXED, n),
+                Names.text(body, FIXED + n, t),
+                LittleEndian.getUnsignedInt(body, 8),
+                LittleEndian.getUnsignedInt(body, 12));
     }
 
     public int requestId() {

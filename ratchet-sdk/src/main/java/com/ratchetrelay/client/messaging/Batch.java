@@ -1,7 +1,6 @@
 package com.ratchetrelay.client.messaging;
 
 import com.ratchetrelay.client.internal.impl.Values;
-
 import java.util.List;
 
 /**
@@ -48,7 +47,12 @@ public final class Batch {
 
     @Override
     public String toString() {
-        return "Batch{" + deliveries.size() + " messages, sequences " + deliveries.get(0).sequence() + " to "
-            + deliveries.get(deliveries.size() - 1).sequence() + "}";
+        return "Batch{"
+                + deliveries.size()
+                + " messages, sequences "
+                + deliveries.get(0).sequence()
+                + " to "
+                + deliveries.get(deliveries.size() - 1).sequence()
+                + "}";
     }
 }

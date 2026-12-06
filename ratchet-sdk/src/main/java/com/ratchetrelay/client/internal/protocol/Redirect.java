@@ -40,12 +40,19 @@ public final class Redirect {
         if (body.length < FIXED) {
             throw FrameCodec.corrupt("REDIRECT of " + body.length + " bytes");
         }
+
         int hostLength = body[14] & 0xFF;
+
         if (hostLength > Protocol.HOST_MAX || body.length != FIXED + hostLength) {
-            throw FrameCodec.corrupt("REDIRECT of " + body.length + " bytes with a host of " + hostLength);
+            throw FrameCodec.corrupt(
+                    "REDIRECT of " + body.length + " bytes with a host of " + hostLength);
         }
-        return new Redirect(LittleEndian.getInt(body, 0), LittleEndian.getLong(body, 4),
-            LittleEndian.getShort(body, 12), Names.text(body, FIXED, hostLength));
+
+        return new Redirect(
+                LittleEndian.getInt(body, 0),
+                LittleEndian.getLong(body, 4),
+                LittleEndian.getShort(body, 12),
+                Names.text(body, FIXED, hostLength));
     }
 
     /**

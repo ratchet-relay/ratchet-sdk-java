@@ -70,6 +70,7 @@ public class DefaultRatchetListenerContainer implements RatchetListenerContainer
 
     /** The run in progress; null when not running. */
     private volatile Run active;
+
     private volatile Throwable stopCause;
 
     /**
@@ -80,12 +81,16 @@ public class DefaultRatchetListenerContainer implements RatchetListenerContainer
      * @param subscription        the subscription name
      * @param containerProperties the settings; the container keeps this instance
      */
-    public DefaultRatchetListenerContainer(RatchetClient client, String topic, String subscription,
-        ContainerProperties containerProperties) {
+    public DefaultRatchetListenerContainer(
+            RatchetClient client,
+            String topic,
+            String subscription,
+            ContainerProperties containerProperties) {
         this.client = Objects.requireNonNull(client, "client");
         this.topic = Objects.requireNonNull(topic, "topic");
         this.subscription = Objects.requireNonNull(subscription, "subscription");
-        this.containerProperties = Objects.requireNonNull(containerProperties, "containerProperties");
+        this.containerProperties =
+                Objects.requireNonNull(containerProperties, "containerProperties");
         this.listenerId = topic + "/" + subscription;
     }
 
@@ -161,18 +166,24 @@ public class DefaultRatchetListenerContainer implements RatchetListenerContainer
     @Override
     public void setupMessageListener(Object listener) {
         Objects.requireNonNull(listener, "listener");
+
         if (!(listener instanceof DeliveryListener) && !(listener instanceof BatchListener)) {
-            throw new IllegalArgumentException("A listener is a DeliveryListener or a BatchListener: " + listener);
+            throw new IllegalArgumentException(
+                    "A listener is a DeliveryListener or a BatchListener: " + listener);
         }
+
         if (listener instanceof DeliveryListener && listener instanceof BatchListener) {
-            throw new IllegalArgumentException("A listener is a DeliveryListener or a BatchListener, not both: "
-                + listener);
+            throw new IllegalArgumentException(
+                    "A listener is a DeliveryListener or a BatchListener, not both: " + listener);
         }
+
         lock.lock();
+
         try {
             if (active != null) {
                 throw new IllegalStateException("Listener " + listenerId + " runs: stop it first");
             }
+
             check(listener);
             this.listener = listener;
         } finally {
@@ -181,26 +192,36 @@ public class DefaultRatchetListenerContainer implements RatchetListenerContainer
     }
 
     private void check(Object listener) {
-        if (listener instanceof DeliveryListener && containerProperties.getAckMode() == AckMode.MANUAL) {
-            throw new IllegalStateException("Listener " + listenerId + ": the MANUAL ack mode is for batch listeners");
+        if (listener instanceof DeliveryListener
+                && containerProperties.getAckMode() == AckMode.MANUAL) {
+            throw new IllegalStateException(
+                    "Listener " + listenerId + ": the MANUAL ack mode is for batch listeners");
         }
+
         if (listener instanceof BatchListener && containerProperties.getDeliveryConcurrency() > 1) {
-            throw new IllegalStateException("Listener " + listenerId
-                + ": a delivery concurrency above 1 is for single listeners; a batch listener gets the whole batch");
+            throw new IllegalStateException(
+                    "Listener "
+                            + listenerId
+                            + ": a delivery concurrency above 1 is for single listeners; a batch listener gets the whole batch");
         }
     }
 
     @Override
     public void start() {
         lock.lock();
+
         try {
             if (active != null) {
                 return;
             }
+
             Object current = listener;
+
             if (current == null) {
-                throw new IllegalStateException("Listener " + listenerId + " has no listener: call setupMessageListener");
+                throw new IllegalStateException(
+                        "Listener " + listenerId + " has no listener: call setupMessageListener");
             }
+
             check(current);
             Run run = new Run(executor(), current);
             stopCause = null;
@@ -212,17 +233,21 @@ public class DefaultRatchetListenerContainer implements RatchetListenerContainer
         } finally {
             lock.unlock();
         }
+
         LOG.debug(() -> "Started listener " + listenerId);
     }
 
     private AsyncTaskExecutor executor() {
         AsyncTaskExecutor executor = containerProperties.getListenerTaskExecutor();
+
         if (executor != null) {
             return executor;
         }
+
         if (defaultExecutor == null) {
             defaultExecutor = new SimpleAsyncTaskExecutor("ratchet-listener-" + listenerId + "-");
         }
+
         return defaultExecutor;
     }
 
@@ -230,34 +255,46 @@ public class DefaultRatchetListenerContainer implements RatchetListenerContainer
     public void stop() {
         Run run;
         lock.lock();
+
         try {
             run = active;
+
             if (run == null) {
                 return;
             }
+
             active = null;
             run.stopRequested = true;
         } finally {
             lock.unlock();
         }
+
         if (!run.inBatch) {
             run.closeSubscription();
         }
+
         if (Thread.currentThread() == run.thread) {
             // Called by the listener on the consumer thread: the batch ends when the call returns.
             LOG.info(() -> "Stopping listener " + listenerId + " from its own thread");
             publish(RatchetListenerStoppedEvent.Reason.NORMAL, null);
             return;
         }
+
         Duration timeout = containerProperties.getShutdownTimeout();
         boolean done = await(run.done, timeout.toMillis());
+
         if (!done) {
-            LOG.warn(() -> "Listener " + listenerId + " did not finish its batch within " + timeout
-                + "; interrupting it (the batch is not acked and comes again)");
+            LOG.warn(() ->
+                    "Listener "
+                            + listenerId
+                            + " did not finish its batch within "
+                            + timeout
+                            + "; interrupting it (the batch is not acked and comes again)");
             run.closeSubscription();
             run.interrupt();
             await(run.done, INTERRUPT_WAIT_MS);
         }
+
         LOG.info(() -> "Stopped listener " + listenerId);
         publish(RatchetListenerStoppedEvent.Reason.NORMAL, null);
     }
@@ -274,43 +311,59 @@ public class DefaultRatchetListenerContainer implements RatchetListenerContainer
 
     @Override
     public String toString() {
-        return "DefaultRatchetListenerContainer{" + listenerId + ", " + topic + "/" + subscription + "}";
+        return "DefaultRatchetListenerContainer{"
+                + listenerId
+                + ", "
+                + topic
+                + "/"
+                + subscription
+                + "}";
     }
 
     // ---------------------------------------------------------------- the consumer thread
-
     private void consume(Run run) {
         run.thread = Thread.currentThread();
+
         try {
             Subscription sub = subscribe(run);
+
             if (sub == null) {
                 return;
             }
+
             while (!run.stopRequested) {
                 Batch batch;
+
                 try {
                     batch = sub.take();
                 } catch (SubscriptionEndedException e) {
                     if (!run.stopRequested) {
                         stopSelf(run, RatchetListenerStoppedEvent.Reason.SUBSCRIPTION_ENDED, e);
                     }
+
                     return;
                 } catch (ConnectionException e) {
                     if (!run.stopRequested) {
                         stopSelf(run, RatchetListenerStoppedEvent.Reason.ERROR, e);
                     }
+
                     return;
                 }
+
                 run.inBatch = true;
+
                 try {
                     if (run.stopRequested) {
                         return;
                     }
+
                     Outcome outcome = process(run, batch);
+
                     if (outcome.isStop()) {
                         if (!run.stopRequested) {
                             stopSelf(run, RatchetListenerStoppedEvent.Reason.ERROR, outcome.cause);
                         }
+
                         return;
                     }
                 } finally {
@@ -328,35 +381,58 @@ public class DefaultRatchetListenerContainer implements RatchetListenerContainer
     /** Subscribes, trying again while no node answers; null when stopped first. */
     private Subscription subscribe(Run run) {
         boolean failedBefore = false;
+
         while (!run.stopRequested) {
             try {
-                Subscription sub = client.subscribe(topic, subscription, containerProperties.getSubscribeOptions());
+                Subscription sub =
+                        client.subscribe(
+                                topic, subscription, containerProperties.getSubscribeOptions());
                 run.subscription = sub;
+
                 if (run.stopRequested) {
                     run.closeSubscription();
                     return null;
                 }
+
                 if (failedBefore) {
-                    LOG.info(() -> "Listener " + listenerId + " subscribed to " + topic + "/" + subscription);
+                    LOG.info(() ->
+                            "Listener "
+                                    + listenerId
+                                    + " subscribed to "
+                                    + topic
+                                    + "/"
+                                    + subscription);
                 }
+
                 return sub;
             } catch (RatchetException e) {
                 if (!(e instanceof ConnectionException) && !e.isRetryable()) {
                     stopSelf(run, RatchetListenerStoppedEvent.Reason.ERROR, e);
                     return null;
                 }
+
                 if (!failedBefore) {
-                    LOG.error(e, () -> "Listener " + listenerId + " could not subscribe to " + topic + "/" + subscription
-                        + "; trying again every second");
+                    LOG.error(
+                            e,
+                            () ->
+                                    "Listener "
+                                            + listenerId
+                                            + " could not subscribe to "
+                                            + topic
+                                            + "/"
+                                            + subscription
+                                            + "; trying again every second");
                     failedBefore = true;
                 } else {
                     LOG.debug(e, () -> "Listener " + listenerId + " could not subscribe yet");
                 }
+
                 if (!sleep(run, RESUBSCRIBE_INTERVAL_MS)) {
                     return null;
                 }
             }
         }
+
         return null;
     }
 
@@ -364,15 +440,24 @@ public class DefaultRatchetListenerContainer implements RatchetListenerContainer
         List<Delivery> deliveries = batch.deliveries();
         Object current = run.listener;
         Outcome outcome;
+
         if (current instanceof BatchListener) {
             BatchListener batchListener = (BatchListener) current;
-            Acknowledgment ack = containerProperties.getAckMode() == AckMode.MANUAL ? batch::ack : null;
+            Acknowledgment ack =
+                    containerProperties.getAckMode() == AckMode.MANUAL ? batch::ack : null;
             outcome = invoke(run, deliveries, true, () -> batchListener.onBatch(deliveries, ack));
         } else if (containerProperties.getDeliveryConcurrency() == 1) {
             DeliveryListener deliveryListener = (DeliveryListener) current;
             outcome = Outcome.DONE;
+
             for (Delivery delivery : deliveries) {
-                outcome = invoke(run, List.of(delivery), false, () -> deliveryListener.onDelivery(delivery));
+                outcome =
+                        invoke(
+                                run,
+                                List.of(delivery),
+                                false,
+                                () -> deliveryListener.onDelivery(delivery));
+
                 if (outcome.isStop()) {
                     break;
                 }
@@ -380,46 +465,66 @@ public class DefaultRatchetListenerContainer implements RatchetListenerContainer
         } else {
             outcome = processConcurrently(run, deliveries, (DeliveryListener) current);
         }
+
         if (outcome.isStop()) {
             return outcome;
         }
+
         if (containerProperties.getAckMode() == AckMode.BATCH || outcome == Outcome.SKIPPED) {
             batch.ack();
         }
+
         return outcome;
     }
 
     /** Model B: the deliveries of a batch on at most N workers; the outcomes come back as futures. */
-    private Outcome processConcurrently(Run run, List<Delivery> deliveries, DeliveryListener deliveryListener)
-        throws InterruptedException {
+    private Outcome processConcurrently(
+            Run run, List<Delivery> deliveries, DeliveryListener deliveryListener)
+            throws InterruptedException {
         Semaphore permits = new Semaphore(containerProperties.getDeliveryConcurrency());
         AtomicBoolean stopSeen = new AtomicBoolean();
         List<CompletableFuture<Outcome>> outcomes = new ArrayList<>(deliveries.size());
+
         try {
             for (Delivery delivery : deliveries) {
                 if (stopSeen.get()) {
                     break;
                 }
+
                 permits.acquire();
+
                 if (stopSeen.get()) {
                     permits.release();
                     break;
                 }
+
                 CompletableFuture<Outcome> outcome = new CompletableFuture<>();
                 outcomes.add(outcome);
-                Runnable worker = () -> {
-                    Outcome result = Outcome.stop(new IllegalStateException("worker did not finish"));
-                    try {
-                        result = invoke(run, List.of(delivery), false, () -> deliveryListener.onDelivery(delivery));
-                    } finally {
-                        // Before the release, so the consumer thread never starts one more after a stop.
-                        if (result.isStop()) {
-                            stopSeen.set(true);
-                        }
-                        permits.release();
-                        outcome.complete(result);
-                    }
-                };
+                Runnable worker =
+                        () -> {
+                            Outcome result =
+                                    Outcome.stop(
+                                            new IllegalStateException("worker did not finish"));
+
+                            try {
+                                result =
+                                        invoke(
+                                                run,
+                                                List.of(delivery),
+                                                false,
+                                                () -> deliveryListener.onDelivery(delivery));
+                            } finally {
+                                // Before the release, so the consumer thread never starts one more
+                                // after a stop.
+                                if (result.isStop()) {
+                                    stopSeen.set(true);
+                                }
+
+                                permits.release();
+                                outcome.complete(result);
+                            }
+                        };
+
                 try {
                     run.tasks.add(run.executor.submit(worker));
                 } catch (RuntimeException e) {
@@ -428,30 +533,38 @@ public class DefaultRatchetListenerContainer implements RatchetListenerContainer
                     stopSeen.set(true);
                 }
             }
+
             CompletableFuture.allOf(outcomes.toArray(new CompletableFuture<?>[0])).get();
         } catch (ExecutionException e) {
             return Outcome.stop(e.getCause());
         } finally {
             run.tasks.clear();
         }
+
         Outcome result = Outcome.DONE;
+
         for (CompletableFuture<Outcome> future : outcomes) {
             Outcome outcome = future.join();
+
             if (outcome.isStop()) {
                 return outcome;
             }
+
             if (outcome == Outcome.SKIPPED) {
                 result = Outcome.SKIPPED;
             }
         }
+
         return result;
     }
 
     /** Calls the listener, then the error handler on each failure, until done, skipped or stopped. */
     private Outcome invoke(Run run, List<Delivery> deliveries, boolean batch, Runnable call) {
         int attempts = 1;
+
         while (true) {
             Exception failure;
+
             try {
                 call.run();
                 return Outcome.DONE;
@@ -463,49 +576,73 @@ public class DefaultRatchetListenerContainer implements RatchetListenerContainer
                 LOG.error(e, () -> "Listener " + listenerId + " threw an Error; stopping");
                 return Outcome.stop(e);
             }
+
             ErrorDecision decision;
+
             try {
-                decision = errorHandler.handle(new ListenerFailure(failure, deliveries, attempts, batch, this));
+                decision =
+                        errorHandler.handle(
+                                new ListenerFailure(failure, deliveries, attempts, batch, this));
             } catch (RuntimeException e) {
                 e.addSuppressed(failure);
-                LOG.error(e, () -> "The error handler of listener " + listenerId + " threw; stopping");
+                LOG.error(
+                        e,
+                        () -> "The error handler of listener " + listenerId + " threw; stopping");
                 return Outcome.stop(e);
             }
+
             if (decision == ErrorDecision.RETRY && !run.stopRequested) {
                 attempts++;
                 continue;
             }
+
             if (decision == ErrorDecision.SKIP) {
                 return Outcome.SKIPPED;
             }
+
             return Outcome.stop(failure);
         }
     }
 
     private void stopSelf(Run run, RatchetListenerStoppedEvent.Reason reason, Throwable cause) {
         lock.lock();
+
         try {
             if (active != run) {
                 return;
             }
+
             active = null;
             run.stopRequested = true;
             stopCause = cause;
         } finally {
             lock.unlock();
         }
-        LOG.error(cause, () -> "Listener " + listenerId + " (" + topic + "/" + subscription + ") stopped: "
-            + (reason == RatchetListenerStoppedEvent.Reason.SUBSCRIPTION_ENDED ? "the subscription ended"
-                : "an error the error handler did not get past")
-            + "; the batch in hand is not acked and comes again at the next start");
+
+        LOG.error(
+                cause,
+                () ->
+                        "Listener "
+                                + listenerId
+                                + " ("
+                                + topic
+                                + "/"
+                                + subscription
+                                + ") stopped: "
+                                + (reason == RatchetListenerStoppedEvent.Reason.SUBSCRIPTION_ENDED
+                                        ? "the subscription ended"
+                                        : "an error the error handler did not get past")
+                                + "; the batch in hand is not acked and comes again at the next start");
         publish(reason, cause);
     }
 
     private void publish(RatchetListenerStoppedEvent.Reason reason, Throwable cause) {
         ApplicationEventPublisher publisher = eventPublisher;
+
         if (publisher != null) {
             try {
-                publisher.publishEvent(new RatchetListenerStoppedEvent(this, listenerId, reason, cause));
+                publisher.publishEvent(
+                        new RatchetListenerStoppedEvent(this, listenerId, reason, cause));
             } catch (RuntimeException e) {
                 LOG.warn(e, () -> "Could not publish the stop event of listener " + listenerId);
             }
@@ -514,11 +651,14 @@ public class DefaultRatchetListenerContainer implements RatchetListenerContainer
 
     private static boolean sleep(Run run, long millis) {
         long end = System.nanoTime() + millis * 1_000_000L;
+
         while (!run.stopRequested) {
             long left = (end - System.nanoTime()) / 1_000_000L;
+
             if (left <= 0) {
                 return true;
             }
+
             try {
                 Thread.sleep(Math.min(left, SLEEP_SLICE_MS));
             } catch (InterruptedException e) {
@@ -526,6 +666,7 @@ public class DefaultRatchetListenerContainer implements RatchetListenerContainer
                 return false;
             }
         }
+
         return false;
     }
 
@@ -557,6 +698,7 @@ public class DefaultRatchetListenerContainer implements RatchetListenerContainer
 
         void closeSubscription() {
             Subscription sub = subscription;
+
             if (sub != null) {
                 try {
                     sub.close();
@@ -570,7 +712,9 @@ public class DefaultRatchetListenerContainer implements RatchetListenerContainer
             for (Future<?> task : tasks) {
                 task.cancel(true);
             }
+
             Future<?> c = consumer;
+
             if (c != null) {
                 c.cancel(true);
             }

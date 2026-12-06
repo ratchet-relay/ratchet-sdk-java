@@ -32,14 +32,15 @@ import org.springframework.util.ClassUtils;
  */
 public class MessagingRatchetMessageConverter implements RatchetMessageConverter {
 
-    private static final boolean JACKSON_PRESENT = ClassUtils.isPresent("tools.jackson.databind.json.JsonMapper",
-        MessagingRatchetMessageConverter.class.getClassLoader());
+    private static final boolean JACKSON_PRESENT =
+            ClassUtils.isPresent(
+                    "tools.jackson.databind.json.JsonMapper",
+                    MessagingRatchetMessageConverter.class.getClassLoader());
 
     private MessageConverter messagingConverter = defaultConverter();
 
     /** A converter with the default messaging converter. */
-    public MessagingRatchetMessageConverter() {
-    }
+    public MessagingRatchetMessageConverter() {}
 
     /**
      * Sets the converter of values to payload types other than {@code byte[]}.
@@ -52,45 +53,69 @@ public class MessagingRatchetMessageConverter implements RatchetMessageConverter
     }
 
     @Override
-    public Message<?> toMessage(Delivery delivery, String topic, String subscription, Acknowledgment acknowledgment,
-        Type payloadType) {
-        MessageBuilder<byte[]> builder = MessageBuilder.withPayload(delivery.value())
-            .setHeader(RatchetHeaders.TOPIC, topic)
-            .setHeader(RatchetHeaders.SUBSCRIPTION, subscription)
-            .setHeader(RatchetHeaders.MESSAGE_ID, delivery.messageId())
-            .setHeader(RatchetHeaders.SEQUENCE, delivery.sequence())
-            .setHeader(RatchetHeaders.COMMIT_TIME, delivery.commitTime())
-            .setHeader(RatchetHeaders.SCHEMA_VERSION, delivery.schemaVersion())
-            .setHeader(RatchetHeaders.REDELIVERED, delivery.redelivered())
-            .setHeader(RatchetHeaders.TRANSACTION_START, delivery.isTransactionStart())
-            .setHeader(RatchetHeaders.TRANSACTION_END, delivery.isTransactionEnd());
+    public Message<?> toMessage(
+            Delivery delivery,
+            String topic,
+            String subscription,
+            Acknowledgment acknowledgment,
+            Type payloadType) {
+        MessageBuilder<byte[]> builder =
+                MessageBuilder.withPayload(delivery.value())
+                        .setHeader(RatchetHeaders.TOPIC, topic)
+                        .setHeader(RatchetHeaders.SUBSCRIPTION, subscription)
+                        .setHeader(RatchetHeaders.MESSAGE_ID, delivery.messageId())
+                        .setHeader(RatchetHeaders.SEQUENCE, delivery.sequence())
+                        .setHeader(RatchetHeaders.COMMIT_TIME, delivery.commitTime())
+                        .setHeader(RatchetHeaders.SCHEMA_VERSION, delivery.schemaVersion())
+                        .setHeader(RatchetHeaders.REDELIVERED, delivery.redelivered())
+                        .setHeader(RatchetHeaders.TRANSACTION_START, delivery.isTransactionStart())
+                        .setHeader(RatchetHeaders.TRANSACTION_END, delivery.isTransactionEnd());
+
         if (acknowledgment != null) {
             builder.setHeader(RatchetHeaders.ACKNOWLEDGMENT, acknowledgment);
         }
+
         Message<byte[]> raw = builder.build();
         Class<?> target = rawClass(payloadType);
+
         if (target == null || target == Object.class || target == byte[].class) {
             return raw;
         }
+
         Object payload = messagingConverter.fromMessage(raw, target);
+
         if (payload == null) {
-            throw new MessageConversionException(raw, "No converter could read the value of " + topic + " sequence "
-                + delivery.sequence() + " as " + payloadType.getTypeName());
+            throw new MessageConversionException(
+                    raw,
+                    "No converter could read the value of "
+                            + topic
+                            + " sequence "
+                            + delivery.sequence()
+                            + " as "
+                            + payloadType.getTypeName());
         }
+
         return MessageBuilder.withPayload(payload).copyHeaders(raw.getHeaders()).build();
     }
 
     @Override
     public byte[] toValue(String topic, Object payload) {
         Objects.requireNonNull(payload, "payload");
+
         if (payload instanceof byte[]) {
             return (byte[]) payload;
         }
+
         Message<?> message = messagingConverter.toMessage(payload, null);
+
         if (message == null || !(message.getPayload() instanceof byte[])) {
-            throw new MessageConversionException("No converter could write a " + payload.getClass().getName()
-                + " as the value of a message to " + topic);
+            throw new MessageConversionException(
+                    "No converter could write a "
+                            + payload.getClass().getName()
+                            + " as the value of a message to "
+                            + topic);
         }
+
         return (byte[]) message.getPayload();
     }
 
@@ -98,18 +123,22 @@ public class MessagingRatchetMessageConverter implements RatchetMessageConverter
         if (type instanceof Class) {
             return (Class<?>) type;
         }
+
         if (type instanceof ParameterizedType) {
             return rawClass(((ParameterizedType) type).getRawType());
         }
+
         return null;
     }
 
     private static MessageConverter defaultConverter() {
         List<MessageConverter> converters = new ArrayList<>();
         converters.add(new StringMessageConverter());
+
         if (JACKSON_PRESENT) {
             converters.add(Json.converter());
         }
+
         return new CompositeMessageConverter(converters);
     }
 

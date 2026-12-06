@@ -45,10 +45,15 @@ class RatchetListenerAutoConfigurationTest {
     static final List<String> SEEN = Collections.synchronizedList(new ArrayList<>());
 
     private final FakeClient fake = new FakeClient();
-    private final ApplicationContextRunner runner = new ApplicationContextRunner()
-        .withConfiguration(AutoConfigurations.of(SslAutoConfiguration.class, JacksonAutoConfiguration.class,
-            RatchetAutoConfiguration.class, RatchetHealthContributorAutoConfiguration.class))
-        .withBean(RatchetClient.class, fake::client);
+    private final ApplicationContextRunner runner =
+            new ApplicationContextRunner()
+                    .withConfiguration(
+                            AutoConfigurations.of(
+                                    SslAutoConfiguration.class,
+                                    JacksonAutoConfiguration.class,
+                                    RatchetAutoConfiguration.class,
+                                    RatchetHealthContributorAutoConfiguration.class))
+                    .withBean(RatchetClient.class, fake::client);
 
     private FakeSubscription subscription(int index) {
         Wait.until(() -> fake.subscriptions.size() > index, "subscribe");
@@ -58,15 +63,18 @@ class RatchetListenerAutoConfigurationTest {
     @Test
     void registersTheListenerInfrastructure() {
         runner.run(context -> {
-            assertThat(context).hasSingleBean(RatchetListenerContainerFactory.class)
-                .hasBean("ratchetListenerContainerFactory")
-                .hasSingleBean(RatchetListenerContainerFactoryConfigurer.class)
-                .hasSingleBean(RatchetListenerEndpointRegistry.class)
-                .hasSingleBean(RatchetListenerAnnotationBeanPostProcessor.class)
-                .hasSingleBean(RatchetMessageConverter.class)
-                .hasSingleBean(RatchetListenersHealthIndicator.class);
-            assertThat(context.getBean(RatchetErrorHandler.class)).isInstanceOf(DefaultRatchetErrorHandler.class);
-            ContainerProperties properties = context.getBean(RatchetListenerContainerFactory.class).getContainerProperties();
+            assertThat(context)
+                    .hasSingleBean(RatchetListenerContainerFactory.class)
+                    .hasBean("ratchetListenerContainerFactory")
+                    .hasSingleBean(RatchetListenerContainerFactoryConfigurer.class)
+                    .hasSingleBean(RatchetListenerEndpointRegistry.class)
+                    .hasSingleBean(RatchetListenerAnnotationBeanPostProcessor.class)
+                    .hasSingleBean(RatchetMessageConverter.class)
+                    .hasSingleBean(RatchetListenersHealthIndicator.class);
+            assertThat(context.getBean(RatchetErrorHandler.class))
+                    .isInstanceOf(DefaultRatchetErrorHandler.class);
+            ContainerProperties properties =
+                    context.getBean(RatchetListenerContainerFactory.class).getContainerProperties();
             assertThat(properties.getAckMode()).isEqualTo(AckMode.BATCH);
             assertThat(properties.getDeliveryConcurrency()).isEqualTo(1);
             assertThat(properties.getShutdownTimeout()).isEqualTo(Duration.ofSeconds(30));
@@ -76,29 +84,41 @@ class RatchetListenerAutoConfigurationTest {
 
     @Test
     void appliesTheListenerAndConsumerProperties() {
-        runner.withPropertyValues("ratchet.listener.type=batch", "ratchet.listener.ack-mode=manual",
-            "ratchet.listener.auto-startup=false", "ratchet.listener.shutdown-timeout=5s",
-            "ratchet.listener.delivery-concurrency=4", "ratchet.consumer.batch-max-messages=100",
-            "ratchet.consumer.batch-max-bytes=1MB").run(context -> {
-                RatchetListenerContainerFactory factory = context.getBean(RatchetListenerContainerFactory.class);
-                ContainerProperties properties = factory.getContainerProperties();
-                assertThat(properties.getAckMode()).isEqualTo(AckMode.MANUAL);
-                assertThat(properties.getDeliveryConcurrency()).isEqualTo(4);
-                assertThat(properties.getShutdownTimeout()).isEqualTo(Duration.ofSeconds(5));
-                assertThat(properties.getSubscribeOptions().batchMaxMessages()).isEqualTo(100);
-                assertThat(properties.getSubscribeOptions().batchMaxBytes()).isEqualTo(1024 * 1024);
-                DefaultRatchetListenerContainer container = factory.createContainer("orders", "billing");
-                assertThat(container.isAutoStartup()).isFalse();
-            });
+        runner.withPropertyValues(
+                        "ratchet.listener.type=batch",
+                        "ratchet.listener.ack-mode=manual",
+                        "ratchet.listener.auto-startup=false",
+                        "ratchet.listener.shutdown-timeout=5s",
+                        "ratchet.listener.delivery-concurrency=4",
+                        "ratchet.consumer.batch-max-messages=100",
+                        "ratchet.consumer.batch-max-bytes=1MB")
+                .run(context -> {
+                    RatchetListenerContainerFactory factory =
+                            context.getBean(RatchetListenerContainerFactory.class);
+                    ContainerProperties properties = factory.getContainerProperties();
+                    assertThat(properties.getAckMode()).isEqualTo(AckMode.MANUAL);
+                    assertThat(properties.getDeliveryConcurrency()).isEqualTo(4);
+                    assertThat(properties.getShutdownTimeout()).isEqualTo(Duration.ofSeconds(5));
+                    assertThat(properties.getSubscribeOptions().batchMaxMessages()).isEqualTo(100);
+                    assertThat(properties.getSubscribeOptions().batchMaxBytes())
+                            .isEqualTo(1024 * 1024);
+                    DefaultRatchetListenerContainer container =
+                            factory.createContainer("orders", "billing");
+                    assertThat(container.isAutoStartup()).isFalse();
+                });
     }
 
     @Test
     void aPropertyOutOfRangeStopsTheStart() {
         runner.withPropertyValues("ratchet.listener.delivery-concurrency=0")
-            .run(context -> assertThat(context).hasFailed().getFailure()
-                .rootCause().hasMessageContaining("deliveryConcurrency must be 1 or more"));
+                .run(context ->
+                        assertThat(context)
+                                .hasFailed()
+                                .getFailure()
+                                .rootCause()
+                                .hasMessageContaining("deliveryConcurrency must be 1 or more"));
         runner.withPropertyValues("ratchet.consumer.batch-max-messages=5000")
-            .run(context -> assertThat(context).hasFailed());
+                .run(context -> assertThat(context).hasFailed());
     }
 
     @Configuration(proxyBeanMethods = false)
@@ -117,30 +137,35 @@ class RatchetListenerAutoConfigurationTest {
     @Test
     void theFactoryUsesTheApplicationsErrorHandler() {
         OwnErrorHandler.CALLS.clear();
-        runner.withUserConfiguration(OwnErrorHandler.class).run(context -> {
-            assertThat(context).hasSingleBean(RatchetErrorHandler.class);
-            DefaultRatchetListenerContainer container = context.getBean(RatchetListenerContainerFactory.class)
-                .createContainer("orders", "billing");
-            container.setupMessageListener((DeliveryListener) d -> {
-                throw new IllegalStateException("broken");
-            });
-            container.start();
-            try {
-                FakeSubscription sub = subscription(0);
-                sub.push(1, "a");
-                Wait.until(() -> sub.acks.size() == 1, "skipped and acked");
-                assertThat(OwnErrorHandler.CALLS).containsExactly(1);
-            } finally {
-                container.stop();
-            }
-        });
+        runner.withUserConfiguration(OwnErrorHandler.class)
+                .run(context -> {
+                    assertThat(context).hasSingleBean(RatchetErrorHandler.class);
+                    DefaultRatchetListenerContainer container =
+                            context.getBean(RatchetListenerContainerFactory.class)
+                                    .createContainer("orders", "billing");
+                    container.setupMessageListener(
+                            (DeliveryListener)
+                                    d -> {
+                                        throw new IllegalStateException("broken");
+                                    });
+                    container.start();
+
+                    try {
+                        FakeSubscription sub = subscription(0);
+                        sub.push(1, "a");
+                        Wait.until(() -> sub.acks.size() == 1, "skipped and acked");
+                        assertThat(OwnErrorHandler.CALLS).containsExactly(1);
+                    } finally {
+                        container.stop();
+                    }
+                });
     }
 
     @Configuration(proxyBeanMethods = false)
     static class OwnFactory {
         @Bean
-        RatchetListenerContainerFactory ratchetListenerContainerFactory(RatchetListenerContainerFactoryConfigurer configurer,
-            RatchetClient client) {
+        RatchetListenerContainerFactory ratchetListenerContainerFactory(
+                RatchetListenerContainerFactoryConfigurer configurer, RatchetClient client) {
             RatchetListenerContainerFactory factory = new RatchetListenerContainerFactory();
             configurer.configure(factory, client);
             factory.getContainerProperties().setDeliveryConcurrency(7);
@@ -150,24 +175,29 @@ class RatchetListenerAutoConfigurationTest {
 
     @Test
     void anApplicationFactoryReplacesOursAndCanUseTheConfigurer() {
-        runner.withUserConfiguration(OwnFactory.class).withPropertyValues("ratchet.listener.ack-mode=batch")
-            .run(context -> {
-                assertThat(context).hasSingleBean(RatchetListenerContainerFactory.class);
-                assertThat(context.getBean(RatchetListenerContainerFactory.class).getContainerProperties()
-                    .getDeliveryConcurrency()).isEqualTo(7);
-            });
+        runner.withUserConfiguration(OwnFactory.class)
+                .withPropertyValues("ratchet.listener.ack-mode=batch")
+                .run(context -> {
+                    assertThat(context).hasSingleBean(RatchetListenerContainerFactory.class);
+                    assertThat(
+                                    context.getBean(RatchetListenerContainerFactory.class)
+                                            .getContainerProperties()
+                                            .getDeliveryConcurrency())
+                            .isEqualTo(7);
+                });
     }
 
     @Configuration(proxyBeanMethods = false)
     @EnableRatchet
-    static class OwnEnable {
-    }
+    static class OwnEnable {}
 
     @Test
     void theApplicationsEnableRatchetIsKept() {
         runner.withUserConfiguration(OwnEnable.class)
-            .run(context -> assertThat(context).hasSingleBean(RatchetListenerAnnotationBeanPostProcessor.class)
-                .hasSingleBean(RatchetListenerEndpointRegistry.class));
+                .run(context ->
+                        assertThat(context)
+                                .hasSingleBean(RatchetListenerAnnotationBeanPostProcessor.class)
+                                .hasSingleBean(RatchetListenerEndpointRegistry.class));
     }
 
     public static class Order {
@@ -184,12 +214,15 @@ class RatchetListenerAutoConfigurationTest {
     @Test
     void listenerMethodsGetJsonThroughTheApplicationsJsonMapper() {
         SEEN.clear();
-        runner.withBean(Listeners.class).run(context -> {
-            subscription(0).push(1, "{\"id\":\"o-7\"}");
-            Wait.until(() -> SEEN.contains("o-7"), "call");
-            assertThat(context.getBean(RatchetListenerEndpointRegistry.class).getListenerContainerIds())
-                .containsExactly("orders/boot");
-        });
+        runner.withBean(Listeners.class)
+                .run(context -> {
+                    subscription(0).push(1, "{\"id\":\"o-7\"}");
+                    Wait.until(() -> SEEN.contains("o-7"), "call");
+                    assertThat(
+                                    context.getBean(RatchetListenerEndpointRegistry.class)
+                                            .getListenerContainerIds())
+                            .containsExactly("orders/boot");
+                });
     }
 
     static class Failing {
@@ -201,53 +234,72 @@ class RatchetListenerAutoConfigurationTest {
 
     @Test
     void theListenersHealthIsDownWhileAContainerIsStoppedOnAnError() {
-        runner.withBean(Failing.class).withBean(RatchetErrorHandler.class,
-            () -> new DefaultRatchetErrorHandler(f -> ErrorDecision.STOP, new FixedBackOff(0, 0)))
-            .run(context -> {
-                RatchetListenersHealthIndicator health = context.getBean(RatchetListenersHealthIndicator.class);
-                assertThat(health.health().getStatus()).isEqualTo(Status.UP);
-                subscription(0).push(1, "x");
-                RatchetListenerContainer container = context.getBean(RatchetListenerEndpointRegistry.class)
-                    .getListenerContainer("orders/failing").orElseThrow();
-                Wait.until(() -> !container.isRunning(), "stop");
-                Health down = health.health();
-                assertThat(down.getStatus()).isEqualTo(Status.DOWN);
-                assertThat(down.getDetails()).containsEntry("listeners", 1).containsEntry("running", 0);
-                @SuppressWarnings("unchecked")
-                Map<String, Map<String, Object>> stopped = (Map<String, Map<String, Object>>) down.getDetails().get("stopped");
-                assertThat(stopped.get("orders/failing")).containsEntry("reason", "ERROR")
-                    .containsEntry("cause", "java.lang.IllegalArgumentException: cannot x");
+        runner.withBean(Failing.class)
+                .withBean(
+                        RatchetErrorHandler.class,
+                        () ->
+                                new DefaultRatchetErrorHandler(
+                                        f -> ErrorDecision.STOP, new FixedBackOff(0, 0)))
+                .run(context -> {
+                    RatchetListenersHealthIndicator health =
+                            context.getBean(RatchetListenersHealthIndicator.class);
+                    assertThat(health.health().getStatus()).isEqualTo(Status.UP);
+                    subscription(0).push(1, "x");
+                    RatchetListenerContainer container =
+                            context.getBean(RatchetListenerEndpointRegistry.class)
+                                    .getListenerContainer("orders/failing")
+                                    .orElseThrow();
+                    Wait.until(() -> !container.isRunning(), "stop");
+                    Health down = health.health();
+                    assertThat(down.getStatus()).isEqualTo(Status.DOWN);
+                    assertThat(down.getDetails())
+                            .containsEntry("listeners", 1)
+                            .containsEntry("running", 0);
+                    @SuppressWarnings("unchecked")
+                    Map<String, Map<String, Object>> stopped =
+                            (Map<String, Map<String, Object>>) down.getDetails().get("stopped");
+                    assertThat(stopped.get("orders/failing"))
+                            .containsEntry("reason", "ERROR")
+                            .containsEntry("cause", "java.lang.IllegalArgumentException: cannot x");
 
-                container.start();
-                assertThat(health.health().getStatus()).isEqualTo(Status.UP);
-            });
+                    container.start();
+                    assertThat(health.health().getStatus()).isEqualTo(Status.UP);
+                });
     }
 
     @Test
     void theListenersHealthCanBeTurnedOff() {
         runner.withPropertyValues("management.health.ratchet.enabled=false")
-            .run(context -> assertThat(context).doesNotHaveBean(RatchetListenersHealthIndicator.class));
+                .run(context ->
+                        assertThat(context).doesNotHaveBean(RatchetListenersHealthIndicator.class));
     }
 
     @Test
     void virtualThreadsRunTheListenersWhenBootsSwitchIsOn() {
         assumeTrue(Runtime.version().feature() >= 21, "virtual threads need Java 21");
-        runner.withPropertyValues("spring.threads.virtual.enabled=true").run(context -> {
-            ContainerProperties properties = context.getBean(RatchetListenerContainerFactory.class).getContainerProperties();
-            assertThat(properties.getListenerTaskExecutor()).isInstanceOf(SimpleAsyncTaskExecutor.class);
-            DefaultRatchetListenerContainer container = context.getBean(RatchetListenerContainerFactory.class)
-                .createContainer("orders", "virtual");
-            List<Boolean> virtual = Collections.synchronizedList(new ArrayList<>());
-            container.setupMessageListener((DeliveryListener) d -> virtual.add(isVirtual(Thread.currentThread())));
-            container.start();
-            try {
-                subscription(0).push(1, "a");
-                Wait.until(() -> !virtual.isEmpty(), "call");
-                assertThat(virtual).containsExactly(true);
-            } finally {
-                container.stop();
-            }
-        });
+        runner.withPropertyValues("spring.threads.virtual.enabled=true")
+                .run(context -> {
+                    ContainerProperties properties =
+                            context.getBean(RatchetListenerContainerFactory.class)
+                                    .getContainerProperties();
+                    assertThat(properties.getListenerTaskExecutor())
+                            .isInstanceOf(SimpleAsyncTaskExecutor.class);
+                    DefaultRatchetListenerContainer container =
+                            context.getBean(RatchetListenerContainerFactory.class)
+                                    .createContainer("orders", "virtual");
+                    List<Boolean> virtual = Collections.synchronizedList(new ArrayList<>());
+                    container.setupMessageListener(
+                            (DeliveryListener) d -> virtual.add(isVirtual(Thread.currentThread())));
+                    container.start();
+
+                    try {
+                        subscription(0).push(1, "a");
+                        Wait.until(() -> !virtual.isEmpty(), "call");
+                        assertThat(virtual).containsExactly(true);
+                    } finally {
+                        container.stop();
+                    }
+                });
     }
 
     private static boolean isVirtual(Thread thread) {

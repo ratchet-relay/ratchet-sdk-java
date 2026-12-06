@@ -1,7 +1,6 @@
 package com.ratchetrelay.client.admin;
 
 import com.ratchetrelay.client.internal.impl.Values;
-
 import java.util.Arrays;
 import java.util.Objects;
 
@@ -58,9 +57,11 @@ public final class ExtensionReply {
         if (this == o) {
             return true;
         }
+
         if (!(o instanceof ExtensionReply)) {
             return false;
         }
+
         ExtensionReply other = (ExtensionReply) o;
         return code == other.code && text.equals(other.text) && Arrays.equals(body, other.body);
     }
@@ -72,7 +73,8 @@ public final class ExtensionReply {
 
     @Override
     public String toString() {
-        return code == 0 ? "ExtensionReply{ok, " + body.length + " bytes}"
-            : "ExtensionReply{code=" + code + ", text=" + text + "}";
+        return code == 0
+                ? "ExtensionReply{ok, " + body.length + " bytes}"
+                : "ExtensionReply{code=" + code + ", text=" + text + "}";
     }
 }

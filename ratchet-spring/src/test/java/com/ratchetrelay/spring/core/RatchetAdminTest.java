@@ -16,17 +16,22 @@ class RatchetAdminTest {
 
     private final FakeClient fake = new FakeClient();
 
-    private AnnotationConfigApplicationContext start(Consumer<RatchetAdmin> setup, RatchetTopic... topics) {
+    private AnnotationConfigApplicationContext start(
+            Consumer<RatchetAdmin> setup, RatchetTopic... topics) {
         AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext();
         int i = 0;
+
         for (RatchetTopic topic : topics) {
             context.registerBean("topic" + i++, RatchetTopic.class, () -> topic);
         }
-        context.registerBean(RatchetAdmin.class, () -> {
-            RatchetAdmin admin = new RatchetAdmin(fake.client());
-            setup.accept(admin);
-            return admin;
-        });
+
+        context.registerBean(
+                RatchetAdmin.class,
+                () -> {
+                    RatchetAdmin admin = new RatchetAdmin(fake.client());
+                    setup.accept(admin);
+                    return admin;
+                });
         context.refresh();
         return context;
     }
@@ -35,11 +40,12 @@ class RatchetAdminTest {
     void createsTheMissingTopicsAtStart() {
         TopicOptions options = TopicOptions.builder().partitions(4).build();
         TopicOptions[] seen = new TopicOptions[1];
-        fake.create = (name, o) -> {
-            seen[0] = o;
-            return null;
-        };
-        start(a -> { }, RatchetTopic.of("orders", options)).close();
+        fake.create =
+                (name, o) -> {
+                    seen[0] = o;
+                    return null;
+                };
+        start(a -> {}, RatchetTopic.of("orders", options)).close();
         assertThat(fake.calls).containsExactly("get orders", "create orders");
         assertThat(seen[0]).isSameAs(options);
     }
@@ -47,7 +53,9 @@ class RatchetAdminTest {
     @Test
     void autoCreateOffLeavesTopicsAloneUntilInitialize() {
         RatchetAdmin admin;
-        try (AnnotationConfigApplicationContext context = start(a -> a.setAutoCreate(false), RatchetTopic.of("orders"))) {
+
+        try (AnnotationConfigApplicationContext context =
+                start(a -> a.setAutoCreate(false), RatchetTopic.of("orders"))) {
             assertThat(fake.calls).isEmpty();
             admin = context.getBean(RatchetAdmin.class);
             assertThat(admin.initialize()).isTrue();
@@ -57,7 +65,7 @@ class RatchetAdminTest {
 
     @Test
     void noTopicBeansAsksNothing() {
-        try (AnnotationConfigApplicationContext context = start(a -> { })) {
+        try (AnnotationConfigApplicationContext context = start(a -> {})) {
             assertThat(fake.calls).isEmpty();
             assertThat(context.getBean(RatchetAdmin.class).initialize()).isTrue();
         }
@@ -65,10 +73,13 @@ class RatchetAdminTest {
 
     @Test
     void aTopicAnotherInstanceCreatedIsNoFailure() {
-        fake.create = (name, o) -> {
-            throw new ServerException(ErrorCode.TOPIC_EXISTS, 0, "exists");
-        };
-        try (AnnotationConfigApplicationContext context = start(a -> a.setFailFast(true), RatchetTopic.of("orders"))) {
+        fake.create =
+                (name, o) -> {
+                    throw new ServerException(ErrorCode.TOPIC_EXISTS, 0, "exists");
+                };
+
+        try (AnnotationConfigApplicationContext context =
+                start(a -> a.setFailFast(true), RatchetTopic.of("orders"))) {
             // read again after the race; the fake still finds none, which is no failure either
             assertThat(fake.calls).containsExactly("get orders", "create orders", "get orders");
             assertThat(context.getBean(RatchetAdmin.class).initialize()).isTrue();
@@ -77,13 +88,17 @@ class RatchetAdminTest {
 
     @Test
     void aFailureIsLoggedAndTheOtherTopicsAreStillTried() {
-        fake.get = name -> {
-            if (name.equals("orders")) {
-                throw new ConnectionException("down");
-            }
-            return Optional.empty();
-        };
-        try (AnnotationConfigApplicationContext context = start(a -> { }, RatchetTopic.of("orders"), RatchetTopic.of("billing"))) {
+        fake.get =
+                name -> {
+                    if (name.equals("orders")) {
+                        throw new ConnectionException("down");
+                    }
+
+                    return Optional.empty();
+                };
+
+        try (AnnotationConfigApplicationContext context =
+                start(a -> {}, RatchetTopic.of("orders"), RatchetTopic.of("billing"))) {
             assertThat(fake.calls).containsExactly("get orders", "get billing", "create billing");
             assertThat(context.getBean(RatchetAdmin.class).initialize()).isFalse();
         }
@@ -92,21 +107,31 @@ class RatchetAdminTest {
     @Test
     void failFastThrowsTheFirstFailure() {
         ServerException denied = new ServerException(ErrorCode.DENIED, 0, "denied");
-        fake.create = (name, o) -> {
-            throw denied;
-        };
-        assertThatThrownBy(() -> start(a -> a.setFailFast(true), RatchetTopic.of("orders"), RatchetTopic.of("billing")))
-            .isSameAs(denied);
-        assertThat(fake.calls).containsExactly("get orders", "create orders", "get billing", "create billing");
+        fake.create =
+                (name, o) -> {
+                    throw denied;
+                };
+        assertThatThrownBy(() ->
+                        start(
+                                a -> a.setFailFast(true),
+                                RatchetTopic.of("orders"),
+                                RatchetTopic.of("billing")))
+                .isSameAs(denied);
+        assertThat(fake.calls)
+                .containsExactly("get orders", "create orders", "get billing", "create billing");
     }
 
     @Test
     void twoBeansOfOneTopicMustAgree() {
-        start(a -> { }, RatchetTopic.of("orders"), RatchetTopic.of("orders")).close();
-        assertThatThrownBy(() -> start(a -> { }, RatchetTopic.of("orders"),
-                RatchetTopic.of("orders", TopicOptions.builder().partitions(2).build())))
-            .isInstanceOf(IllegalStateException.class)
-            .hasMessageContaining("two RatchetTopic beans declare the topic orders");
+        start(a -> {}, RatchetTopic.of("orders"), RatchetTopic.of("orders")).close();
+        assertThatThrownBy(() ->
+                        start(
+                                a -> {},
+                                RatchetTopic.of("orders"),
+                                RatchetTopic.of(
+                                        "orders", TopicOptions.builder().partitions(2).build())))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("two RatchetTopic beans declare the topic orders");
     }
 
     @Test
@@ -122,5 +147,4 @@ class RatchetAdminTest {
         assertThat(fake.calls).isEmpty();
         assertThatThrownBy(() -> new RatchetAdmin(null)).isInstanceOf(NullPointerException.class);
     }
-
 }

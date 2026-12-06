@@ -24,9 +24,11 @@ public final class CreatedButNotReadException extends RatchetException {
      */
     public CreatedButNotReadException(String topicName, long topicId, String message) {
         super(message);
+
         if (topicName == null) {
             throw new NullPointerException("topicName");
         }
+
         this.topicName = topicName;
         this.topicId = topicId;
     }

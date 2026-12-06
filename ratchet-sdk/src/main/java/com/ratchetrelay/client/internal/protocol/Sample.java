@@ -28,8 +28,15 @@ public final class Sample {
     private final byte[] value;
 
     /** Makes a {@code SAMPLE_OK}. Tests use it to play a server; {@code id} null for no message. */
-    public Sample(int requestId, boolean valueOmitted, long sequence, long commitTimeMicros, long valueSize,
-                  long schemaVersion, byte[] id, byte[] value) {
+    public Sample(
+            int requestId,
+            boolean valueOmitted,
+            long sequence,
+            long commitTimeMicros,
+            long valueSize,
+            long schemaVersion,
+            byte[] id,
+            byte[] value) {
         this.requestId = requestId;
         this.found = id != null;
         this.valueOmitted = valueOmitted;
@@ -67,36 +74,64 @@ public final class Sample {
      * @throws com.ratchetrelay.client.exception.ConnectionException for a body the C decoder refuses
      */
     public static Sample decode(byte[] body) {
-        if (body.length < OK_FIXED || (body[4] & 0xFF) > 1 || LittleEndian.getShort(body, 6) != 0
-            || (body[5] & ~VALUE_OMITTED) != 0 || (body[4] == 0 && body[5] != 0)) {
-            throw FrameCodec.corrupt("SAMPLE_OK of " + body.length + " bytes, count " + (body.length > 4 ? body[4] : -1)
-                + ", or with unknown flags or reserved bytes set");
+        if (body.length < OK_FIXED
+                || (body[4] & 0xFF) > 1
+                || LittleEndian.getShort(body, 6) != 0
+                || (body[5] & ~VALUE_OMITTED) != 0
+                || (body[4] == 0 && body[5] != 0)) {
+            throw FrameCodec.corrupt(
+                    "SAMPLE_OK of "
+                            + body.length
+                            + " bytes, count "
+                            + (body.length > 4 ? body[4] : -1)
+                            + ", or with unknown flags or reserved bytes set");
         }
+
         int requestId = LittleEndian.getInt(body, 0);
+
         if (body[4] == 0) {
             if (body.length != OK_FIXED) {
                 throw FrameCodec.corrupt("SAMPLE_OK with no message and " + body.length + " bytes");
             }
+
             return new Sample(requestId, false, 0, 0, 0, 0, null, null);
         }
+
         boolean omitted = (body[5] & VALUE_OMITTED) != 0;
         int e = OK_FIXED;
+
         if (body.length < e + ENTRY_FIXED) {
             throw FrameCodec.corrupt("SAMPLE_OK of " + body.length + " bytes");
         }
+
         long sequence = LittleEndian.getLong(body, e);
         long commitTime = LittleEndian.getLong(body, e + 8);
         long valueSize = LittleEndian.getUnsignedInt(body, e + 16);
         RecordReader r = RecordReader.read(body, e + ENTRY_FIXED, "SAMPLE_OK");
+
         if (r.end != body.length) {
-            throw FrameCodec.corrupt("SAMPLE_OK with " + (body.length - r.end) + " bytes after its record");
+            throw FrameCodec.corrupt(
+                    "SAMPLE_OK with " + (body.length - r.end) + " bytes after its record");
         }
+
         if (omitted ? r.valueLength != 0 : valueSize != r.valueLength) {
-            throw FrameCodec.corrupt("SAMPLE_OK with a value of " + r.valueLength + " bytes, value size " + valueSize
-                + (omitted ? " and VALUE_OMITTED" : ""));
+            throw FrameCodec.corrupt(
+                    "SAMPLE_OK with a value of "
+                            + r.valueLength
+                            + " bytes, value size "
+                            + valueSize
+                            + (omitted ? " and VALUE_OMITTED" : ""));
         }
-        return new Sample(requestId, omitted, sequence, commitTime, valueSize, r.payloadTag, r.id,
-            r.valueLength == 0 ? NONE : r.value(body));
+
+        return new Sample(
+                requestId,
+                omitted,
+                sequence,
+                commitTime,
+                valueSize,
+                r.payloadTag,
+                r.id,
+                r.valueLength == 0 ? NONE : r.value(body));
     }
 
     /** Encodes the {@code SAMPLE_OK}: no key and no header. Tests use it to play a server. */
@@ -106,6 +141,7 @@ public final class Sample {
             LittleEndian.putInt(out, 0, requestId);
             return out;
         }
+
         int r = OK_FIXED + ENTRY_FIXED;
         byte[] out = new byte[r + RecordReader.size(value)];
         LittleEndian.putInt(out, 0, requestId);

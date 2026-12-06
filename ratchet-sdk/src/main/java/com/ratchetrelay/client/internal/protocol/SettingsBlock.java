@@ -10,18 +10,22 @@ public final class SettingsBlock {
 
     /** Settings in a block. */
     public static final int COUNT = 4;
+
     private static final int ENTRY_BYTES = 10;
+
     /** Bytes of a block. */
     public static final int BYTES = 1 + COUNT * ENTRY_BYTES;
 
     /** Key ids. */
     public static final int MAX_FRAME_BYTES = 1;
+
     public static final int MAX_INFLIGHT_APPENDS = 2;
     public static final int MIN_VOTERS = 3;
     public static final int MAX_GROUPS = 4;
 
     /** Ranges and defaults, as in {@code protocol.h}. */
     public static final long MAX_FRAME_BYTES_MIN = 65536;
+
     public static final long MAX_FRAME_BYTES_MAX = 8388608;
     public static final long MAX_FRAME_BYTES_DEFAULT = 262144;
     public static final int MAX_INFLIGHT_APPENDS_MIN = 1;
@@ -35,9 +39,16 @@ public final class SettingsBlock {
     public static final int MAX_GROUPS_DEFAULT = 16;
 
     /** Key ids in the order the C encoder writes them, with their ranges. */
-    private static final int[] KEYS = {MAX_FRAME_BYTES, MAX_INFLIGHT_APPENDS, MIN_VOTERS, MAX_GROUPS};
-    private static final long[] MIN = {MAX_FRAME_BYTES_MIN, MAX_INFLIGHT_APPENDS_MIN, MIN_VOTERS_MIN, MAX_GROUPS_MIN};
-    private static final long[] MAX = {MAX_FRAME_BYTES_MAX, MAX_INFLIGHT_APPENDS_MAX, MIN_VOTERS_MAX, MAX_GROUPS_MAX};
+    private static final int[] KEYS = {
+        MAX_FRAME_BYTES, MAX_INFLIGHT_APPENDS, MIN_VOTERS, MAX_GROUPS
+    };
+
+    private static final long[] MIN = {
+        MAX_FRAME_BYTES_MIN, MAX_INFLIGHT_APPENDS_MIN, MIN_VOTERS_MIN, MAX_GROUPS_MIN
+    };
+    private static final long[] MAX = {
+        MAX_FRAME_BYTES_MAX, MAX_INFLIGHT_APPENDS_MAX, MIN_VOTERS_MAX, MAX_GROUPS_MAX
+    };
 
     private final long maxFrameBytes;
     private final int maxInflightAppends;
@@ -65,28 +76,47 @@ public final class SettingsBlock {
      */
     static SettingsBlock decode(byte[] body, int at, String frame) {
         if (body.length - at < BYTES || (body[at] & 0xFF) != COUNT) {
-            throw FrameCodec.corrupt(frame + " with a short settings block or one of "
-                + (at < body.length ? body[at] & 0xFF : 0) + " settings");
+            throw FrameCodec.corrupt(
+                    frame
+                            + " with a short settings block or one of "
+                            + (at < body.length ? body[at] & 0xFF : 0)
+                            + " settings");
         }
+
         long[] values = new long[COUNT];
         int seen = 0;
+
         for (int i = 0; i < COUNT; i++) {
             int e = at + 1 + i * ENTRY_BYTES;
             int key = LittleEndian.getShort(body, e);
             long v = LittleEndian.getLong(body, e + 2);
             int k = 0;
+
             while (k < COUNT && KEYS[k] != key) {
                 k++;
             }
-            // The values are unsigned 64-bit: compareUnsigned keeps a value with the top bit set out of range.
-            if (k == COUNT || (seen & (1 << k)) != 0 || Long.compareUnsigned(v, MIN[k]) < 0
-                || Long.compareUnsigned(v, MAX[k]) > 0) {
-                throw FrameCodec.corrupt(frame + " with setting key " + key + " = " + Long.toUnsignedString(v)
-                    + (k < COUNT && (seen & (1 << k)) != 0 ? " twice" : ", unknown or out of range"));
+
+            // The values are unsigned 64-bit: compareUnsigned keeps a value with the top bit set
+            // out of range.
+            if (k == COUNT
+                    || (seen & (1 << k)) != 0
+                    || Long.compareUnsigned(v, MIN[k]) < 0
+                    || Long.compareUnsigned(v, MAX[k]) > 0) {
+                throw FrameCodec.corrupt(
+                        frame
+                                + " with setting key "
+                                + key
+                                + " = "
+                                + Long.toUnsignedString(v)
+                                + (k < COUNT && (seen & (1 << k)) != 0
+                                        ? " twice"
+                                        : ", unknown or out of range"));
             }
+
             seen |= 1 << k;
             values[k] = v;
         }
+
         return new SettingsBlock(values[0], (int) values[1], (int) values[2], (int) values[3]);
     }
 
@@ -96,6 +126,7 @@ public final class SettingsBlock {
     void encode(byte[] out, int at) {
         long[] values = {maxFrameBytes, maxInflightAppends, minVoters, maxGroups};
         out[at] = (byte) COUNT;
+
         for (int i = 0; i < COUNT; i++) {
             int e = at + 1 + i * ENTRY_BYTES;
             LittleEndian.putShort(out, e, KEYS[i]);

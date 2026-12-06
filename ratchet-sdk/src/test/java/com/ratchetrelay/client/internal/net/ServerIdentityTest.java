@@ -33,9 +33,15 @@ class ServerIdentityTest {
 
     @Test
     void badPatternsAreRefused() {
-        assertThrows(IllegalArgumentException.class, () -> ServerIdentity.pattern("example.org/node/*"));
-        assertThrows(IllegalArgumentException.class, () -> ServerIdentity.pattern("spiffe://example.org/*/x"));
-        assertThrows(IllegalArgumentException.class, () -> ServerIdentity.pattern("spiffe://example.org"));
-        assertThrows(IllegalArgumentException.class, () -> ServerIdentity.pattern("spiffe:///node/x"));
+        assertThrows(
+                IllegalArgumentException.class, () -> ServerIdentity.pattern("example.org/node/*"));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> ServerIdentity.pattern("spiffe://example.org/*/x"));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> ServerIdentity.pattern("spiffe://example.org"));
+        assertThrows(
+                IllegalArgumentException.class, () -> ServerIdentity.pattern("spiffe:///node/x"));
     }
 }

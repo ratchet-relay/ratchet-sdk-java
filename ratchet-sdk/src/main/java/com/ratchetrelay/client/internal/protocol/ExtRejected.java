@@ -34,22 +34,39 @@ public final class ExtRejected {
      */
     public static ExtRejected decode(byte[] body) {
         if (body.length < FIXED || body[9] != 0) {
-            throw FrameCodec.corrupt("EXT_REJECTED of " + body.length + " bytes or with a reserved byte set");
+            throw FrameCodec.corrupt(
+                    "EXT_REJECTED of " + body.length + " bytes or with a reserved byte set");
         }
+
         int nameLength = body[8] & 0xFF;
         int textLength = LittleEndian.getShort(body, 10);
         long code = LittleEndian.getUnsignedInt(body, 4);
-        if (code == 0 || nameLength == 0 || nameLength > Protocol.EXT_NAME_MAX || textLength > TEXT_MAX
-            || body.length != FIXED + nameLength + textLength) {
-            throw FrameCodec.corrupt("EXT_REJECTED of " + body.length + " bytes, code " + code + ", name "
-                + nameLength + " and text " + textLength + " bytes");
+
+        if (code == 0
+                || nameLength == 0
+                || nameLength > Protocol.EXT_NAME_MAX
+                || textLength > TEXT_MAX
+                || body.length != FIXED + nameLength + textLength) {
+            throw FrameCodec.corrupt(
+                    "EXT_REJECTED of "
+                            + body.length
+                            + " bytes, code "
+                            + code
+                            + ", name "
+                            + nameLength
+                            + " and text "
+                            + textLength
+                            + " bytes");
         }
+
         String name = Names.text(body, FIXED, nameLength);
+
         try {
             Names.extensionName(name);
         } catch (IllegalArgumentException e) {
             throw FrameCodec.corrupt("EXT_REJECTED: " + e.getMessage());
         }
+
         String text = new String(body, FIXED + nameLength, textLength, StandardCharsets.UTF_8);
         return new ExtRejected(LittleEndian.getInt(body, 0), code, name, text);
     }

@@ -2,7 +2,6 @@ package com.ratchetrelay.client.admin;
 
 import com.ratchetrelay.client.internal.impl.Values;
 import com.ratchetrelay.client.internal.protocol.TopicAlter;
-
 import java.util.Objects;
 
 /**
@@ -21,37 +20,38 @@ import java.util.Objects;
 public final class TopicChange {
 
     static {
-        Values.registerTopicChange(new Values.TopicChangeReader() {
-            @Override
-            public String name(TopicChange change) {
-                return change.name;
-            }
+        Values.registerTopicChange(
+                new Values.TopicChangeReader() {
+                    @Override
+                    public String name(TopicChange change) {
+                        return change.name;
+                    }
 
-            @Override
-            public long expectedVersion(TopicChange change) {
-                return change.expectedVersion;
-            }
+                    @Override
+                    public long expectedVersion(TopicChange change) {
+                        return change.expectedVersion;
+                    }
 
-            @Override
-            public int mask(TopicChange change) {
-                return change.mask;
-            }
+                    @Override
+                    public int mask(TopicChange change) {
+                        return change.mask;
+                    }
 
-            @Override
-            public long retentionMs(TopicChange change) {
-                return change.retentionMs;
-            }
+                    @Override
+                    public long retentionMs(TopicChange change) {
+                        return change.retentionMs;
+                    }
 
-            @Override
-            public long maxMessageBytes(TopicChange change) {
-                return change.maxMessageBytes;
-            }
+                    @Override
+                    public long maxMessageBytes(TopicChange change) {
+                        return change.maxMessageBytes;
+                    }
 
-            @Override
-            public long segmentBytes(TopicChange change) {
-                return change.segmentBytes;
-            }
-        });
+                    @Override
+                    public long segmentBytes(TopicChange change) {
+                        return change.segmentBytes;
+                    }
+                });
     }
 
     private static final long U32_MAX = 0xFFFFFFFFL;
@@ -63,8 +63,13 @@ public final class TopicChange {
     private final long maxMessageBytes;
     private final long segmentBytes;
 
-    private TopicChange(String name, long expectedVersion, int mask, long retentionMs, long maxMessageBytes,
-                        long segmentBytes) {
+    private TopicChange(
+            String name,
+            long expectedVersion,
+            int mask,
+            long retentionMs,
+            long maxMessageBytes,
+            long segmentBytes) {
         this.name = name;
         this.expectedVersion = expectedVersion;
         this.mask = mask;
@@ -94,11 +99,23 @@ public final class TopicChange {
      */
     public TopicChange retention(Retention retention) {
         Objects.requireNonNull(retention, "retention");
+
         if (retention.isServerDefault()) {
-            throw new IllegalArgumentException("a topic cannot go back to the server default retention: give a duration or forever");
+            throw new IllegalArgumentException(
+                    "a topic cannot go back to the server default retention: give a duration or forever");
         }
-        long ms = retention.isForever() ? 0L : retention.duration().orElseThrow(IllegalStateException::new).toMillis();
-        return new TopicChange(name, expectedVersion, mask | TopicAlter.RETENTION, ms, maxMessageBytes, segmentBytes);
+
+        long ms =
+                retention.isForever()
+                        ? 0L
+                        : retention.duration().orElseThrow(IllegalStateException::new).toMillis();
+        return new TopicChange(
+                name,
+                expectedVersion,
+                mask | TopicAlter.RETENTION,
+                ms,
+                maxMessageBytes,
+                segmentBytes);
     }
 
     /**
@@ -110,9 +127,17 @@ public final class TopicChange {
      */
     public TopicChange maxMessageBytes(long bytes) {
         if (bytes < 1 || bytes > U32_MAX) {
-            throw new IllegalArgumentException("max message bytes must be 1 to " + U32_MAX + ": " + bytes);
+            throw new IllegalArgumentException(
+                    "max message bytes must be 1 to " + U32_MAX + ": " + bytes);
         }
-        return new TopicChange(name, expectedVersion, mask | TopicAlter.MAX_MESSAGE, retentionMs, bytes, segmentBytes);
+
+        return new TopicChange(
+                name,
+                expectedVersion,
+                mask | TopicAlter.MAX_MESSAGE,
+                retentionMs,
+                bytes,
+                segmentBytes);
     }
 
     /**
@@ -126,21 +151,36 @@ public final class TopicChange {
         if (bytes < 1) {
             throw new IllegalArgumentException("segment bytes must be positive: " + bytes);
         }
-        return new TopicChange(name, expectedVersion, mask | TopicAlter.SEGMENT, retentionMs, maxMessageBytes, bytes);
+
+        return new TopicChange(
+                name,
+                expectedVersion,
+                mask | TopicAlter.SEGMENT,
+                retentionMs,
+                maxMessageBytes,
+                bytes);
     }
 
     @Override
     public String toString() {
-        StringBuilder sb = new StringBuilder("TopicChange{").append(name).append(" from version ").append(expectedVersion);
+        StringBuilder sb =
+                new StringBuilder("TopicChange{")
+                        .append(name)
+                        .append(" from version ")
+                        .append(expectedVersion);
+
         if ((mask & TopicAlter.RETENTION) != 0) {
             sb.append(", retention ").append(retentionMs == 0 ? "forever" : retentionMs + " ms");
         }
+
         if ((mask & TopicAlter.MAX_MESSAGE) != 0) {
             sb.append(", maxMessageBytes ").append(maxMessageBytes);
         }
+
         if ((mask & TopicAlter.SEGMENT) != 0) {
             sb.append(", segmentBytes ").append(segmentBytes);
         }
+
         return sb.append('}').toString();
     }
 }

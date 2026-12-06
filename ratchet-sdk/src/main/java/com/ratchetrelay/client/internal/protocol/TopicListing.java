@@ -37,9 +37,22 @@ public final class TopicListing {
     /**
      * Makes a {@code TOPIC_INFO}. Tests use it to play a server.
      */
-    public TopicListing(int requestId, long total, long index, long topicId, long partitions, long maxMessageBytes,
-                        long segmentBytes, long retentionMs, long messages, boolean encrypted, long settingsVersion,
-                        long extensionVersion, String name, String group, List<String> extensions) {
+    public TopicListing(
+            int requestId,
+            long total,
+            long index,
+            long topicId,
+            long partitions,
+            long maxMessageBytes,
+            long segmentBytes,
+            long retentionMs,
+            long messages,
+            boolean encrypted,
+            long settingsVersion,
+            long extensionVersion,
+            String name,
+            String group,
+            List<String> extensions) {
         this.requestId = requestId;
         this.total = total;
         this.index = index;
@@ -86,35 +99,46 @@ public final class TopicListing {
         if (body.length < INFO_FIXED || (body[48] & 0xFF) > 1) {
             throw FrameCodec.corrupt("TOPIC_INFO of " + body.length + " bytes");
         }
+
         int nameLength = LittleEndian.getShort(body, 50);
         int groupLength = LittleEndian.getShort(body, 60);
-        if (nameLength > Protocol.TOPIC_NAME_MAX || groupLength > Protocol.TOPIC_NAME_MAX
-            || body.length < INFO_FIXED + nameLength + groupLength) {
-            throw FrameCodec.corrupt("TOPIC_INFO with a name of " + nameLength + " bytes and a group name of "
-                + groupLength + " bytes");
+
+        if (nameLength > Protocol.TOPIC_NAME_MAX
+                || groupLength > Protocol.TOPIC_NAME_MAX
+                || body.length < INFO_FIXED + nameLength + groupLength) {
+            throw FrameCodec.corrupt(
+                    "TOPIC_INFO with a name of "
+                            + nameLength
+                            + " bytes and a group name of "
+                            + groupLength
+                            + " bytes");
         }
+
         int at = INFO_FIXED + nameLength + groupLength;
         List<String> extensions = ExtensionNames.decode(body, at, body[49] & 0xFF, "TOPIC_INFO");
         at += ExtensionNames.size(extensions);
+
         if (at != body.length) {
-            throw FrameCodec.corrupt("TOPIC_INFO with " + (body.length - at) + " bytes after its extensions");
+            throw FrameCodec.corrupt(
+                    "TOPIC_INFO with " + (body.length - at) + " bytes after its extensions");
         }
+
         return new TopicListing(
-            LittleEndian.getInt(body, 0),
-            LittleEndian.getUnsignedInt(body, 4),
-            LittleEndian.getUnsignedInt(body, 8),
-            LittleEndian.getUnsignedInt(body, 12),
-            LittleEndian.getUnsignedInt(body, 16),
-            LittleEndian.getUnsignedInt(body, 20),
-            LittleEndian.getLong(body, 24),
-            LittleEndian.getLong(body, 32),
-            LittleEndian.getLong(body, 40),
-            body[48] == 1,
-            LittleEndian.getUnsignedInt(body, 52),
-            LittleEndian.getUnsignedInt(body, 56),
-            Names.text(body, INFO_FIXED, nameLength),
-            Names.text(body, INFO_FIXED + nameLength, groupLength),
-            extensions);
+                LittleEndian.getInt(body, 0),
+                LittleEndian.getUnsignedInt(body, 4),
+                LittleEndian.getUnsignedInt(body, 8),
+                LittleEndian.getUnsignedInt(body, 12),
+                LittleEndian.getUnsignedInt(body, 16),
+                LittleEndian.getUnsignedInt(body, 20),
+                LittleEndian.getLong(body, 24),
+                LittleEndian.getLong(body, 32),
+                LittleEndian.getLong(body, 40),
+                body[48] == 1,
+                LittleEndian.getUnsignedInt(body, 52),
+                LittleEndian.getUnsignedInt(body, 56),
+                Names.text(body, INFO_FIXED, nameLength),
+                Names.text(body, INFO_FIXED + nameLength, groupLength),
+                extensions);
     }
 
     /**

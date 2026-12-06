@@ -2,7 +2,6 @@ package com.ratchetrelay.client.cluster;
 
 import com.ratchetrelay.client.NodeAddress;
 import com.ratchetrelay.client.internal.impl.Values;
-
 import java.time.Duration;
 import java.util.Objects;
 import java.util.Optional;
@@ -25,8 +24,14 @@ public final class NodeInfo {
     private final NodeHealth health;
     private final Duration healthReportAge;
 
-    private NodeInfo(int id, NodeAddress address, boolean voting, boolean readOnly, boolean answeringNode,
-                     NodeHealth health, Duration healthReportAge) {
+    private NodeInfo(
+            int id,
+            NodeAddress address,
+            boolean voting,
+            boolean readOnly,
+            boolean answeringNode,
+            NodeHealth health,
+            Duration healthReportAge) {
         this.id = id;
         this.address = address;
         this.voting = voting;
@@ -104,13 +109,19 @@ public final class NodeInfo {
         if (this == o) {
             return true;
         }
+
         if (!(o instanceof NodeInfo)) {
             return false;
         }
+
         NodeInfo other = (NodeInfo) o;
-        return id == other.id && voting == other.voting && readOnly == other.readOnly
-            && answeringNode == other.answeringNode && address.equals(other.address) && health.equals(other.health)
-            && Objects.equals(healthReportAge, other.healthReportAge);
+        return id == other.id
+                && voting == other.voting
+                && readOnly == other.readOnly
+                && answeringNode == other.answeringNode
+                && address.equals(other.address)
+                && health.equals(other.health)
+                && Objects.equals(healthReportAge, other.healthReportAge);
     }
 
     @Override
@@ -120,7 +131,20 @@ public final class NodeInfo {
 
     @Override
     public String toString() {
-        return "NodeInfo{id=" + id + ", address=" + address + ", voting=" + voting + ", readOnly=" + readOnly
-            + ", answeringNode=" + answeringNode + ", health=" + health + ", healthReportAge=" + healthReportAge + "}";
+        return "NodeInfo{id="
+                + id
+                + ", address="
+                + address
+                + ", voting="
+                + voting
+                + ", readOnly="
+                + readOnly
+                + ", answeringNode="
+                + answeringNode
+                + ", health="
+                + health
+                + ", healthReportAge="
+                + healthReportAge
+                + "}";
     }
 }

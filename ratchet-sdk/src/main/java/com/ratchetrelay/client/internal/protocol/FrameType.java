@@ -16,8 +16,10 @@ public final class FrameType {
     public static final int TOPIC_CREATE = 20;
     public static final int TOPIC_CREATE_OK = 21;
     public static final int ACL_CHANGE = 22;
+
     /** Retired: never reuse it. */
     public static final int RETIRED_23 = 23;
+
     public static final int ACL_LIST = 24;
     public static final int ACL_OK = 25;
     public static final int ACL_RULE = 26;
@@ -76,20 +78,70 @@ public final class FrameType {
     public static final int LAST_CLIENT = 76;
 
     private static final String[] NAMES = {
-        "CLIENT_HELLO", "SERVER_HELLO", "ERROR", "REDIRECT", "TOPIC_CREATE", "TOPIC_CREATE_OK",
-        "ACL_CHANGE", "RETIRED_23", "ACL_LIST", "ACL_OK", "ACL_RULE", "BEGIN", "BEGIN_OK", "PUBLISH",
-        "PUBLISH_OK", "COMMIT", "COMMIT_OK", "ROLLBACK", "ROLLBACK_OK", "PREPARE", "PREPARE_OK",
-        "SUBSCRIBE", "SUBSCRIBE_OK", "MESSAGE", "BATCH", "ACK", "SEEK", "SEEK_OK", "PING", "PONG",
-        "TOPIC_LIST", "TOPIC_INFO", "TOPIC_DROP", "TOPIC_DROP_OK", "TOPIC_ALTER", "TOPIC_ALTER_OK",
-        "TOPIC_EXT", "TOPIC_EXT_OK", "EXT_COMMAND", "EXT_COMMAND_OK", "EXT_REJECTED", "HEALTH",
-        "HEALTH_OK", "NODE_LIST", "NODE_LIST_OK", "SAMPLE", "SAMPLE_OK", "MEMBER_ADD",
-        "MEMBER_PROMOTE", "MEMBER_REMOVE", "MEMBER_OK", "FOUND_PREPARE", "FOUND_COMMIT",
-        "FOUND_ABORT", "FOUND_OK", "SETTING_SET", "SETTING_OK", "GROUP_LIST", "GROUP_INFO",
-        "LEADER_TRANSFER", "LEADER_TRANSFER_OK",
+        "CLIENT_HELLO",
+        "SERVER_HELLO",
+        "ERROR",
+        "REDIRECT",
+        "TOPIC_CREATE",
+        "TOPIC_CREATE_OK",
+        "ACL_CHANGE",
+        "RETIRED_23",
+        "ACL_LIST",
+        "ACL_OK",
+        "ACL_RULE",
+        "BEGIN",
+        "BEGIN_OK",
+        "PUBLISH",
+        "PUBLISH_OK",
+        "COMMIT",
+        "COMMIT_OK",
+        "ROLLBACK",
+        "ROLLBACK_OK",
+        "PREPARE",
+        "PREPARE_OK",
+        "SUBSCRIBE",
+        "SUBSCRIBE_OK",
+        "MESSAGE",
+        "BATCH",
+        "ACK",
+        "SEEK",
+        "SEEK_OK",
+        "PING",
+        "PONG",
+        "TOPIC_LIST",
+        "TOPIC_INFO",
+        "TOPIC_DROP",
+        "TOPIC_DROP_OK",
+        "TOPIC_ALTER",
+        "TOPIC_ALTER_OK",
+        "TOPIC_EXT",
+        "TOPIC_EXT_OK",
+        "EXT_COMMAND",
+        "EXT_COMMAND_OK",
+        "EXT_REJECTED",
+        "HEALTH",
+        "HEALTH_OK",
+        "NODE_LIST",
+        "NODE_LIST_OK",
+        "SAMPLE",
+        "SAMPLE_OK",
+        "MEMBER_ADD",
+        "MEMBER_PROMOTE",
+        "MEMBER_REMOVE",
+        "MEMBER_OK",
+        "FOUND_PREPARE",
+        "FOUND_COMMIT",
+        "FOUND_ABORT",
+        "FOUND_OK",
+        "SETTING_SET",
+        "SETTING_OK",
+        "GROUP_LIST",
+        "GROUP_INFO",
+        "LEADER_TRANSFER",
+        "LEADER_TRANSFER_OK",
     };
 
-    private FrameType() {
-    }
+    private FrameType() {}
 
     /**
      * Tells whether a client may receive or send this type: a client type that is not retired.
@@ -111,6 +163,7 @@ public final class FrameType {
         if (type >= FIRST_CLIENT && type <= LAST_CLIENT) {
             return NAMES[type - FIRST_CLIENT];
         }
+
         return "TYPE_" + type;
     }
 }

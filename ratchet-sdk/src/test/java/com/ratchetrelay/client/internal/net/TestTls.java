@@ -9,7 +9,6 @@ import java.security.KeyStore;
 import java.security.PrivateKey;
 import java.security.cert.X509Certificate;
 import java.util.List;
-
 import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.TrustManagerFactory;
@@ -19,8 +18,7 @@ import javax.net.ssl.TrustManagerFactory;
  */
 public final class TestTls {
 
-    private TestTls() {
-    }
+    private TestTls() {}
 
     /**
      * The path of a fixture file.
@@ -30,9 +28,11 @@ public final class TestTls {
      */
     public static Path file(String name) {
         URL url = TestTls.class.getResource("/certs/" + name);
+
         if (url == null) {
             throw new IllegalStateException("no fixture certs/" + name);
         }
+
         try {
             return Paths.get(url.toURI());
         } catch (URISyntaxException e) {
@@ -62,7 +62,8 @@ public final class TestTls {
     public static SSLContext context(String leaf, String ca, String protocol) {
         try {
             Path certFile = file(leaf + ".pem");
-            List<X509Certificate> chain = Pem.certificates(Files.readAllBytes(certFile), certFile.toString());
+            List<X509Certificate> chain =
+                    Pem.certificates(Files.readAllBytes(certFile), certFile.toString());
             Path keyFile = file(leaf + ".key");
             PrivateKey key = Pem.privateKey(Files.readAllBytes(keyFile), keyFile.toString());
             KeyStore keys = KeyStore.getInstance("PKCS12");
@@ -71,10 +72,13 @@ public final class TestTls {
             KeyStore trust = KeyStore.getInstance("PKCS12");
             trust.load(null, null);
             Path caFile = file(ca + ".pem");
-            trust.setCertificateEntry("ca", Pem.certificates(Files.readAllBytes(caFile), caFile.toString()).get(0));
-            KeyManagerFactory kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
+            trust.setCertificateEntry(
+                    "ca", Pem.certificates(Files.readAllBytes(caFile), caFile.toString()).get(0));
+            KeyManagerFactory kmf =
+                    KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
             kmf.init(keys, new char[0]);
-            TrustManagerFactory tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
+            TrustManagerFactory tmf =
+                    TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
             tmf.init(trust);
             SSLContext context = SSLContext.getInstance(protocol);
             context.init(kmf.getKeyManagers(), tmf.getTrustManagers(), null);

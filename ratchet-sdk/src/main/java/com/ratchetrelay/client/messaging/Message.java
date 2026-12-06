@@ -26,7 +26,8 @@ public final class Message {
      * @return the message
      */
     public static Message of(MessageId id, byte[] value) {
-        return new Message(Objects.requireNonNull(id, "id"), Objects.requireNonNull(value, "value"));
+        return new Message(
+                Objects.requireNonNull(id, "id"), Objects.requireNonNull(value, "value"));
     }
 
     /**
@@ -53,9 +54,11 @@ public final class Message {
         if (this == o) {
             return true;
         }
+
         if (!(o instanceof Message)) {
             return false;
         }
+
         Message other = (Message) o;
         return id.equals(other.id) && Arrays.equals(value, other.value);
     }

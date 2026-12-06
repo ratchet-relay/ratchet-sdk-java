@@ -14,11 +14,9 @@ import com.ratchetrelay.client.cluster.NodeHealth;
 import com.ratchetrelay.client.cluster.NodeInfo;
 import com.ratchetrelay.e2e.RequiresRrd;
 import com.ratchetrelay.test.LocalRrd;
-
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
-
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -38,7 +36,8 @@ class ClusterIT {
     @BeforeAll
     static void start() throws Exception {
         rrd = LocalRrd.start();
-        client = RatchetClient.builder().node(rrd.address().toString()).tls(rrd.clientTls()).build();
+        client =
+                RatchetClient.builder().node(rrd.address().toString()).tls(rrd.clientTls()).build();
     }
 
     @AfterAll
@@ -46,6 +45,7 @@ class ClusterIT {
         if (client != null) {
             client.close();
         }
+
         if (rrd != null) {
             rrd.close();
         }
@@ -57,6 +57,7 @@ class ClusterIT {
                 return Optional.of(g);
             }
         }
+
         return Optional.empty();
     }
 
@@ -87,6 +88,7 @@ class ClusterIT {
             if (!g.isHostedByAnsweringNode()) {
                 continue;
             }
+
             assertFalse(g.isDegraded(), g.toString());
             assertEquals(1, g.members().size(), g.toString());
             assertEquals(1, g.voters().size(), g.toString());
@@ -103,25 +105,31 @@ class ClusterIT {
             assertTrue(g.zoneFilter().isEmpty());
             assertTrue(g.tagFilters().isEmpty());
         }
+
         assertTrue(client.cluster().listGroups().get(0).isHostedByAnsweringNode());
     }
 
     @Test
     void aNewGroupIsListedWithItsTopicAndGoesWithIt() {
         Topics topics = client.admin().topics();
-        topics.create("sdk-cluster-it.grouped", TopicOptions.builder().createGroup("sdk-cluster-it-group").build());
+        topics.create(
+                "sdk-cluster-it.grouped",
+                TopicOptions.builder().createGroup("sdk-cluster-it-group").build());
+
         try {
             DataGroupInfo g = group("sdk-cluster-it-group").orElseThrow(AssertionError::new);
             assertEquals(1L, g.topicCount());
             assertFalse(g.isClusterGroup());
             assertFalse(g.isDefaultGroup());
             List<DataGroupInfo> groups = client.cluster().listGroups();
+
             for (int i = 0; i < 2; i++) {
                 assertFalse(groups.get(i).name().equals("sdk-cluster-it-group"), groups.toString());
             }
         } finally {
             topics.drop("sdk-cluster-it.grouped");
         }
+
         assertEquals(Optional.empty(), group("sdk-cluster-it-group"));
     }
 
@@ -129,11 +137,13 @@ class ClusterIT {
     void theDefaultGroupCountsItsTopics() {
         long before = client.cluster().listGroups().get(1).topicCount();
         client.admin().topics().create("sdk-cluster-it.plain", TopicOptions.defaults());
+
         try {
             assertEquals(before + 1, client.cluster().listGroups().get(1).topicCount());
         } finally {
             client.admin().topics().drop("sdk-cluster-it.plain");
         }
+
         assertEquals(before, client.cluster().listGroups().get(1).topicCount());
     }
 

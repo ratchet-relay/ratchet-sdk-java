@@ -19,7 +19,6 @@ import com.ratchetrelay.client.internal.protocol.ErrorFrame;
 import com.ratchetrelay.client.internal.protocol.FrameType;
 import com.ratchetrelay.client.internal.protocol.Ping;
 import com.ratchetrelay.client.internal.protocol.ServerHello;
-
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.ServerSocket;
@@ -29,9 +28,7 @@ import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
-
 import javax.net.ssl.SSLContext;
-
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
@@ -42,7 +39,8 @@ import org.junit.jupiter.api.Timeout;
 class ConnectionTest {
 
     private static final Duration TIMEOUT = Duration.ofSeconds(5);
-    private static final ServerHello HELLO = new ServerHello(1, 0, 42L, 1048576L, 8454144L, 16777216L, 1000L, 30000L);
+    private static final ServerHello HELLO =
+            new ServerHello(1, 0, 42L, 1048576L, 8454144L, 16777216L, 1000L, 30000L);
 
     /** Records what the reader thread hands over. */
     static final class Recorder implements FrameHandler {
@@ -83,34 +81,41 @@ class ConnectionTest {
     @Test
     void handshakeHelloPingAndFrames() throws Exception {
         CountDownLatch finish = new CountDownLatch(1);
-        try (FakeServer server = new FakeServer(node("node"), p -> {
-            FakeServer.Peer.Frame f = p.read();
-            assertEquals(FrameType.CLIENT_HELLO, f.type);
-            // A PING before SERVER_HELLO is answered too.
-            p.send(FrameType.PING, Ping.encode(5L));
-            FakeServer.Peer.Frame pong = p.read();
-            assertEquals(FrameType.PONG, pong.type);
-            assertEquals(5L, Ping.decode(pong.body));
-            p.send(FrameType.SERVER_HELLO, HELLO.encode());
 
-            // The client pings: echo it.
-            FakeServer.Peer.Frame ping = p.read();
-            assertEquals(FrameType.PING, ping.type);
-            p.send(FrameType.PONG, ping.body);
+        try (FakeServer server =
+                new FakeServer(
+                        node("node"),
+                        p -> {
+                            FakeServer.Peer.Frame f = p.read();
+                            assertEquals(FrameType.CLIENT_HELLO, f.type);
+                            // A PING before SERVER_HELLO is answered too.
+                            p.send(FrameType.PING, Ping.encode(5L));
+                            FakeServer.Peer.Frame pong = p.read();
+                            assertEquals(FrameType.PONG, pong.type);
+                            assertEquals(5L, Ping.decode(pong.body));
+                            p.send(FrameType.SERVER_HELLO, HELLO.encode());
 
-            // The reader thread answers a PING after the hello.
-            p.send(FrameType.PING, Ping.encode(-7L));
-            FakeServer.Peer.Frame pong2 = p.read();
-            assertEquals(FrameType.PONG, pong2.type);
-            assertEquals(-7L, Ping.decode(pong2.body));
+                            // The client pings: echo it.
+                            FakeServer.Peer.Frame ping = p.read();
+                            assertEquals(FrameType.PING, ping.type);
+                            p.send(FrameType.PONG, ping.body);
 
-            // A stray PONG is dropped; any other frame goes to the handler.
-            p.send(FrameType.PONG, Ping.encode(99L));
-            p.send(FrameType.HEALTH_OK, new byte[12]);
-            finish.await();
-        })) {
+                            // The reader thread answers a PING after the hello.
+                            p.send(FrameType.PING, Ping.encode(-7L));
+                            FakeServer.Peer.Frame pong2 = p.read();
+                            assertEquals(FrameType.PONG, pong2.type);
+                            assertEquals(-7L, Ping.decode(pong2.body));
+
+                            // A stray PONG is dropped; any other frame goes to the handler.
+                            p.send(FrameType.PONG, Ping.encode(99L));
+                            p.send(FrameType.HEALTH_OK, new byte[12]);
+                            finish.await();
+                        })) {
             Recorder rec = new Recorder();
-            try (Connection c = Connection.open(server.address(), client(), ServerIdentity.anyNode(), TIMEOUT, rec)) {
+
+            try (Connection c =
+                    Connection.open(
+                            server.address(), client(), ServerIdentity.anyNode(), TIMEOUT, rec)) {
                 assertEquals(42L, c.serverHello().sessionId());
                 assertEquals(30000L, c.serverHello().transactionTimeoutMillis());
                 assertTrue(c.ping(TIMEOUT).toNanos() > 0);
@@ -123,8 +128,10 @@ class ConnectionTest {
                 assertTrue(rec.closed.await(5, TimeUnit.SECONDS));
                 assertInstanceOf(ConnectionException.class, rec.cause.get());
                 assertFalse(c.isOpen());
-                assertThrows(ConnectionException.class, () -> c.send(FrameType.HEALTH, new byte[4]));
+                assertThrows(
+                        ConnectionException.class, () -> c.send(FrameType.HEALTH, new byte[4]));
             }
+
             assertEquals(1, rec.closeCalls);
         }
     }
@@ -132,12 +139,18 @@ class ConnectionTest {
     @Test
     void closeByTheClientReportsNoCause() throws Exception {
         CountDownLatch finish = new CountDownLatch(1);
-        try (FakeServer server = new FakeServer(node("node"), p -> {
-            hello(p);
-            finish.await();
-        })) {
+
+        try (FakeServer server =
+                new FakeServer(
+                        node("node"),
+                        p -> {
+                            hello(p);
+                            finish.await();
+                        })) {
             Recorder rec = new Recorder();
-            Connection c = Connection.open(server.address(), client(), ServerIdentity.anyNode(), TIMEOUT, rec);
+            Connection c =
+                    Connection.open(
+                            server.address(), client(), ServerIdentity.anyNode(), TIMEOUT, rec);
             c.close();
             c.close();
             assertTrue(rec.closed.await(5, TimeUnit.SECONDS));
@@ -150,12 +163,23 @@ class ConnectionTest {
 
     @Test
     void errorOnHelloIsAServerException() throws Exception {
-        try (FakeServer server = new FakeServer(node("node"), p -> {
-            p.read();
-            p.send(FrameType.ERROR, new ErrorFrame(0, 6).encode());
-        })) {
-            ServerException e = assertThrows(ServerException.class,
-                () -> Connection.open(server.address(), client(), ServerIdentity.anyNode(), TIMEOUT, new Recorder()));
+        try (FakeServer server =
+                new FakeServer(
+                        node("node"),
+                        p -> {
+                            p.read();
+                            p.send(FrameType.ERROR, new ErrorFrame(0, 6).encode());
+                        })) {
+            ServerException e =
+                    assertThrows(
+                            ServerException.class,
+                            () ->
+                                    Connection.open(
+                                            server.address(),
+                                            client(),
+                                            ServerIdentity.anyNode(),
+                                            TIMEOUT,
+                                            new Recorder()));
             assertEquals(ErrorCode.BUSY, e.errorCode());
             assertEquals(6, e.rawCode());
             assertTrue(e.isRetryable());
@@ -164,12 +188,25 @@ class ConnectionTest {
 
     @Test
     void otherProtocolVersionIsRefused() throws Exception {
-        try (FakeServer server = new FakeServer(node("node"), p -> {
-            p.read();
-            p.send(FrameType.SERVER_HELLO, new ServerHello(2, 0, 1L, 1L, 1L, 1L, 1L, 1L).encode());
-        })) {
-            ConnectionException e = assertThrows(ConnectionException.class,
-                () -> Connection.open(server.address(), client(), ServerIdentity.anyNode(), TIMEOUT, new Recorder()));
+        try (FakeServer server =
+                new FakeServer(
+                        node("node"),
+                        p -> {
+                            p.read();
+                            p.send(
+                                    FrameType.SERVER_HELLO,
+                                    new ServerHello(2, 0, 1L, 1L, 1L, 1L, 1L, 1L).encode());
+                        })) {
+            ConnectionException e =
+                    assertThrows(
+                            ConnectionException.class,
+                            () ->
+                                    Connection.open(
+                                            server.address(),
+                                            client(),
+                                            ServerIdentity.anyNode(),
+                                            TIMEOUT,
+                                            new Recorder()));
             assertTrue(e.getMessage().contains("protocol 2"), e.getMessage());
         }
     }
@@ -177,9 +214,18 @@ class ConnectionTest {
     @Test
     void serverOutsideNodePathIsRefused() throws Exception {
         try (FakeServer server = new FakeServer(node("not-node"), p -> p.read())) {
-            TlsException e = assertThrows(TlsException.class,
-                () -> Connection.open(server.address(), client(), ServerIdentity.anyNode(), TIMEOUT, new Recorder()));
-            assertTrue(e.getMessage().contains("spiffe://example.org/service/rogue"), e.getMessage());
+            TlsException e =
+                    assertThrows(
+                            TlsException.class,
+                            () ->
+                                    Connection.open(
+                                            server.address(),
+                                            client(),
+                                            ServerIdentity.anyNode(),
+                                            TIMEOUT,
+                                            new Recorder()));
+            assertTrue(
+                    e.getMessage().contains("spiffe://example.org/service/rogue"), e.getMessage());
         }
     }
 
@@ -187,44 +233,90 @@ class ConnectionTest {
     void patternPinsTheTrustDomain() throws Exception {
         // The default takes a node of any domain.
         try (FakeServer server = new FakeServer(node("other-domain-node"), ConnectionTest::hello)) {
-            Connection.open(server.address(), client(), ServerIdentity.anyNode(), TIMEOUT, new Recorder()).close();
+            Connection.open(
+                            server.address(),
+                            client(),
+                            ServerIdentity.anyNode(),
+                            TIMEOUT,
+                            new Recorder())
+                    .close();
         }
+
         try (FakeServer server = new FakeServer(node("other-domain-node"), p -> p.read())) {
-            assertThrows(TlsException.class, () -> Connection.open(server.address(), client(),
-                ServerIdentity.pattern("spiffe://example.org/node/*"), TIMEOUT, new Recorder()));
+            assertThrows(
+                    TlsException.class,
+                    () ->
+                            Connection.open(
+                                    server.address(),
+                                    client(),
+                                    ServerIdentity.pattern("spiffe://example.org/node/*"),
+                                    TIMEOUT,
+                                    new Recorder()));
         }
+
         try (FakeServer server = new FakeServer(node("node"), ConnectionTest::hello)) {
-            Connection.open(server.address(), client(),
-                ServerIdentity.pattern("spiffe://example.org/node/127.0.0.1:7443"), TIMEOUT, new Recorder()).close();
+            Connection.open(
+                            server.address(),
+                            client(),
+                            ServerIdentity.pattern("spiffe://example.org/node/127.0.0.1:7443"),
+                            TIMEOUT,
+                            new Recorder())
+                    .close();
         }
     }
 
     @Test
     void untrustedServerCaIsRefused() throws Exception {
         try (FakeServer server = new FakeServer(node("untrusted-node"), p -> p.read())) {
-            assertThrows(TlsException.class,
-                () -> Connection.open(server.address(), client(), ServerIdentity.anyNode(), TIMEOUT, new Recorder()));
+            assertThrows(
+                    TlsException.class,
+                    () ->
+                            Connection.open(
+                                    server.address(),
+                                    client(),
+                                    ServerIdentity.anyNode(),
+                                    TIMEOUT,
+                                    new Recorder()));
         }
     }
 
     @Test
     void refusedClientCertificateIsATlsException() throws Exception {
         // The server trusts another CA for clients.
-        try (FakeServer server = new FakeServer(TestTls.context("node", "other-ca"), p -> p.read())) {
-            assertThrows(TlsException.class,
-                () -> Connection.open(server.address(), client(), ServerIdentity.anyNode(), TIMEOUT, new Recorder()));
+        try (FakeServer server =
+                new FakeServer(TestTls.context("node", "other-ca"), p -> p.read())) {
+            assertThrows(
+                    TlsException.class,
+                    () ->
+                            Connection.open(
+                                    server.address(),
+                                    client(),
+                                    ServerIdentity.anyNode(),
+                                    TIMEOUT,
+                                    new Recorder()));
         }
     }
 
     /** Like rrd: the server ends the handshake, then closes without a frame. */
     @Test
     void closeAfterHandshakeIsATlsException() throws Exception {
-        try (FakeServer server = new FakeServer(node("node"), p -> {
-            p.socket.startHandshake();
-            p.socket.setSoLinger(true, 0);
-        })) {
-            TlsException e = assertThrows(TlsException.class,
-                () -> Connection.open(server.address(), client(), ServerIdentity.anyNode(), TIMEOUT, new Recorder()));
+        try (FakeServer server =
+                new FakeServer(
+                        node("node"),
+                        p -> {
+                            p.socket.startHandshake();
+                            p.socket.setSoLinger(true, 0);
+                        })) {
+            TlsException e =
+                    assertThrows(
+                            TlsException.class,
+                            () ->
+                                    Connection.open(
+                                            server.address(),
+                                            client(),
+                                            ServerIdentity.anyNode(),
+                                            TIMEOUT,
+                                            new Recorder()));
             assertTrue(e.getMessage().contains("refused"), e.getMessage());
             assertFalse(e.isRetryable());
         }
@@ -232,23 +324,45 @@ class ConnectionTest {
 
     @Test
     void tls12ServerIsRefused() throws Exception {
-        try (FakeServer server = new FakeServer(TestTls.context("node", "clients-ca", "TLSv1.2"), p -> p.read(),
-            new String[] {"TLSv1.2"})) {
-            assertThrows(TlsException.class,
-                () -> Connection.open(server.address(), client(), ServerIdentity.anyNode(), TIMEOUT, new Recorder()));
+        try (FakeServer server =
+                new FakeServer(
+                        TestTls.context("node", "clients-ca", "TLSv1.2"),
+                        p -> p.read(),
+                        new String[] {"TLSv1.2"})) {
+            assertThrows(
+                    TlsException.class,
+                    () ->
+                            Connection.open(
+                                    server.address(),
+                                    client(),
+                                    ServerIdentity.anyNode(),
+                                    TIMEOUT,
+                                    new Recorder()));
         }
     }
 
     @Test
     void silentServerTimesOut() throws Exception {
         CountDownLatch finish = new CountDownLatch(1);
-        try (FakeServer server = new FakeServer(node("node"), p -> {
-            p.read();
-            finish.await();
-        })) {
+
+        try (FakeServer server =
+                new FakeServer(
+                        node("node"),
+                        p -> {
+                            p.read();
+                            finish.await();
+                        })) {
             long start = System.nanoTime();
-            ConnectionException e = assertThrows(ConnectionException.class, () -> Connection.open(server.address(),
-                client(), ServerIdentity.anyNode(), Duration.ofMillis(500), new Recorder()));
+            ConnectionException e =
+                    assertThrows(
+                            ConnectionException.class,
+                            () ->
+                                    Connection.open(
+                                            server.address(),
+                                            client(),
+                                            ServerIdentity.anyNode(),
+                                            Duration.ofMillis(500),
+                                            new Recorder()));
             long ms = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
             assertTrue(e.getMessage().contains("timed out"), e.getMessage());
             assertTrue(ms >= 400 && ms < 4000, "took " + ms + " ms");
@@ -259,27 +373,45 @@ class ConnectionTest {
     @Test
     void closedPortIsAConnectionException() throws Exception {
         int port;
+
         try (ServerSocket s = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
             port = s.getLocalPort();
         }
-        ConnectionException e = assertThrows(ConnectionException.class, () -> Connection.open(
-            NodeAddress.of("127.0.0.1", port), client(), ServerIdentity.anyNode(), TIMEOUT, new Recorder()));
+
+        ConnectionException e =
+                assertThrows(
+                        ConnectionException.class,
+                        () ->
+                                Connection.open(
+                                        NodeAddress.of("127.0.0.1", port),
+                                        client(),
+                                        ServerIdentity.anyNode(),
+                                        TIMEOUT,
+                                        new Recorder()));
         assertTrue(e.isRetryable());
     }
 
     @Test
     void corruptFrameAfterHelloClosesWithACause() throws Exception {
         CountDownLatch finish = new CountDownLatch(1);
-        try (FakeServer server = new FakeServer(node("node"), p -> {
-            hello(p);
-            byte[] bad = com.ratchetrelay.client.internal.protocol.FrameCodec.encode(FrameType.HEALTH_OK, new byte[12]);
-            bad[bad.length - 1] ^= 1;
-            p.out.write(bad);
-            p.out.flush();
-            finish.await();
-        })) {
+
+        try (FakeServer server =
+                new FakeServer(
+                        node("node"),
+                        p -> {
+                            hello(p);
+                            byte[] bad =
+                                    com.ratchetrelay.client.internal.protocol.FrameCodec.encode(
+                                            FrameType.HEALTH_OK, new byte[12]);
+                            bad[bad.length - 1] ^= 1;
+                            p.out.write(bad);
+                            p.out.flush();
+                            finish.await();
+                        })) {
             Recorder rec = new Recorder();
-            Connection c = Connection.open(server.address(), client(), ServerIdentity.anyNode(), TIMEOUT, rec);
+            Connection c =
+                    Connection.open(
+                            server.address(), client(), ServerIdentity.anyNode(), TIMEOUT, rec);
             assertTrue(rec.closed.await(5, TimeUnit.SECONDS));
             assertTrue(rec.cause.get().getMessage().contains("CRC"), rec.cause.get().getMessage());
             assertFalse(c.isOpen());

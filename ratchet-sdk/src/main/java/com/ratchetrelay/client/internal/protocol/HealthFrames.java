@@ -44,11 +44,19 @@ public final class HealthFrames {
      * @throws com.ratchetrelay.client.exception.ConnectionException for a body the C decoder refuses
      */
     public static HealthFrames decode(byte[] body) {
-        if (body.length != OK_BYTES || (body[4] & 0xFF) > NodeRow.STATE_UNHEALTHY || body[5] != 0 || body[6] != 0
-            || body[7] != 0) {
-            throw FrameCodec.corrupt("HEALTH_OK of " + body.length + " bytes, with an unknown state or reserved bytes set");
+        if (body.length != OK_BYTES
+                || (body[4] & 0xFF) > NodeRow.STATE_UNHEALTHY
+                || body[5] != 0
+                || body[6] != 0
+                || body[7] != 0) {
+            throw FrameCodec.corrupt(
+                    "HEALTH_OK of "
+                            + body.length
+                            + " bytes, with an unknown state or reserved bytes set");
         }
-        return new HealthFrames(LittleEndian.getInt(body, 0), body[4] & 0xFF, LittleEndian.getUnsignedInt(body, 8));
+
+        return new HealthFrames(
+                LittleEndian.getInt(body, 0), body[4] & 0xFF, LittleEndian.getUnsignedInt(body, 8));
     }
 
     /**

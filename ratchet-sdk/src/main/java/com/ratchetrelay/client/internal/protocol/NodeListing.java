@@ -54,21 +54,28 @@ public final class NodeListing {
         if (body.length < OK_FIXED + SettingsBlock.BYTES) {
             throw FrameCodec.corrupt("NODE_LIST_OK of " + body.length + " bytes");
         }
+
         long count = LittleEndian.getUnsignedInt(body, 4);
+
         if (count > NODES_MAX) {
             throw FrameCodec.corrupt("NODE_LIST_OK with " + count + " nodes");
         }
+
         SettingsBlock settings = SettingsBlock.decode(body, OK_FIXED, "NODE_LIST_OK");
         int at = OK_FIXED + SettingsBlock.BYTES;
         List<NodeRow> nodes = new ArrayList<>((int) count);
+
         for (int i = 0; i < count; i++) {
             NodeRow row = NodeRow.decode(body, at, "NODE_LIST_OK");
             nodes.add(row);
             at += row.size();
         }
+
         if (at != body.length) {
-            throw FrameCodec.corrupt("NODE_LIST_OK with " + (body.length - at) + " bytes after its nodes");
+            throw FrameCodec.corrupt(
+                    "NODE_LIST_OK with " + (body.length - at) + " bytes after its nodes");
         }
+
         return new NodeListing(LittleEndian.getInt(body, 0), settings, nodes);
     }
 
@@ -79,17 +86,21 @@ public final class NodeListing {
      */
     public byte[] encode() {
         int size = OK_FIXED + SettingsBlock.BYTES;
+
         for (NodeRow r : nodes) {
             size += r.size();
         }
+
         byte[] out = new byte[size];
         LittleEndian.putInt(out, 0, requestId);
         LittleEndian.putInt(out, 4, nodes.size());
         settings.encode(out, OK_FIXED);
         int at = OK_FIXED + SettingsBlock.BYTES;
+
         for (NodeRow r : nodes) {
             at += r.encode(out, at);
         }
+
         return out;
     }
 

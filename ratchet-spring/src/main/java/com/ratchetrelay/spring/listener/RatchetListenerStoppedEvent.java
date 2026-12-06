@@ -36,7 +36,8 @@ public class RatchetListenerStoppedEvent extends ApplicationEvent {
      * @param reason     why it stopped
      * @param cause      the exception it stopped on, or {@code null}
      */
-    public RatchetListenerStoppedEvent(Object source, String listenerId, Reason reason, Throwable cause) {
+    public RatchetListenerStoppedEvent(
+            Object source, String listenerId, Reason reason, Throwable cause) {
         super(source);
         this.listenerId = Objects.requireNonNull(listenerId, "listenerId");
         this.reason = Objects.requireNonNull(reason, "reason");
@@ -72,6 +73,11 @@ public class RatchetListenerStoppedEvent extends ApplicationEvent {
 
     @Override
     public String toString() {
-        return "RatchetListenerStoppedEvent{" + listenerId + ", " + reason + (cause != null ? ", " + cause : "") + "}";
+        return "RatchetListenerStoppedEvent{"
+                + listenerId
+                + ", "
+                + reason
+                + (cause != null ? ", " + cause : "")
+                + "}";
     }
 }

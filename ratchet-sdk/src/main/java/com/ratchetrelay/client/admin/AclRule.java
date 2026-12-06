@@ -1,7 +1,6 @@
 package com.ratchetrelay.client.admin;
 
 import com.ratchetrelay.client.internal.impl.Values;
-
 import java.util.Objects;
 import java.util.Set;
 
@@ -57,12 +56,15 @@ public final class AclRule {
         if (this == o) {
             return true;
         }
+
         if (!(o instanceof AclRule)) {
             return false;
         }
+
         AclRule other = (AclRule) o;
-        return principalPattern.equals(other.principalPattern) && topicPattern.equals(other.topicPattern)
-            && actions.equals(other.actions);
+        return principalPattern.equals(other.principalPattern)
+                && topicPattern.equals(other.topicPattern)
+                && actions.equals(other.actions);
     }
 
     @Override

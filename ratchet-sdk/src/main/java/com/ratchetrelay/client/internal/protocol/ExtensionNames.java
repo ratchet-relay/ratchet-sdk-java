@@ -12,49 +12,60 @@ import java.util.Set;
  */
 final class ExtensionNames {
 
-    private ExtensionNames() {
-    }
+    private ExtensionNames() {}
 
     static List<String> decode(byte[] body, int at, int count, String frame) {
         if (count > Protocol.EXTS_MAX) {
             throw FrameCodec.corrupt(frame + " with " + count + " extensions");
         }
+
         List<String> out = new ArrayList<>(count);
         Set<String> seen = new HashSet<>();
         int p = at;
+
         for (int i = 0; i < count; i++) {
             if (p >= body.length) {
                 throw FrameCodec.corrupt(frame + " ends inside its extension names");
             }
+
             int length = body[p++] & 0xFF;
+
             if (length == 0 || length > Protocol.EXT_NAME_MAX || length > body.length - p) {
                 throw FrameCodec.corrupt(frame + " with an extension name of " + length + " bytes");
             }
+
             String name = Names.text(body, p, length);
             p += length;
+
             try {
                 Names.extensionName(name);
             } catch (IllegalArgumentException e) {
                 throw FrameCodec.corrupt(frame + ": " + e.getMessage());
             }
+
             if (!seen.add(name)) {
                 throw FrameCodec.corrupt(frame + " names extension '" + name + "' twice");
             }
+
             out.add(name);
         }
+
         return out;
     }
 
     static int size(List<String> names) {
         int n = 0;
+
         for (String s : names) {
             n += 1 + s.length();
         }
+
         return n;
     }
 
     static void encode(List<String> names, byte[] out, int at) {
         int p = at;
+
         for (String s : names) {
             byte[] b = Names.bytes(s);
             out[p++] = (byte) b.length;

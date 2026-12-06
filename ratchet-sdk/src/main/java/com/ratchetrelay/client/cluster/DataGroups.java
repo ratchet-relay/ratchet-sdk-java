@@ -1,7 +1,6 @@
 package com.ratchetrelay.client.cluster;
 
 import com.ratchetrelay.client.NodeAddress;
-
 import java.time.Duration;
 import java.util.List;
 

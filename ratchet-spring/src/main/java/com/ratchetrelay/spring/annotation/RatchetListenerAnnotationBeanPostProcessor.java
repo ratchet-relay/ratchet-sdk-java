@@ -43,9 +43,10 @@ import org.springframework.validation.Validator;
  * argument resolvers.
  */
 public class RatchetListenerAnnotationBeanPostProcessor
-    implements BeanPostProcessor, BeanFactoryAware, SmartInitializingSingleton, Ordered {
+        implements BeanPostProcessor, BeanFactoryAware, SmartInitializingSingleton, Ordered {
 
-    private static final LogAccessor LOG = new LogAccessor(RatchetListenerAnnotationBeanPostProcessor.class);
+    private static final LogAccessor LOG =
+            new LogAccessor(RatchetListenerAnnotationBeanPostProcessor.class);
 
     private final Set<Class<?>> withoutListeners = ConcurrentHashMap.newKeySet();
     private final List<Pending> pending = new ArrayList<>();
@@ -56,22 +57,23 @@ public class RatchetListenerAnnotationBeanPostProcessor
     private volatile boolean singletonsReady;
 
     /** A post-processor with the default handler method factory. */
-    public RatchetListenerAnnotationBeanPostProcessor() {
-    }
+    public RatchetListenerAnnotationBeanPostProcessor() {}
 
     /**
      * Sets the factory of the invocable methods, for custom argument resolvers or validation.
      *
      * @param messageHandlerMethodFactory the factory
      */
-    public void setMessageHandlerMethodFactory(MessageHandlerMethodFactory messageHandlerMethodFactory) {
-        this.messageHandlerMethodFactory = Objects.requireNonNull(messageHandlerMethodFactory,
-            "messageHandlerMethodFactory");
+    public void setMessageHandlerMethodFactory(
+            MessageHandlerMethodFactory messageHandlerMethodFactory) {
+        this.messageHandlerMethodFactory =
+                Objects.requireNonNull(messageHandlerMethodFactory, "messageHandlerMethodFactory");
     }
 
     @Override
     public void setBeanFactory(BeanFactory beanFactory) {
         this.beanFactory = beanFactory;
+
         if (beanFactory instanceof ConfigurableBeanFactory) {
             ConfigurableBeanFactory configurable = (ConfigurableBeanFactory) beanFactory;
             this.expressionResolver = configurable.getBeanExpressionResolver();
@@ -87,23 +89,38 @@ public class RatchetListenerAnnotationBeanPostProcessor
     @Override
     public Object postProcessAfterInitialization(Object bean, String beanName) {
         Class<?> target = AopUtils.getTargetClass(bean);
+
         if (withoutListeners.contains(target)) {
             return bean;
         }
-        Map<Method, Set<RatchetListener>> methods = MethodIntrospector.selectMethods(target,
-            (MethodIntrospector.MetadataLookup<Set<RatchetListener>>) method -> {
-                Set<RatchetListener> found = AnnotatedElementUtils.findMergedRepeatableAnnotations(method,
-                    RatchetListener.class, RatchetListeners.class);
-                return found.isEmpty() ? null : found;
-            });
+
+        Map<Method, Set<RatchetListener>> methods =
+                MethodIntrospector.selectMethods(
+                        target,
+                        (MethodIntrospector.MetadataLookup<Set<RatchetListener>>)
+                                method -> {
+                                    Set<RatchetListener> found =
+                                            AnnotatedElementUtils.findMergedRepeatableAnnotations(
+                                                    method,
+                                                    RatchetListener.class,
+                                                    RatchetListeners.class);
+                                    return found.isEmpty() ? null : found;
+                                });
+
         if (methods.isEmpty()) {
             withoutListeners.add(target);
             return bean;
         }
+
         for (Map.Entry<Method, Set<RatchetListener>> entry : methods.entrySet()) {
             Method invocable = AopUtils.selectInvocableMethod(entry.getKey(), bean.getClass());
+
             for (RatchetListener annotation : entry.getValue()) {
-                Pending p = new Pending(endpoint(annotation, bean, invocable), resolve(annotation.containerFactory()));
+                Pending p =
+                        new Pending(
+                                endpoint(annotation, bean, invocable),
+                                resolve(annotation.containerFactory()));
+
                 if (singletonsReady) {
                     register(p);
                 } else {
@@ -113,39 +130,55 @@ public class RatchetListenerAnnotationBeanPostProcessor
                 }
             }
         }
-        LOG.debug(() -> "Found " + methods.size() + " @RatchetListener methods on bean " + beanName);
+
+        LOG.debug(
+                () -> "Found " + methods.size() + " @RatchetListener methods on bean " + beanName);
         return bean;
     }
 
     @Override
     public void afterSingletonsInstantiated() {
         List<Pending> now;
+
         synchronized (pending) {
             now = new ArrayList<>(pending);
             pending.clear();
             singletonsReady = true;
         }
+
         for (Pending p : now) {
             register(p);
         }
     }
 
     private void register(Pending p) {
-        RatchetListenerEndpointRegistry registry = beanFactory.getBean(
-            RatchetListenerConfigUtils.RATCHET_LISTENER_ENDPOINT_REGISTRY_BEAN_NAME, RatchetListenerEndpointRegistry.class);
-        String factoryName = StringUtils.hasText(p.factoryName) ? p.factoryName
-            : RatchetListenerConfigUtils.DEFAULT_CONTAINER_FACTORY_BEAN_NAME;
+        RatchetListenerEndpointRegistry registry =
+                beanFactory.getBean(
+                        RatchetListenerConfigUtils.RATCHET_LISTENER_ENDPOINT_REGISTRY_BEAN_NAME,
+                        RatchetListenerEndpointRegistry.class);
+        String factoryName =
+                StringUtils.hasText(p.factoryName)
+                        ? p.factoryName
+                        : RatchetListenerConfigUtils.DEFAULT_CONTAINER_FACTORY_BEAN_NAME;
         RatchetListenerContainerFactory factory;
+
         try {
             factory = beanFactory.getBean(factoryName, RatchetListenerContainerFactory.class);
         } catch (NoSuchBeanDefinitionException e) {
-            throw new IllegalStateException("No RatchetListenerContainerFactory bean named " + factoryName + " for "
-                + p.endpoint + ": declare one, or name another with containerFactory", e);
+            throw new IllegalStateException(
+                    "No RatchetListenerContainerFactory bean named "
+                            + factoryName
+                            + " for "
+                            + p.endpoint
+                            + ": declare one, or name another with containerFactory",
+                    e);
         }
+
         registry.registerListenerContainer(p.endpoint, factory);
     }
 
-    private MethodRatchetListenerEndpoint endpoint(RatchetListener annotation, Object bean, Method method) {
+    private MethodRatchetListenerEndpoint endpoint(
+            RatchetListener annotation, Object bean, Method method) {
         MethodRatchetListenerEndpoint endpoint = new MethodRatchetListenerEndpoint();
         endpoint.setBean(bean);
         endpoint.setMethod(method);
@@ -153,10 +186,12 @@ public class RatchetListenerAnnotationBeanPostProcessor
         String where = method.getDeclaringClass().getName() + "." + method.getName();
         endpoint.setId(emptyToNull(resolve(annotation.id())));
         endpoint.setTopic(required(resolve(annotation.topic()), "topic", where));
-        endpoint.setSubscription(required(resolve(annotation.subscription()), "subscription", where));
+        endpoint.setSubscription(
+                required(resolve(annotation.subscription()), "subscription", where));
         endpoint.setAutoStartup(bool(resolve(annotation.autoStartup()), "autoStartup", where));
         endpoint.setBatchListener(bool(resolve(annotation.batch()), "batch", where));
         String ackMode = resolve(annotation.ackMode());
+
         if (StringUtils.hasText(ackMode)) {
             try {
                 endpoint.setAckMode(AckMode.valueOf(ackMode.trim().toUpperCase(Locale.ROOT)));
@@ -164,16 +199,22 @@ public class RatchetListenerAnnotationBeanPostProcessor
                 throw invalid(where, "ackMode", ackMode, "BATCH or MANUAL");
             }
         }
-        endpoint.setDeliveryConcurrency(integer(resolve(annotation.deliveryConcurrency()), "deliveryConcurrency", where));
-        endpoint.setBatchMaxMessages(integer(resolve(annotation.batchMaxMessages()), "batchMaxMessages", where));
+
+        endpoint.setDeliveryConcurrency(
+                integer(resolve(annotation.deliveryConcurrency()), "deliveryConcurrency", where));
+        endpoint.setBatchMaxMessages(
+                integer(resolve(annotation.batchMaxMessages()), "batchMaxMessages", where));
         String bytes = resolve(annotation.batchMaxBytes());
+
         if (StringUtils.hasText(bytes)) {
             try {
                 endpoint.setBatchMaxBytes(Math.toIntExact(DataSize.parse(bytes.trim()).toBytes()));
             } catch (IllegalArgumentException | ArithmeticException e) {
-                throw invalid(where, "batchMaxBytes", bytes, "a size such as 1048576 or 1MB, below 2GB");
+                throw invalid(
+                        where, "batchMaxBytes", bytes, "a size such as 1048576 or 1MB, below 2GB");
             }
         }
+
         return endpoint;
     }
 
@@ -183,12 +224,15 @@ public class RatchetListenerAnnotationBeanPostProcessor
             factory.setBeanFactory(beanFactory);
             factory.setCustomArgumentResolvers(List.of(new RawPayloadArgumentResolver()));
             Validator validator = beanFactory.getBeanProvider(Validator.class).getIfUnique();
+
             if (validator != null) {
                 factory.setValidator(validator);
             }
+
             factory.afterPropertiesSet();
             messageHandlerMethodFactory = factory;
         }
+
         return messageHandlerMethodFactory;
     }
 
@@ -197,14 +241,18 @@ public class RatchetListenerAnnotationBeanPostProcessor
         if (!StringUtils.hasText(value)) {
             return value;
         }
+
         String resolved = value;
+
         if (beanFactory instanceof ConfigurableBeanFactory) {
             resolved = ((ConfigurableBeanFactory) beanFactory).resolveEmbeddedValue(value);
         }
+
         if (expressionResolver != null && resolved != null) {
             Object evaluated = expressionResolver.evaluate(resolved, expressionContext);
             resolved = evaluated == null ? null : evaluated.toString();
         }
+
         return resolved;
     }
 
@@ -214,8 +262,10 @@ public class RatchetListenerAnnotationBeanPostProcessor
 
     private static String required(String value, String attribute, String where) {
         if (!StringUtils.hasText(value)) {
-            throw new IllegalStateException("@RatchetListener on " + where + " needs a " + attribute);
+            throw new IllegalStateException(
+                    "@RatchetListener on " + where + " needs a " + attribute);
         }
+
         return value;
     }
 
@@ -223,13 +273,17 @@ public class RatchetListenerAnnotationBeanPostProcessor
         if (!StringUtils.hasText(value)) {
             return null;
         }
+
         String v = value.trim();
+
         if (v.equalsIgnoreCase("true")) {
             return Boolean.TRUE;
         }
+
         if (v.equalsIgnoreCase("false")) {
             return Boolean.FALSE;
         }
+
         throw invalid(where, attribute, value, "true or false");
     }
 
@@ -237,6 +291,7 @@ public class RatchetListenerAnnotationBeanPostProcessor
         if (!StringUtils.hasText(value)) {
             return null;
         }
+
         try {
             return Integer.valueOf(value.trim());
         } catch (NumberFormatException e) {
@@ -244,9 +299,17 @@ public class RatchetListenerAnnotationBeanPostProcessor
         }
     }
 
-    private static IllegalStateException invalid(String where, String attribute, String value, String expected) {
-        return new IllegalStateException("@RatchetListener on " + where + ": " + attribute + " '" + value + "' is not "
-            + expected);
+    private static IllegalStateException invalid(
+            String where, String attribute, String value, String expected) {
+        return new IllegalStateException(
+                "@RatchetListener on "
+                        + where
+                        + ": "
+                        + attribute
+                        + " '"
+                        + value
+                        + "' is not "
+                        + expected);
     }
 
     private static final class Pending {

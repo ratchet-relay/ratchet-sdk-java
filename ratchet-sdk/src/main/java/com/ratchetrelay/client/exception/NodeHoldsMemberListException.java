@@ -1,7 +1,6 @@
 package com.ratchetrelay.client.exception;
 
 import com.ratchetrelay.client.NodeAddress;
-
 import java.util.Objects;
 
 /**

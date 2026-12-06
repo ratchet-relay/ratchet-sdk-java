@@ -8,12 +8,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.ratchetrelay.client.exception.ConnectionException;
-
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
-
 import org.junit.jupiter.api.Test;
 
 /**
@@ -40,13 +38,28 @@ class ExtensionFramesTest {
 
     @Test
     void topicAlter() {
-        sameFrame("topic_alter_all", FrameType.TOPIC_ALTER, TopicAlter.encodeRequest(30, "orders.v1", false,
-            TopicAlter.MASK_ALL, 0x80000003L, 0xFFFFFFFFL, 0x123456789L, 604800000L));
-        sameFrame("topic_alter_forever_dry", FrameType.TOPIC_ALTER, TopicAlter.encodeRequest(31, "t", true,
-            TopicAlter.RETENTION, 7, 0, 0, 0));
-        assertThrows(IllegalArgumentException.class, () -> TopicAlter.encodeRequest(1, "t", false, 0, 1, 0, 0, 0));
-        assertThrows(IllegalArgumentException.class,
-            () -> TopicAlter.encodeRequest(1, "t", false, TopicAlter.RETENTION, 1, 5, 0, 0));
+        sameFrame(
+                "topic_alter_all",
+                FrameType.TOPIC_ALTER,
+                TopicAlter.encodeRequest(
+                        30,
+                        "orders.v1",
+                        false,
+                        TopicAlter.MASK_ALL,
+                        0x80000003L,
+                        0xFFFFFFFFL,
+                        0x123456789L,
+                        604800000L));
+        sameFrame(
+                "topic_alter_forever_dry",
+                FrameType.TOPIC_ALTER,
+                TopicAlter.encodeRequest(31, "t", true, TopicAlter.RETENTION, 7, 0, 0, 0));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> TopicAlter.encodeRequest(1, "t", false, 0, 1, 0, 0, 0));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> TopicAlter.encodeRequest(1, "t", false, TopicAlter.RETENTION, 1, 5, 0, 0));
     }
 
     @Test
@@ -84,19 +97,41 @@ class ExtensionFramesTest {
         byte[] reserved = body("topic_alter_ok");
         reserved[76] = 1;
         assertThrows(ConnectionException.class, () -> TopicAlter.decode(reserved));
-        assertThrows(ConnectionException.class, () -> TopicAlter.decode(Arrays.copyOf(body("topic_alter_ok"), 95)));
+        assertThrows(
+                ConnectionException.class,
+                () -> TopicAlter.decode(Arrays.copyOf(body("topic_alter_ok"), 95)));
     }
 
     @Test
     void topicExt() {
-        sameFrame("topic_ext", FrameType.TOPIC_EXT, TopicExt.encodeRequest(32, "orders.v1", false, 0x80000002L,
-            Arrays.asList("rr_protobuf", "audit"), Collections.singletonList("old")));
-        sameFrame("topic_ext_disable_dry", FrameType.TOPIC_EXT, TopicExt.encodeRequest(33, "t", true, 1,
-            Collections.emptyList(), Collections.singletonList("audit")));
+        sameFrame(
+                "topic_ext",
+                FrameType.TOPIC_EXT,
+                TopicExt.encodeRequest(
+                        32,
+                        "orders.v1",
+                        false,
+                        0x80000002L,
+                        Arrays.asList("rr_protobuf", "audit"),
+                        Collections.singletonList("old")));
+        sameFrame(
+                "topic_ext_disable_dry",
+                FrameType.TOPIC_EXT,
+                TopicExt.encodeRequest(
+                        33,
+                        "t",
+                        true,
+                        1,
+                        Collections.emptyList(),
+                        Collections.singletonList("audit")));
         List<String> none = Collections.emptyList();
-        assertThrows(IllegalArgumentException.class, () -> TopicExt.encodeRequest(1, "t", false, 1, none, none));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> TopicExt.encodeRequest(1, "t", false, 1, none, none));
         List<String> a = Collections.singletonList("a");
-        assertThrows(IllegalArgumentException.class, () -> TopicExt.encodeRequest(1, "t", false, 1, a, a));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> TopicExt.encodeRequest(1, "t", false, 1, a, a));
     }
 
     @Test
@@ -127,10 +162,15 @@ class ExtensionFramesTest {
 
     @Test
     void extCommand() {
-        sameFrame("ext_command", FrameType.EXT_COMMAND,
-            ExtCommand.encodeRequest(34, "rr_protobuf", "show", "orders.v1", new byte[] {1, 0, 0, 0}));
-        sameFrame("ext_command_global", FrameType.EXT_COMMAND,
-            ExtCommand.encodeRequest(35, "audit", "stats_2", "", new byte[0]));
+        sameFrame(
+                "ext_command",
+                FrameType.EXT_COMMAND,
+                ExtCommand.encodeRequest(
+                        34, "rr_protobuf", "show", "orders.v1", new byte[] {1, 0, 0, 0}));
+        sameFrame(
+                "ext_command_global",
+                FrameType.EXT_COMMAND,
+                ExtCommand.encodeRequest(35, "audit", "stats_2", "", new byte[0]));
         ExtCommand.Request r = ExtCommand.decodeRequest(body("ext_command"));
         assertEquals("rr_protobuf", r.extension());
         assertEquals("show", r.op());
@@ -138,8 +178,12 @@ class ExtensionFramesTest {
         assertArrayEquals(new byte[] {1, 0, 0, 0}, r.body());
         assertThrows(IllegalArgumentException.class, () -> ExtCommand.opName("Show"));
         assertThrows(IllegalArgumentException.class, () -> ExtCommand.opName(""));
-        assertThrows(IllegalArgumentException.class, () -> ExtCommand.opName("a234567890123456789012345678901x"));
-        assertEquals("a23456789012345678901234567890x", ExtCommand.opName("a23456789012345678901234567890x"));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> ExtCommand.opName("a234567890123456789012345678901x"));
+        assertEquals(
+                "a23456789012345678901234567890x",
+                ExtCommand.opName("a23456789012345678901234567890x"));
     }
 
     @Test
@@ -165,7 +209,9 @@ class ExtensionFramesTest {
         byte[] reserved = body("ext_command_ok");
         reserved[10] = 1;
         assertThrows(ConnectionException.class, () -> ExtCommand.decode(reserved));
-        assertThrows(ConnectionException.class, () -> ExtCommand.decode(Arrays.copyOf(body("ext_command_ok"), 19)));
+        assertThrows(
+                ConnectionException.class,
+                () -> ExtCommand.decode(Arrays.copyOf(body("ext_command_ok"), 19)));
     }
 
     @Test
@@ -185,9 +231,11 @@ class ExtensionFramesTest {
         assertEquals(5L, s.valueSize());
         assertEquals(2L, s.schemaVersion());
         byte[] id = new byte[16];
+
         for (int i = 0; i < 16; i++) {
             id[i] = (byte) (i + 1);
         }
+
         assertArrayEquals(id, s.id());
         assertArrayEquals("hello".getBytes(StandardCharsets.US_ASCII), s.value());
 
@@ -216,7 +264,9 @@ class ExtensionFramesTest {
         size[8 + 16] = 6;
         assertThrows(ConnectionException.class, () -> Sample.decode(size));
         byte[] full = body("sample_ok");
-        assertThrows(ConnectionException.class, () -> Sample.decode(Arrays.copyOf(full, full.length - 1)));
+        assertThrows(
+                ConnectionException.class,
+                () -> Sample.decode(Arrays.copyOf(full, full.length - 1)));
         byte[] longer = Arrays.copyOf(full, full.length + 1);
         assertThrows(ConnectionException.class, () -> Sample.decode(longer));
         // An omitted value that is not empty.

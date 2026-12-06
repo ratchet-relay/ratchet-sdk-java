@@ -19,9 +19,12 @@ final class RecordReader {
 
     final long payloadTag;
     final byte[] id;
+
     /** Where the value starts in the body. */
     final int valueAt;
+
     final int valueLength;
+
     /** Where the record ends in the body. */
     final int end;
 
@@ -46,26 +49,41 @@ final class RecordReader {
         if (body.length - at < FIXED + 2 + 8) {
             throw FrameCodec.corrupt(frame + " ends inside a record");
         }
-        if (LittleEndian.getInt(body, at) != 0 || LittleEndian.getInt(body, at + 4) != 0
-            || LittleEndian.getInt(body, at + 8) != 0) {
+
+        if (LittleEndian.getInt(body, at) != 0
+                || LittleEndian.getInt(body, at + 4) != 0
+                || LittleEndian.getInt(body, at + 8) != 0) {
             throw FrameCodec.corrupt(frame + " with a record delta");
         }
+
         long tag = LittleEndian.getUnsignedInt(body, at + 12);
         byte[] id = new byte[ID_BYTES];
         System.arraycopy(body, at + ID_OFFSET, id, 0, ID_BYTES);
         int p = skipHeaders(body, at + FIXED, frame);
+
         if (body.length - p < 8) {
             throw FrameCodec.corrupt(frame + " ends inside a record");
         }
+
         long keyLength = LittleEndian.getUnsignedInt(body, p);
         long valueLength = LittleEndian.getUnsignedInt(body, p + 4);
         p += 8;
-        if (keyLength > Protocol.MESSAGE_HARD_MAX_BYTES || valueLength > Protocol.MESSAGE_HARD_MAX_BYTES
-            || keyLength + valueLength > Protocol.MESSAGE_HARD_MAX_BYTES
-            || body.length - p < keyLength + valueLength) {
-            throw FrameCodec.corrupt(frame + " with a record key of " + keyLength + " and a value of " + valueLength
-                + " bytes in " + (body.length - p) + " bytes");
+
+        if (keyLength > Protocol.MESSAGE_HARD_MAX_BYTES
+                || valueLength > Protocol.MESSAGE_HARD_MAX_BYTES
+                || keyLength + valueLength > Protocol.MESSAGE_HARD_MAX_BYTES
+                || body.length - p < keyLength + valueLength) {
+            throw FrameCodec.corrupt(
+                    frame
+                            + " with a record key of "
+                            + keyLength
+                            + " and a value of "
+                            + valueLength
+                            + " bytes in "
+                            + (body.length - p)
+                            + " bytes");
         }
+
         int valueAt = p + (int) keyLength;
         return new RecordReader(tag, id, valueAt, (int) valueLength, valueAt + (int) valueLength);
     }
@@ -80,24 +98,39 @@ final class RecordReader {
     private static int skipHeaders(byte[] body, int at, String frame) {
         int count = LittleEndian.getShort(body, at);
         int p = at + 2;
+
         for (int i = 0; i < count; i++) {
             if (body.length - p < 2) {
                 throw FrameCodec.corrupt(frame + " ends inside its headers");
             }
+
             int nameLength = LittleEndian.getShort(body, p);
-            if (nameLength == 0 || nameLength > HEADER_NAME_MAX || body.length - p - 2 < nameLength + 2) {
+
+            if (nameLength == 0
+                    || nameLength > HEADER_NAME_MAX
+                    || body.length - p - 2 < nameLength + 2) {
                 throw FrameCodec.corrupt(frame + " with a header name of " + nameLength + " bytes");
             }
+
             p += 2 + nameLength;
             int valueLength = LittleEndian.getShort(body, p);
+
             if (valueLength > HEADER_VALUE_MAX || body.length - p - 2 < valueLength) {
-                throw FrameCodec.corrupt(frame + " with a header value of " + valueLength + " bytes");
+                throw FrameCodec.corrupt(
+                        frame + " with a header value of " + valueLength + " bytes");
             }
+
             p += 2 + valueLength;
+
             if (p - at - 2 > HEADER_ENTRIES_MAX_BYTES) {
-                throw FrameCodec.corrupt(frame + " with more than " + HEADER_ENTRIES_MAX_BYTES + " bytes of headers");
+                throw FrameCodec.corrupt(
+                        frame
+                                + " with more than "
+                                + HEADER_ENTRIES_MAX_BYTES
+                                + " bytes of headers");
             }
         }
+
         return p;
     }
 

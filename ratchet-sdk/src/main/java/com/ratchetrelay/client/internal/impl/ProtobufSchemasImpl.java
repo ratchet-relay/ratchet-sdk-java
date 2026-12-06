@@ -9,7 +9,6 @@ import com.ratchetrelay.client.extension.protobuf.SchemaState;
 import com.ratchetrelay.client.extension.protobuf.SchemaVersion;
 import com.ratchetrelay.client.internal.protocol.Names;
 import com.ratchetrelay.client.internal.protocol.ProtobufBodies;
-
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -43,14 +42,20 @@ final class ProtobufSchemasImpl implements ProtobufSchemas {
         Names.topicName("topic name", topic);
         name("root message", rootMessage);
         Objects.requireNonNull(files, "files");
+
         if (files.isEmpty() || files.size() > ProtobufBodies.FILES_MAX) {
-            throw new IllegalArgumentException("a schema version has 1 to " + ProtobufBodies.FILES_MAX + " files, not "
-                + files.size());
+            throw new IllegalArgumentException(
+                    "a schema version has 1 to "
+                            + ProtobufBodies.FILES_MAX
+                            + " files, not "
+                            + files.size());
         }
+
         for (Map.Entry<String, String> f : files.entrySet()) {
             name("file name", f.getKey());
             Objects.requireNonNull(f.getValue(), "the text of file " + f.getKey());
         }
+
         byte[] body = ProtobufBodies.bundle(rootMessage, files);
         ExtensionReply r = call("register", topic, body);
         return decode("register", topic, () -> ProtobufBodies.decodeVersion(r.body()));
@@ -60,22 +65,29 @@ final class ProtobufSchemasImpl implements ProtobufSchemas {
     public long register(String topic, String rootMessage, List<Path> files) {
         Objects.requireNonNull(files, "files");
         Map<String, String> texts = new LinkedHashMap<>();
+
         for (Path p : files) {
             Objects.requireNonNull(p, "file");
             Path fileName = p.getFileName();
+
             if (fileName == null) {
                 throw new IllegalArgumentException("not a file: " + p);
             }
+
             String name = fileName.toString();
+
             if (texts.containsKey(name)) {
-                throw new IllegalArgumentException("two files are named '" + name + "': the server keys files by name");
+                throw new IllegalArgumentException(
+                        "two files are named '" + name + "': the server keys files by name");
             }
+
             try {
                 texts.put(name, Files.readString(p, StandardCharsets.UTF_8));
             } catch (IOException e) {
                 throw new UncheckedIOException("cannot read schema file " + p + " as UTF-8", e);
             }
         }
+
         return register(topic, rootMessage, texts);
     }
 
@@ -83,11 +95,14 @@ final class ProtobufSchemasImpl implements ProtobufSchemas {
     public List<SchemaVersion> list(String topic) {
         Names.topicName("topic name", topic);
         ExtensionReply r = call("list", topic, EMPTY);
-        List<ProtobufBodies.Version> versions = decode("list", topic, () -> ProtobufBodies.decodeList(r.body()));
+        List<ProtobufBodies.Version> versions =
+                decode("list", topic, () -> ProtobufBodies.decodeList(r.body()));
         List<SchemaVersion> out = new ArrayList<>(versions.size());
+
         for (ProtobufBodies.Version v : versions) {
             out.add(Values.schemaVersion().create(v.number(), state(v.state())));
         }
+
         return Collections.unmodifiableList(out);
     }
 
@@ -104,17 +119,29 @@ final class ProtobufSchemasImpl implements ProtobufSchemas {
 
     private Optional<ProtobufSchema> show(String topic, long version, String op) {
         Names.topicName("topic name", topic);
-        ExtensionReply r = extensions.command(ProtobufBodies.EXTENSION, op, topic, ProtobufBodies.version(version));
+        ExtensionReply r =
+                extensions.command(
+                        ProtobufBodies.EXTENSION, op, topic, ProtobufBodies.version(version));
+
         if (r.code() == CODE_NO_VERSION) {
             return Optional.empty();
         }
+
         check(op, topic, r);
         ProtobufBodies.Shown s = decode(op, topic, () -> ProtobufBodies.decodeShow(r.body()));
+
         if (version != 0 && s.version().number() != version) {
-            throw protocolError(op, topic, "version " + s.version().number() + " for version " + version);
+            throw protocolError(
+                    op, topic, "version " + s.version().number() + " for version " + version);
         }
-        return Optional.of(Values.protobufSchema().create(s.version().number(), state(s.version().state()), s.root(),
-            s.files()));
+
+        return Optional.of(
+                Values.protobufSchema()
+                        .create(
+                                s.version().number(),
+                                state(s.version().state()),
+                                s.root(),
+                                s.files()));
     }
 
     @Override
@@ -136,8 +163,10 @@ final class ProtobufSchemasImpl implements ProtobufSchemas {
         Names.topicName("topic name", topic);
         checkVersion(version);
         ExtensionReply r = call(op, topic, ProtobufBodies.version(version));
+
         if (r.body().length != 0) {
-            throw protocolError(op, topic, "a reply of " + r.body().length + " bytes, not an empty one");
+            throw protocolError(
+                    op, topic, "a reply of " + r.body().length + " bytes, not an empty one");
         }
     }
 
@@ -151,8 +180,13 @@ final class ProtobufSchemasImpl implements ProtobufSchemas {
     private static void check(String op, String topic, ExtensionReply r) {
         if (r.code() != 0) {
             boolean retryable = r.code() == CODE_CONFLICT || r.code() == CODE_NOT_LEADER;
-            throw new ExtensionCommandException(ProtobufBodies.EXTENSION, op, r.code(), r.text(), retryable,
-                ProtobufBodies.EXTENSION + " " + op + " on topic '" + topic + "'");
+            throw new ExtensionCommandException(
+                    ProtobufBodies.EXTENSION,
+                    op,
+                    r.code(),
+                    r.text(),
+                    retryable,
+                    ProtobufBodies.EXTENSION + " " + op + " on topic '" + topic + "'");
         }
     }
 
@@ -171,8 +205,15 @@ final class ProtobufSchemasImpl implements ProtobufSchemas {
     }
 
     private static ConnectionException protocolError(String op, String topic, String what) {
-        return new ConnectionException("protocol error: " + ProtobufBodies.EXTENSION + " answered " + op
-            + " on topic '" + topic + "' with " + what);
+        return new ConnectionException(
+                "protocol error: "
+                        + ProtobufBodies.EXTENSION
+                        + " answered "
+                        + op
+                        + " on topic '"
+                        + topic
+                        + "' with "
+                        + what);
     }
 
     /** A state number that {@link ProtobufBodies} checked: 0 to {@link ProtobufBodies#STATE_MAX}. */
@@ -189,16 +230,24 @@ final class ProtobufSchemasImpl implements ProtobufSchemas {
 
     private static void checkVersion(long version) {
         if (version < 1 || version > VERSION_MAX) {
-            throw new IllegalArgumentException("a schema version is 1 to " + VERSION_MAX + ": " + version);
+            throw new IllegalArgumentException(
+                    "a schema version is 1 to " + VERSION_MAX + ": " + version);
         }
     }
 
     private static void name(String what, String name) {
         Objects.requireNonNull(name, what);
         int n = name.getBytes(StandardCharsets.UTF_8).length;
+
         if (n == 0 || n > ProtobufBodies.NAME_MAX) {
-            throw new IllegalArgumentException("a " + what + " has 1 to " + ProtobufBodies.NAME_MAX + " bytes: '"
-                + name + "'");
+            throw new IllegalArgumentException(
+                    "a "
+                            + what
+                            + " has 1 to "
+                            + ProtobufBodies.NAME_MAX
+                            + " bytes: '"
+                            + name
+                            + "'");
         }
     }
 }

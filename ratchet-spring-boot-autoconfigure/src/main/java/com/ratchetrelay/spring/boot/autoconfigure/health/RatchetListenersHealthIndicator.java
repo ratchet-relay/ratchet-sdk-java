@@ -34,20 +34,32 @@ public class RatchetListenersHealthIndicator extends AbstractHealthIndicator {
         Map<String, Object> stopped = new LinkedHashMap<>();
         int running = 0;
         int total = 0;
+
         for (RatchetListenerContainer container : registry.getListenerContainers()) {
             total++;
+
             if (container.isRunning()) {
                 running++;
             }
+
             Optional<Throwable> cause = container.getStopCause();
+
             if (cause.isPresent()) {
                 Map<String, Object> details = new LinkedHashMap<>();
-                details.put("reason", cause.get() instanceof SubscriptionEndedException ? "SUBSCRIPTION_ENDED" : "ERROR");
-                details.put("cause", cause.get().getClass().getName() + ": " + cause.get().getMessage());
+                details.put(
+                        "reason",
+                        cause.get() instanceof SubscriptionEndedException
+                                ? "SUBSCRIPTION_ENDED"
+                                : "ERROR");
+                details.put(
+                        "cause",
+                        cause.get().getClass().getName() + ": " + cause.get().getMessage());
                 stopped.put(container.getListenerId(), details);
             }
         }
+
         builder.withDetail("listeners", total).withDetail("running", running);
+
         if (stopped.isEmpty()) {
             builder.up();
         } else {

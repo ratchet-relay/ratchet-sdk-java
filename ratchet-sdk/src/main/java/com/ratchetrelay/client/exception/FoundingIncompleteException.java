@@ -1,7 +1,6 @@
 package com.ratchetrelay.client.exception;
 
 import com.ratchetrelay.client.NodeAddress;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -26,10 +25,12 @@ public final class FoundingIncompleteException extends RatchetException {
      * @param committedNodes the nodes that saved the member list, as named to the founder
      * @param cause          the failure of the first node that did not commit
      */
-    public FoundingIncompleteException(String message, List<NodeAddress> committedNodes, Throwable cause) {
+    public FoundingIncompleteException(
+            String message, List<NodeAddress> committedNodes, Throwable cause) {
         super(message, cause);
         Objects.requireNonNull(committedNodes, "committedNodes");
         this.committedNodes = new String[committedNodes.size()];
+
         for (int i = 0; i < this.committedNodes.length; i++) {
             this.committedNodes[i] = committedNodes.get(i).toString();
         }
@@ -42,9 +43,11 @@ public final class FoundingIncompleteException extends RatchetException {
      */
     public List<NodeAddress> committedNodes() {
         List<NodeAddress> out = new ArrayList<>(committedNodes.length);
+
         for (String n : committedNodes) {
             out.add(NodeAddress.parse(n));
         }
+
         return Collections.unmodifiableList(out);
     }
 

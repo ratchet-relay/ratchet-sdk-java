@@ -5,7 +5,6 @@ import com.ratchetrelay.client.internal.impl.Values;
 import com.ratchetrelay.client.internal.protocol.AclFrames;
 import com.ratchetrelay.client.internal.protocol.Names;
 import com.ratchetrelay.client.internal.protocol.Protocol;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumSet;
@@ -27,17 +26,18 @@ import java.util.Objects;
 public final class AclChange {
 
     static {
-        Values.registerAclChange(new Values.AclChangeReader() {
-            @Override
-            public long expectedVersion(AclChange change) {
-                return change.expectedVersion;
-            }
+        Values.registerAclChange(
+                new Values.AclChangeReader() {
+                    @Override
+                    public long expectedVersion(AclChange change) {
+                        return change.expectedVersion;
+                    }
 
-            @Override
-            public List<AclFrames.Row> rows(AclChange change) {
-                return change.rows;
-            }
-        });
+                    @Override
+                    public List<AclFrames.Row> rows(AclChange change) {
+                        return change.rows;
+                    }
+                });
     }
 
     private final long expectedVersion;
@@ -106,21 +106,28 @@ public final class AclChange {
         Names.principalPattern(principal);
         Names.topicPattern(topic);
         Objects.requireNonNull(actions, "actions");
+
         if (actions.length == 0) {
             throw new IllegalArgumentException("name at least one action");
         }
+
         EnumSet<AclAction> set = EnumSet.noneOf(AclAction.class);
+
         for (AclAction a : actions) {
             set.add(Objects.requireNonNull(a, "action"));
         }
+
         return append(new AclFrames.Row(op, AclBits.toBits(set), principal, topic));
     }
 
     private AclChange append(AclFrames.Row row) {
         if (rows.size() == Protocol.ACL_BATCH_MAX) {
-            throw new IllegalStateException("an ACL change holds at most " + Protocol.ACL_BATCH_MAX
-                + " rows, applied all or none; the SDK does not split it: apply this change and build another");
+            throw new IllegalStateException(
+                    "an ACL change holds at most "
+                            + Protocol.ACL_BATCH_MAX
+                            + " rows, applied all or none; the SDK does not split it: apply this change and build another");
         }
+
         List<AclFrames.Row> next = new ArrayList<>(rows.size() + 1);
         next.addAll(rows);
         next.add(row);
@@ -130,8 +137,10 @@ public final class AclChange {
     @Override
     public String toString() {
         StringBuilder sb = new StringBuilder("AclChange{from version ").append(expectedVersion);
+
         for (AclFrames.Row r : rows) {
             sb.append(", ");
+
             switch (r.op()) {
                 case Protocol.ACL_OP_ADD:
                     sb.append("grant ");
@@ -143,8 +152,14 @@ public final class AclChange {
                     sb.append("remove principal ").append(r.principal());
                     continue;
             }
-            sb.append(r.principal()).append(' ').append(AclBits.fromBits(r.actions())).append(' ').append(r.topic());
+
+            sb.append(r.principal())
+                    .append(' ')
+                    .append(AclBits.fromBits(r.actions()))
+                    .append(' ')
+                    .append(r.topic());
         }
+
         return sb.append('}').toString();
     }
 }

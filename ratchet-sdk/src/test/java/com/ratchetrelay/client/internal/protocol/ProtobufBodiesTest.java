@@ -8,7 +8,6 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-
 import org.junit.jupiter.api.Test;
 
 /**
@@ -19,10 +18,43 @@ class ProtobufBodiesTest {
 
     /** Root "a.B", files "x.proto" = "ab" and "é.proto" = "c", in that order. */
     private static final byte[] BUNDLE = {
-        3, 0, 'a', '.', 'B',
-        2, 0,
-        7, 0, 2, 0, 0, 0, 'x', '.', 'p', 'r', 'o', 't', 'o', 'a', 'b',
-        8, 0, 1, 0, 0, 0, (byte) 0xC3, (byte) 0xA9, '.', 'p', 'r', 'o', 't', 'o', 'c',
+        3,
+        0,
+        'a',
+        '.',
+        'B',
+        2,
+        0,
+        7,
+        0,
+        2,
+        0,
+        0,
+        0,
+        'x',
+        '.',
+        'p',
+        'r',
+        'o',
+        't',
+        'o',
+        'a',
+        'b',
+        8,
+        0,
+        1,
+        0,
+        0,
+        0,
+        (byte) 0xC3,
+        (byte) 0xA9,
+        '.',
+        'p',
+        'r',
+        'o',
+        't',
+        'o',
+        'c',
     };
 
     private static Map<String, String> files() {
@@ -41,7 +73,8 @@ class ProtobufBodiesTest {
     void version() {
         assertArrayEquals(new byte[] {1, 0, 0, (byte) 0x80}, ProtobufBodies.version(0x80000001L));
         assertEquals(0xFFFFFFFFL, ProtobufBodies.decodeVersion(new byte[] {-1, -1, -1, -1}));
-        assertThrows(IllegalArgumentException.class, () -> ProtobufBodies.decodeVersion(new byte[3]));
+        assertThrows(
+                IllegalArgumentException.class, () -> ProtobufBodies.decodeVersion(new byte[3]));
     }
 
     @Test
@@ -61,7 +94,9 @@ class ProtobufBodiesTest {
         byte[] reserved = body.clone();
         reserved[9] = 1;
         assertThrows(IllegalArgumentException.class, () -> ProtobufBodies.decodeList(reserved));
-        assertThrows(IllegalArgumentException.class, () -> ProtobufBodies.decodeList(Arrays.copyOf(body, 19)));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> ProtobufBodies.decodeList(Arrays.copyOf(body, 19)));
     }
 
     @Test
@@ -75,10 +110,15 @@ class ProtobufBodiesTest {
         assertEquals(1, s.version().state());
         assertEquals("a.B", s.root());
         assertEquals(files(), s.files());
-        assertEquals(Arrays.asList("x.proto", "é.proto"), Arrays.asList(s.files().keySet().toArray()));
+        assertEquals(
+                Arrays.asList("x.proto", "é.proto"), Arrays.asList(s.files().keySet().toArray()));
 
-        assertThrows(IllegalArgumentException.class, () -> ProtobufBodies.decodeShow(Arrays.copyOf(body, body.length - 1)));
-        assertThrows(IllegalArgumentException.class, () -> ProtobufBodies.decodeShow(Arrays.copyOf(body, body.length + 1)));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> ProtobufBodies.decodeShow(Arrays.copyOf(body, body.length - 1)));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> ProtobufBodies.decodeShow(Arrays.copyOf(body, body.length + 1)));
         assertThrows(UnsupportedOperationException.class, () -> s.files().put("y", "z"));
     }
 

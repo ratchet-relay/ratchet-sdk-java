@@ -13,6 +13,7 @@ public final class ExtCommand {
 
     /** Most bytes of a body or a reply. */
     public static final int BODY_MAX = 1024 * 1024;
+
     /** Most bytes of an op name. */
     public static final int OP_MAX = 31;
 
@@ -45,16 +46,23 @@ public final class ExtCommand {
         if (op == null) {
             throw new NullPointerException("op");
         }
+
         if (op.isEmpty() || op.length() > OP_MAX) {
-            throw new IllegalArgumentException("an extension op must have 1 to " + OP_MAX + " characters: '" + op + "'");
+            throw new IllegalArgumentException(
+                    "an extension op must have 1 to " + OP_MAX + " characters: '" + op + "'");
         }
+
         for (int i = 0; i < op.length(); i++) {
             char c = op.charAt(i);
+
             if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_')) {
-                throw new IllegalArgumentException("an extension op may hold only lowercase letters, digits and '_': '"
-                    + op + "'");
+                throw new IllegalArgumentException(
+                        "an extension op may hold only lowercase letters, digits and '_': '"
+                                + op
+                                + "'");
             }
         }
+
         return op;
     }
 
@@ -68,10 +76,13 @@ public final class ExtCommand {
      * @param body      at most {@link #BODY_MAX} bytes
      * @return the frame body
      */
-    public static byte[] encodeRequest(int requestId, String extension, String op, String topic, byte[] body) {
+    public static byte[] encodeRequest(
+            int requestId, String extension, String op, String topic, byte[] body) {
         if (body.length > BODY_MAX) {
-            throw new IllegalArgumentException("EXT_COMMAND with a body of " + body.length + " bytes");
+            throw new IllegalArgumentException(
+                    "EXT_COMMAND with a body of " + body.length + " bytes");
         }
+
         byte[] e = Names.bytes(extension);
         byte[] o = Names.bytes(op);
         byte[] t = Names.bytes(topic);
@@ -101,22 +112,39 @@ public final class ExtCommand {
      */
     public static ExtCommand decode(byte[] body) {
         if (body.length < OK_FIXED || LittleEndian.getShort(body, 10) != 0) {
-            throw FrameCodec.corrupt("EXT_COMMAND_OK of " + body.length + " bytes or with reserved bytes set");
+            throw FrameCodec.corrupt(
+                    "EXT_COMMAND_OK of " + body.length + " bytes or with reserved bytes set");
         }
+
         long code = LittleEndian.getUnsignedInt(body, 4);
         int textLength = LittleEndian.getShort(body, 8);
         long replyLength = LittleEndian.getUnsignedInt(body, 12);
-        if (textLength > TEXT_MAX || replyLength > BODY_MAX || body.length != OK_FIXED + textLength + replyLength
-            || (code == 0 && textLength != 0) || (code != 0 && replyLength != 0)) {
-            throw FrameCodec.corrupt("EXT_COMMAND_OK of " + body.length + " bytes, code " + code + ", text "
-                + textLength + " and reply " + replyLength + " bytes");
+
+        if (textLength > TEXT_MAX
+                || replyLength > BODY_MAX
+                || body.length != OK_FIXED + textLength + replyLength
+                || (code == 0 && textLength != 0)
+                || (code != 0 && replyLength != 0)) {
+            throw FrameCodec.corrupt(
+                    "EXT_COMMAND_OK of "
+                            + body.length
+                            + " bytes, code "
+                            + code
+                            + ", text "
+                            + textLength
+                            + " and reply "
+                            + replyLength
+                            + " bytes");
         }
+
         String text = new String(body, OK_FIXED, textLength, StandardCharsets.UTF_8);
         byte[] reply = NONE;
+
         if (replyLength > 0) {
             reply = new byte[(int) replyLength];
             System.arraycopy(body, OK_FIXED + textLength, reply, 0, reply.length);
         }
+
         return new ExtCommand(LittleEndian.getInt(body, 0), code, text, reply);
     }
 
@@ -183,13 +211,19 @@ public final class ExtCommand {
         int t = LittleEndian.getShort(body, 6);
         int n = LittleEndian.getInt(body, 8);
         int p = FIXED;
+
         if (body.length != FIXED + e + o + t + n) {
             throw FrameCodec.corrupt("EXT_COMMAND of " + body.length + " bytes");
         }
+
         byte[] payload = new byte[n];
         System.arraycopy(body, p + e + o + t, payload, 0, n);
-        return new Request(LittleEndian.getInt(body, 0), Names.text(body, p, e), Names.text(body, p + e, o),
-            Names.text(body, p + e + o, t), payload);
+        return new Request(
+                LittleEndian.getInt(body, 0),
+                Names.text(body, p, e),
+                Names.text(body, p + e, o),
+                Names.text(body, p + e + o, t),
+                payload);
     }
 
     public int requestId() {

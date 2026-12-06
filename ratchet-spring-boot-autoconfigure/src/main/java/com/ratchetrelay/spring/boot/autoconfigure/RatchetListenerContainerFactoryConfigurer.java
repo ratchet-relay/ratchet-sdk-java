@@ -48,34 +48,46 @@ public class RatchetListenerContainerFactoryConfigurer {
      */
     public void configure(RatchetListenerContainerFactory factory, RatchetClient client) {
         factory.setClient(client);
+
         if (messageConverter != null) {
             factory.setMessageConverter(messageConverter);
         }
+
         if (errorHandler != null) {
             factory.setErrorHandler(errorHandler);
         }
+
         RatchetProperties.Listener listener = properties.getListener();
         factory.setBatchListener(listener.getType() == RatchetProperties.Listener.Type.BATCH);
         factory.setAutoStartup(listener.isAutoStartup());
         ContainerProperties container = factory.getContainerProperties();
+
         if (listener.getAckMode() != null) {
             container.setAckMode(listener.getAckMode());
         }
+
         try {
             container.setDeliveryConcurrency(listener.getDeliveryConcurrency());
         } catch (IllegalArgumentException e) {
-            throw new InvalidConfigurationPropertyValueException("ratchet.listener.delivery-concurrency",
-                listener.getDeliveryConcurrency(), e.getMessage());
+            throw new InvalidConfigurationPropertyValueException(
+                    "ratchet.listener.delivery-concurrency",
+                    listener.getDeliveryConcurrency(),
+                    e.getMessage());
         }
+
         if (listener.getShutdownTimeout() != null) {
             try {
                 container.setShutdownTimeout(listener.getShutdownTimeout());
             } catch (IllegalArgumentException e) {
-                throw new InvalidConfigurationPropertyValueException("ratchet.listener.shutdown-timeout",
-                    listener.getShutdownTimeout(), e.getMessage());
+                throw new InvalidConfigurationPropertyValueException(
+                        "ratchet.listener.shutdown-timeout",
+                        listener.getShutdownTimeout(),
+                        e.getMessage());
             }
         }
+
         container.setSubscribeOptions(subscribeOptions(properties.getConsumer()));
+
         if (listenerTaskExecutor != null) {
             container.setListenerTaskExecutor(listenerTaskExecutor);
         }
@@ -83,23 +95,29 @@ public class RatchetListenerContainerFactoryConfigurer {
 
     private static SubscribeOptions subscribeOptions(RatchetProperties.Consumer consumer) {
         SubscribeOptions.Builder builder = SubscribeOptions.builder();
+
         if (consumer.getBatchMaxMessages() != null) {
             try {
                 builder.batchMaxMessages(consumer.getBatchMaxMessages());
             } catch (IllegalArgumentException e) {
-                throw new InvalidConfigurationPropertyValueException("ratchet.consumer.batch-max-messages",
-                    consumer.getBatchMaxMessages(), e.getMessage());
+                throw new InvalidConfigurationPropertyValueException(
+                        "ratchet.consumer.batch-max-messages",
+                        consumer.getBatchMaxMessages(),
+                        e.getMessage());
             }
         }
+
         DataSize bytes = consumer.getBatchMaxBytes();
+
         if (bytes != null) {
             try {
                 builder.batchMaxBytes(Math.toIntExact(bytes.toBytes()));
             } catch (IllegalArgumentException | ArithmeticException e) {
-                throw new InvalidConfigurationPropertyValueException("ratchet.consumer.batch-max-bytes", bytes,
-                    "must be 1 byte to 2GB");
+                throw new InvalidConfigurationPropertyValueException(
+                        "ratchet.consumer.batch-max-bytes", bytes, "must be 1 byte to 2GB");
             }
         }
+
         return builder.build();
     }
 }

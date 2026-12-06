@@ -25,8 +25,7 @@ public final class TxnFrames {
     private static final int ROLLBACK_OK_BYTES = 4;
     private static final int PREPARE_BYTES = 4;
 
-    private TxnFrames() {
-    }
+    private TxnFrames() {}
 
     /**
      * Encodes a {@code BEGIN}.
@@ -55,6 +54,7 @@ public final class TxnFrames {
         if (body.length != BEGIN_OK_BYTES) {
             throw FrameCodec.corrupt("BEGIN_OK of " + body.length + " bytes");
         }
+
         return LittleEndian.getUnsignedInt(body, 4);
     }
 
@@ -76,12 +76,16 @@ public final class TxnFrames {
     public static byte[] encodeRef(int requestId, byte[] txnId) {
         byte[] out = new byte[REF_BYTES];
         LittleEndian.putInt(out, 0, requestId);
+
         if (txnId != null) {
             if (txnId.length != TXN_ID_BYTES) {
-                throw new IllegalArgumentException("a transaction id has 12 bytes, not " + txnId.length);
+                throw new IllegalArgumentException(
+                        "a transaction id has 12 bytes, not " + txnId.length);
             }
+
             System.arraycopy(txnId, 0, out, 4, TXN_ID_BYTES);
         }
+
         return out;
     }
 
@@ -95,6 +99,7 @@ public final class TxnFrames {
         if (body.length != REF_BYTES) {
             throw FrameCodec.corrupt("COMMIT or ROLLBACK of " + body.length + " bytes");
         }
+
         byte[] id = new byte[TXN_ID_BYTES];
         System.arraycopy(body, 4, id, 0, TXN_ID_BYTES);
         return id;
@@ -111,6 +116,7 @@ public final class TxnFrames {
         if (body.length != COMMIT_OK_BYTES) {
             throw FrameCodec.corrupt("COMMIT_OK of " + body.length + " bytes");
         }
+
         return LittleEndian.getLong(body, 4);
     }
 
@@ -164,6 +170,7 @@ public final class TxnFrames {
         if (body.length != REF_BYTES) {
             throw FrameCodec.corrupt("PREPARE_OK of " + body.length + " bytes");
         }
+
         byte[] id = new byte[TXN_ID_BYTES];
         System.arraycopy(body, 4, id, 0, TXN_ID_BYTES);
         return id;

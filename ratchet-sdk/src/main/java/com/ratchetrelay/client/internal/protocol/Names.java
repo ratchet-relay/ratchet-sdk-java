@@ -11,8 +11,7 @@ import java.nio.charset.StandardCharsets;
  */
 public final class Names {
 
-    private Names() {
-    }
+    private Names() {}
 
     /**
      * Checks a topic name: letters, digits, {@code .}, {@code _} and {@code -}, 1 to 255 bytes, not
@@ -27,22 +26,38 @@ public final class Names {
         if (name == null) {
             throw new NullPointerException(what);
         }
+
         if (name.isEmpty() || name.length() > Protocol.TOPIC_NAME_MAX) {
-            throw new IllegalArgumentException(what + " must have 1 to " + Protocol.TOPIC_NAME_MAX
-                + " characters: '" + name + "'");
+            throw new IllegalArgumentException(
+                    what
+                            + " must have 1 to "
+                            + Protocol.TOPIC_NAME_MAX
+                            + " characters: '"
+                            + name
+                            + "'");
         }
+
         if (name.charAt(0) == '.' || name.startsWith("__")) {
-            throw new IllegalArgumentException(what + " must not start with '.' or '__': '" + name + "'");
+            throw new IllegalArgumentException(
+                    what + " must not start with '.' or '__': '" + name + "'");
         }
+
         for (int i = 0; i < name.length(); i++) {
             char c = name.charAt(i);
-            boolean ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
-                || c == '.' || c == '_' || c == '-';
+            boolean ok =
+                    (c >= 'a' && c <= 'z')
+                            || (c >= 'A' && c <= 'Z')
+                            || (c >= '0' && c <= '9')
+                            || c == '.'
+                            || c == '_'
+                            || c == '-';
+
             if (!ok) {
-                throw new IllegalArgumentException(what + " may hold only letters, digits, '.', '_' and '-': '"
-                    + name + "'");
+                throw new IllegalArgumentException(
+                        what + " may hold only letters, digits, '.', '_' and '-': '" + name + "'");
             }
         }
+
         return name;
     }
 
@@ -81,17 +96,27 @@ public final class Names {
         if (name == null) {
             throw new NullPointerException("extension name");
         }
+
         if (name.isEmpty() || name.length() > Protocol.EXT_NAME_MAX) {
-            throw new IllegalArgumentException("an extension name must have 1 to " + Protocol.EXT_NAME_MAX
-                + " characters: '" + name + "'");
+            throw new IllegalArgumentException(
+                    "an extension name must have 1 to "
+                            + Protocol.EXT_NAME_MAX
+                            + " characters: '"
+                            + name
+                            + "'");
         }
+
         for (int i = 0; i < name.length(); i++) {
             char c = name.charAt(i);
+
             if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_')) {
-                throw new IllegalArgumentException("an extension name may hold only lowercase letters, digits and '_': '"
-                    + name + "'");
+                throw new IllegalArgumentException(
+                        "an extension name may hold only lowercase letters, digits and '_': '"
+                                + name
+                                + "'");
             }
         }
+
         return name;
     }
 
@@ -99,19 +124,30 @@ public final class Names {
         if (pattern == null) {
             throw new NullPointerException(what);
         }
+
         if (pattern.isEmpty() || pattern.length() > max) {
-            throw new IllegalArgumentException("a " + what + " must have 1 to " + max + " characters");
+            throw new IllegalArgumentException(
+                    "a " + what + " must have 1 to " + max + " characters");
         }
+
         for (int i = 0; i < pattern.length(); i++) {
             char c = pattern.charAt(i);
+
             if (c < 0x21 || c > 0x7E) {
-                throw new IllegalArgumentException("a " + what
-                    + " may hold only printable ASCII without spaces: '" + pattern + "'");
+                throw new IllegalArgumentException(
+                        "a "
+                                + what
+                                + " may hold only printable ASCII without spaces: '"
+                                + pattern
+                                + "'");
             }
+
             if (c == '*' && i != pattern.length() - 1) {
-                throw new IllegalArgumentException("'*' may only end a " + what + ": '" + pattern + "'");
+                throw new IllegalArgumentException(
+                        "'*' may only end a " + what + ": '" + pattern + "'");
             }
         }
+
         return pattern;
     }
 
@@ -127,18 +163,29 @@ public final class Names {
      */
     public static String memberHost(String host) {
         if (host.isEmpty() || host.length() > Protocol.HOST_MAX) {
-            throw new IllegalArgumentException("a member host must have 1 to " + Protocol.HOST_MAX + " bytes: '"
-                + host + "'");
+            throw new IllegalArgumentException(
+                    "a member host must have 1 to " + Protocol.HOST_MAX + " bytes: '" + host + "'");
         }
+
         for (int i = 0; i < host.length(); i++) {
             char c = host.charAt(i);
-            boolean ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '.'
-                || c == '-' || c == ':' || c == '_';
+            boolean ok =
+                    (c >= 'a' && c <= 'z')
+                            || (c >= 'A' && c <= 'Z')
+                            || (c >= '0' && c <= '9')
+                            || c == '.'
+                            || c == '-'
+                            || c == ':'
+                            || c == '_';
+
             if (!ok) {
-                throw new IllegalArgumentException("a member host has only letters, digits, '.', '-', ':' and '_': '"
-                    + host + "'");
+                throw new IllegalArgumentException(
+                        "a member host has only letters, digits, '.', '-', ':' and '_': '"
+                                + host
+                                + "'");
             }
         }
+
         return host;
     }
 

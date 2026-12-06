@@ -1,7 +1,6 @@
 package com.ratchetrelay.client.messaging;
 
 import com.ratchetrelay.client.internal.impl.Values;
-
 import java.time.Instant;
 import java.util.Objects;
 
@@ -11,17 +10,18 @@ import java.util.Objects;
 public final class SeekPosition {
 
     static {
-        Values.registerSeekPosition(new Values.SeekPositionReader() {
-            @Override
-            public int kind(SeekPosition p) {
-                return p.kind;
-            }
+        Values.registerSeekPosition(
+                new Values.SeekPositionReader() {
+                    @Override
+                    public int kind(SeekPosition p) {
+                        return p.kind;
+                    }
 
-            @Override
-            public long value(SeekPosition p) {
-                return p.value;
-            }
-        });
+                    @Override
+                    public long value(SeekPosition p) {
+                        return p.value;
+                    }
+                });
     }
 
     // The kinds of the SEEK frame.
@@ -71,6 +71,7 @@ public final class SeekPosition {
         if (sequence < 1) {
             throw new IllegalArgumentException("a topic sequence is 1 or more: " + sequence);
         }
+
         return new SeekPosition(SEQUENCE, sequence);
     }
 
@@ -84,15 +85,23 @@ public final class SeekPosition {
      */
     public static SeekPosition time(Instant time) {
         Objects.requireNonNull(time, "time");
+
         if (time.getEpochSecond() < 0) {
             throw new IllegalArgumentException("a seek time is not before 1970: " + time);
         }
+
         long micros;
+
         try {
-            micros = Math.addExact(Math.multiplyExact(time.getEpochSecond(), 1_000_000L), time.getNano() / 1_000L);
+            micros =
+                    Math.addExact(
+                            Math.multiplyExact(time.getEpochSecond(), 1_000_000L),
+                            time.getNano() / 1_000L);
         } catch (ArithmeticException e) {
-            throw new IllegalArgumentException("a seek time too late to count in microseconds: " + time, e);
+            throw new IllegalArgumentException(
+                    "a seek time too late to count in microseconds: " + time, e);
         }
+
         return new SeekPosition(TIME, micros);
     }
 
@@ -101,9 +110,11 @@ public final class SeekPosition {
         if (this == o) {
             return true;
         }
+
         if (!(o instanceof SeekPosition)) {
             return false;
         }
+
         SeekPosition other = (SeekPosition) o;
         return kind == other.kind && value == other.value;
     }
@@ -123,7 +134,9 @@ public final class SeekPosition {
             case SEQUENCE:
                 return "SeekPosition{sequence " + value + "}";
             default:
-                return "SeekPosition{time " + Instant.ofEpochSecond(value / 1_000_000L, (value % 1_000_000L) * 1_000L) + "}";
+                return "SeekPosition{time "
+                        + Instant.ofEpochSecond(value / 1_000_000L, (value % 1_000_000L) * 1_000L)
+                        + "}";
         }
     }
 }

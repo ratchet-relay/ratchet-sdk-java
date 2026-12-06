@@ -1,7 +1,6 @@
 package com.ratchetrelay.client.cluster;
 
 import com.ratchetrelay.client.internal.impl.Values;
-
 import java.util.List;
 import java.util.Objects;
 
@@ -48,9 +47,11 @@ public final class ClusterHealth {
         if (this == o) {
             return true;
         }
+
         if (!(o instanceof ClusterHealth)) {
             return false;
         }
+
         ClusterHealth other = (ClusterHealth) o;
         return worstState == other.worstState && nodes.equals(other.nodes);
     }

@@ -40,8 +40,9 @@ import org.springframework.context.annotation.Import;
  * Settings that are wrong on their face (no node, an address that does not parse, no SSL bundle)
  * always stop the start. The client is closed with the context.
  */
-@AutoConfiguration(after = SslAutoConfiguration.class,
-    afterName = "org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration")
+@AutoConfiguration(
+        after = SslAutoConfiguration.class,
+        afterName = "org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration")
 @ConditionalOnClass(RatchetClient.class)
 @EnableConfigurationProperties(RatchetProperties.class)
 @Import(RatchetAnnotationDrivenConfiguration.class)
@@ -49,18 +50,22 @@ public final class RatchetAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean(RatchetConnectionDetails.class)
-    PropertiesRatchetConnectionDetails ratchetConnectionDetails(RatchetProperties properties,
-        ObjectProvider<SslBundles> sslBundles) {
+    PropertiesRatchetConnectionDetails ratchetConnectionDetails(
+            RatchetProperties properties, ObjectProvider<SslBundles> sslBundles) {
         return new PropertiesRatchetConnectionDetails(properties, sslBundles.getIfAvailable());
     }
 
     @Bean(destroyMethod = "close")
     @ConditionalOnMissingBean
-    RatchetClient ratchetClient(RatchetConnectionDetails connectionDetails, RatchetProperties properties,
-        ObjectProvider<RatchetClientBuilderCustomizer> customizers) {
+    RatchetClient ratchetClient(
+            RatchetConnectionDetails connectionDetails,
+            RatchetProperties properties,
+            ObjectProvider<RatchetClientBuilderCustomizer> customizers) {
         RatchetClient.Builder builder = builder(connectionDetails, properties);
         customizers.orderedStream().forEach(customizer -> customizer.customize(builder));
-        LazyRatchetClient client = new LazyRatchetClient(builder::build, String.join(",", connectionDetails.getNodes()));
+        LazyRatchetClient client =
+                new LazyRatchetClient(
+                        builder::build, String.join(",", connectionDetails.getNodes()));
         client.connectAtStart(properties.isFailFast());
         return client;
     }
@@ -82,56 +87,76 @@ public final class RatchetAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean(RatchetOperations.class)
-    RatchetTemplate ratchetTemplate(RatchetSessionFactory sessionFactory, RatchetProperties properties,
-        ObjectProvider<RatchetMessageConverter> messageConverter) {
+    RatchetTemplate ratchetTemplate(
+            RatchetSessionFactory sessionFactory,
+            RatchetProperties properties,
+            ObjectProvider<RatchetMessageConverter> messageConverter) {
         RatchetTemplate template = new RatchetTemplate(sessionFactory);
         template.setDefaultTopic(properties.getTemplate().getDefaultTopic());
         RatchetMessageConverter converter = messageConverter.getIfUnique();
+
         if (converter != null) {
             template.setMessageConverter(converter);
         }
+
         return template;
     }
 
     /** A builder with the connection details and properties applied. */
-    static RatchetClient.Builder builder(RatchetConnectionDetails connectionDetails, RatchetProperties properties) {
+    static RatchetClient.Builder builder(
+            RatchetConnectionDetails connectionDetails, RatchetProperties properties) {
         List<String> nodes = connectionDetails.getNodes();
+
         if (nodes == null || nodes.isEmpty()) {
-            throw new IllegalStateException("No Ratchet node to connect to: set ratchet.nodes (host:port, one or more)");
+            throw new IllegalStateException(
+                    "No Ratchet node to connect to: set ratchet.nodes (host:port, one or more)");
         }
+
         RatchetClient.Builder builder = RatchetClient.builder();
+
         for (String node : nodes) {
             try {
                 builder.node(node);
             } catch (IllegalArgumentException e) {
-                throw new InvalidConfigurationPropertyValueException("ratchet.nodes", node, e.getMessage());
+                throw new InvalidConfigurationPropertyValueException(
+                        "ratchet.nodes", node, e.getMessage());
             }
         }
+
         SslBundle bundle = connectionDetails.getSslBundle();
+
         if (bundle == null) {
-            throw new IllegalStateException("The Ratchet connection details have no SSL bundle: Ratchet always uses TLS");
+            throw new IllegalStateException(
+                    "The Ratchet connection details have no SSL bundle: Ratchet always uses TLS");
         }
+
         builder.tls(TlsConfig.fromSslContext(bundle.createSslContext()));
+
         if (properties.getServerIdentity() != null) {
             try {
                 builder.serverIdentity(properties.getServerIdentity());
             } catch (IllegalArgumentException e) {
-                throw new InvalidConfigurationPropertyValueException("ratchet.server-identity",
-                    properties.getServerIdentity(), e.getMessage());
+                throw new InvalidConfigurationPropertyValueException(
+                        "ratchet.server-identity", properties.getServerIdentity(), e.getMessage());
             }
         }
+
         if (properties.getConnectTimeout() != null) {
             builder.connectTimeout(properties.getConnectTimeout());
         }
+
         if (properties.getRequestTimeout() != null) {
             builder.requestTimeout(properties.getRequestTimeout());
         }
+
         if (properties.getMaxRedirects() != null) {
             builder.maxRedirects(properties.getMaxRedirects());
         }
+
         if (!properties.getAddressMap().isEmpty()) {
             builder.addressResolver(addressResolver(properties.getAddressMap()));
         }
+
         return builder;
     }
 
@@ -141,11 +166,13 @@ public final class RatchetAutoConfiguration {
      */
     static AddressResolver addressResolver(Map<String, String> addressMap) {
         Map<NodeAddress, NodeAddress> map = new HashMap<>();
+
         for (Map.Entry<String, String> entry : addressMap.entrySet()) {
             String property = "ratchet.address-map[" + entry.getKey() + "]";
             NodeAddress advertised = parse(property, entry.getKey());
             map.put(advertised, parse(property, entry.getValue()));
         }
+
         return advertised -> map.getOrDefault(advertised, advertised);
     }
 
@@ -153,7 +180,8 @@ public final class RatchetAutoConfiguration {
         try {
             return NodeAddress.parse(hostPort);
         } catch (IllegalArgumentException | NullPointerException e) {
-            throw new InvalidConfigurationPropertyValueException(property, hostPort, e.getMessage());
+            throw new InvalidConfigurationPropertyValueException(
+                    property, hostPort, e.getMessage());
         }
     }
 }
