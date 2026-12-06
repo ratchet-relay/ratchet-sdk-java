@@ -34,8 +34,7 @@ public class RatchetListenerContainerFactory implements ApplicationEventPublishe
     private ApplicationEventPublisher applicationEventPublisher;
 
     /** A factory with the default settings; set the client before making containers. */
-    public RatchetListenerContainerFactory() {
-    }
+    public RatchetListenerContainerFactory() {}
 
     /**
      * Sets the client the containers subscribe through.
@@ -112,31 +111,46 @@ public class RatchetListenerContainerFactory implements ApplicationEventPublishe
      * @throws IllegalStateException when no client is set, the endpoint has no topic or subscription, or
      *                               its listener does not suit the settings
      */
-    public DefaultRatchetListenerContainer createListenerContainer(RatchetListenerEndpoint endpoint) {
+    public DefaultRatchetListenerContainer createListenerContainer(
+            RatchetListenerEndpoint endpoint) {
         Objects.requireNonNull(endpoint, "endpoint");
-        if (!StringUtils.hasText(endpoint.getTopic()) || !StringUtils.hasText(endpoint.getSubscription())) {
-            throw new IllegalStateException("Endpoint " + endpoint + " needs a topic and a subscription");
+
+        if (!StringUtils.hasText(endpoint.getTopic())
+                || !StringUtils.hasText(endpoint.getSubscription())) {
+            throw new IllegalStateException(
+                    "Endpoint " + endpoint + " needs a topic and a subscription");
         }
-        if (endpoint instanceof MethodRatchetListenerEndpoint && endpoint.getBatchListener() == null) {
+
+        if (endpoint instanceof MethodRatchetListenerEndpoint
+                && endpoint.getBatchListener() == null) {
             ((MethodRatchetListenerEndpoint) endpoint).setBatchListener(batchListener);
         }
+
         ContainerProperties properties = copy(containerProperties);
+
         if (endpoint.getAckMode() != null) {
             properties.setAckMode(endpoint.getAckMode());
         }
+
         if (endpoint.getDeliveryConcurrency() != null) {
             properties.setDeliveryConcurrency(endpoint.getDeliveryConcurrency());
         }
+
         if (endpoint.getBatchMaxMessages() != null || endpoint.getBatchMaxBytes() != null) {
             properties.setSubscribeOptions(merge(properties.getSubscribeOptions(), endpoint));
         }
-        DefaultRatchetListenerContainer container = create(endpoint.getTopic(), endpoint.getSubscription(), properties);
+
+        DefaultRatchetListenerContainer container =
+                create(endpoint.getTopic(), endpoint.getSubscription(), properties);
+
         if (StringUtils.hasText(endpoint.getId())) {
             container.setListenerId(endpoint.getId());
         }
+
         if (endpoint.getAutoStartup() != null) {
             container.setAutoStartup(endpoint.getAutoStartup());
         }
+
         endpoint.setupListenerContainer(container, messageConverter);
         return container;
     }
@@ -153,15 +167,20 @@ public class RatchetListenerContainerFactory implements ApplicationEventPublishe
         return create(topic, subscription, copy(containerProperties));
     }
 
-    private DefaultRatchetListenerContainer create(String topic, String subscription, ContainerProperties properties) {
+    private DefaultRatchetListenerContainer create(
+            String topic, String subscription, ContainerProperties properties) {
         if (client == null) {
-            throw new IllegalStateException("RatchetListenerContainerFactory has no client: call setClient");
+            throw new IllegalStateException(
+                    "RatchetListenerContainerFactory has no client: call setClient");
         }
-        DefaultRatchetListenerContainer container = new DefaultRatchetListenerContainer(client, topic, subscription,
-            properties);
+
+        DefaultRatchetListenerContainer container =
+                new DefaultRatchetListenerContainer(client, topic, subscription, properties);
+
         if (errorHandler != null) {
             container.setErrorHandler(errorHandler);
         }
+
         container.setApplicationEventPublisher(applicationEventPublisher);
         container.setAutoStartup(autoStartup);
         return container;
@@ -179,14 +198,23 @@ public class RatchetListenerContainerFactory implements ApplicationEventPublishe
 
     private static SubscribeOptions merge(SubscribeOptions base, RatchetListenerEndpoint endpoint) {
         SubscribeOptions.Builder builder = SubscribeOptions.builder();
-        int messages = endpoint.getBatchMaxMessages() != null ? endpoint.getBatchMaxMessages() : base.batchMaxMessages();
-        int bytes = endpoint.getBatchMaxBytes() != null ? endpoint.getBatchMaxBytes() : base.batchMaxBytes();
+        int messages =
+                endpoint.getBatchMaxMessages() != null
+                        ? endpoint.getBatchMaxMessages()
+                        : base.batchMaxMessages();
+        int bytes =
+                endpoint.getBatchMaxBytes() != null
+                        ? endpoint.getBatchMaxBytes()
+                        : base.batchMaxBytes();
+
         if (messages != 0) {
             builder.batchMaxMessages(messages);
         }
+
         if (bytes != 0) {
             builder.batchMaxBytes(bytes);
         }
+
         return builder.build();
     }
 }

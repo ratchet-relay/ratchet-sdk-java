@@ -18,7 +18,6 @@ import com.ratchetrelay.client.messaging.Session;
 import com.ratchetrelay.client.messaging.SubscribeOptions;
 import com.ratchetrelay.client.messaging.Subscription;
 import com.ratchetrelay.client.messaging.TransactionId;
-
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -26,7 +25,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-
 import javax.net.ssl.SSLContext;
 
 /**
@@ -39,6 +37,7 @@ public final class ClientImpl implements RatchetClient {
     private final ServerLimits limits;
     private final Admin admin;
     private final Cluster cluster;
+
     /** Open subscriptions, closed with the client. */
     private final Set<SubscriptionImpl> subscriptions = ConcurrentHashMap.newKeySet();
 
@@ -54,22 +53,39 @@ public final class ClientImpl implements RatchetClient {
      *
      * @return the client
      */
-    public static ClientImpl connect(List<NodeAddress> nodes, SSLContext context, ServerIdentity identity,
-                                     AddressResolver addressResolver, Duration connectTimeout,
-                                     Duration requestTimeout, int maxRedirects) {
-        return new ClientImpl(Router.connect(nodes, context, identity, addressResolver, connectTimeout,
-            requestTimeout, maxRedirects));
+    public static ClientImpl connect(
+            List<NodeAddress> nodes,
+            SSLContext context,
+            ServerIdentity identity,
+            AddressResolver addressResolver,
+            Duration connectTimeout,
+            Duration requestTimeout,
+            int maxRedirects) {
+        return new ClientImpl(
+                Router.connect(
+                        nodes,
+                        context,
+                        identity,
+                        addressResolver,
+                        connectTimeout,
+                        requestTimeout,
+                        maxRedirects));
     }
 
     @Override
     public void send(String topic, Message message) {
         Names.topicName("topic name", topic);
         Objects.requireNonNull(message, "message");
-        SessionImpl.checkSize(message, PublishFrame.messageBytes(topic.length(), message.value().length), limits);
+        SessionImpl.checkSize(
+                message, PublishFrame.messageBytes(topic.length(), message.value().length), limits);
         List<Message> one = Collections.singletonList(message);
-        router.sendNoReply(topic, "send " + message.id() + " to topic '" + topic + "'",
-            id -> PublishFrame.encode(id, PublishFrame.MODE_ALONE, PublishFrame.ACK_NONE, topic, one),
-            message.value().length);
+        router.sendNoReply(
+                topic,
+                "send " + message.id() + " to topic '" + topic + "'",
+                id ->
+                        PublishFrame.encode(
+                                id, PublishFrame.MODE_ALONE, PublishFrame.ACK_NONE, topic, one),
+                message.value().length);
     }
 
     @Override
@@ -77,6 +93,7 @@ public final class ClientImpl implements RatchetClient {
         if (router.isClosed()) {
             throw new IllegalStateException("the client is closed");
         }
+
         return new SessionImpl(router, limits);
     }
 
@@ -89,20 +106,31 @@ public final class ClientImpl implements RatchetClient {
     public Subscription subscribe(String topic, String name, SubscribeOptions options) {
         Names.topicName("topic name", topic);
         Names.topicName("subscription name", name);
+
         if (name.length() > SubscribeFrame.NAME_MAX) {
-            throw new IllegalArgumentException("subscription name must have at most " + SubscribeFrame.NAME_MAX
-                + " characters: '" + name + "'");
+            throw new IllegalArgumentException(
+                    "subscription name must have at most "
+                            + SubscribeFrame.NAME_MAX
+                            + " characters: '"
+                            + name
+                            + "'");
         }
+
         Objects.requireNonNull(options, "options");
+
         if (router.isClosed()) {
             throw new IllegalStateException("the client is closed");
         }
-        SubscriptionImpl s = SubscriptionImpl.open(router, topic, name, options, subscriptions::remove);
+
+        SubscriptionImpl s =
+                SubscriptionImpl.open(router, topic, name, options, subscriptions::remove);
         subscriptions.add(s);
+
         if (s.isDone()) {
             // Closed or ended before it was added: onDone came first.
             subscriptions.remove(s);
         }
+
         return s;
     }
 
@@ -120,10 +148,14 @@ public final class ClientImpl implements RatchetClient {
     private void decide(TransactionId id, boolean commit) {
         Objects.requireNonNull(id, "id");
         byte[] wire = Values.transactionId().toWire(id);
-        Router.Reply reply = router.call(Router.Route.ANY,
-            (commit ? "commit" : "roll back") + " prepared transaction " + id,
-            commit ? FrameType.COMMIT : FrameType.ROLLBACK, rid -> TxnFrames.encodeRef(rid, wire),
-            commit ? FrameType.COMMIT_OK : FrameType.ROLLBACK_OK);
+        Router.Reply reply =
+                router.call(
+                        Router.Route.ANY,
+                        (commit ? "commit" : "roll back") + " prepared transaction " + id,
+                        commit ? FrameType.COMMIT : FrameType.ROLLBACK,
+                        rid -> TxnFrames.encodeRef(rid, wire),
+                        commit ? FrameType.COMMIT_OK : FrameType.ROLLBACK_OK);
+
         if (commit) {
             TxnFrames.decodeCommitOk(reply.body());
         } else {
@@ -151,6 +183,7 @@ public final class ClientImpl implements RatchetClient {
         for (SubscriptionImpl s : new ArrayList<>(subscriptions)) {
             s.close();
         }
+
         router.close();
     }
 }

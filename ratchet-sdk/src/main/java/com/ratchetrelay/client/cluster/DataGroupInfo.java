@@ -1,7 +1,6 @@
 package com.ratchetrelay.client.cluster;
 
 import com.ratchetrelay.client.internal.impl.Values;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -34,14 +33,26 @@ public final class DataGroupInfo {
     private final boolean hosted;
     private final boolean leaderTransferRunning;
 
-    private DataGroupInfo(String name, NodeInfo leader, List<NodeInfo> members, long topicCount, long txlogBytes,
-                          String zoneFilter, List<String> tagFilters, boolean clusterGroup, boolean defaultGroup,
-                          boolean degraded, boolean hosted, boolean leaderTransferRunning) {
+    private DataGroupInfo(
+            String name,
+            NodeInfo leader,
+            List<NodeInfo> members,
+            long topicCount,
+            long txlogBytes,
+            String zoneFilter,
+            List<String> tagFilters,
+            boolean clusterGroup,
+            boolean defaultGroup,
+            boolean degraded,
+            boolean hosted,
+            boolean leaderTransferRunning) {
         List<NodeInfo> v = new ArrayList<>();
         List<NodeInfo> l = new ArrayList<>();
+
         for (NodeInfo m : members) {
             (m.isVoting() ? v : l).add(m);
         }
+
         this.name = name;
         this.leader = leader;
         this.members = members;
@@ -194,29 +205,69 @@ public final class DataGroupInfo {
         if (this == o) {
             return true;
         }
+
         if (!(o instanceof DataGroupInfo)) {
             return false;
         }
+
         DataGroupInfo other = (DataGroupInfo) o;
-        return topicCount == other.topicCount && txlogBytes == other.txlogBytes && clusterGroup == other.clusterGroup
-            && defaultGroup == other.defaultGroup && degraded == other.degraded && hosted == other.hosted
-            && leaderTransferRunning == other.leaderTransferRunning
-            && name.equals(other.name) && Objects.equals(leader, other.leader) && members.equals(other.members)
-            && Objects.equals(zoneFilter, other.zoneFilter) && tagFilters.equals(other.tagFilters);
+        return topicCount == other.topicCount
+                && txlogBytes == other.txlogBytes
+                && clusterGroup == other.clusterGroup
+                && defaultGroup == other.defaultGroup
+                && degraded == other.degraded
+                && hosted == other.hosted
+                && leaderTransferRunning == other.leaderTransferRunning
+                && name.equals(other.name)
+                && Objects.equals(leader, other.leader)
+                && members.equals(other.members)
+                && Objects.equals(zoneFilter, other.zoneFilter)
+                && tagFilters.equals(other.tagFilters);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(name, leader, members, topicCount, txlogBytes, zoneFilter, tagFilters, clusterGroup,
-            defaultGroup, degraded, hosted, leaderTransferRunning);
+        return Objects.hash(
+                name,
+                leader,
+                members,
+                topicCount,
+                txlogBytes,
+                zoneFilter,
+                tagFilters,
+                clusterGroup,
+                defaultGroup,
+                degraded,
+                hosted,
+                leaderTransferRunning);
     }
 
     @Override
     public String toString() {
-        return "DataGroupInfo{name=" + name + ", leader=" + (leader == null ? null : leader.address())
-            + ", members=" + members + ", topicCount=" + topicCount + ", txlogBytes=" + txlogBytes
-            + ", zoneFilter=" + zoneFilter + ", tagFilters=" + tagFilters + ", clusterGroup=" + clusterGroup
-            + ", defaultGroup=" + defaultGroup + ", degraded=" + degraded + ", hosted=" + hosted
-            + ", leaderTransferRunning=" + leaderTransferRunning + "}";
+        return "DataGroupInfo{name="
+                + name
+                + ", leader="
+                + (leader == null ? null : leader.address())
+                + ", members="
+                + members
+                + ", topicCount="
+                + topicCount
+                + ", txlogBytes="
+                + txlogBytes
+                + ", zoneFilter="
+                + zoneFilter
+                + ", tagFilters="
+                + tagFilters
+                + ", clusterGroup="
+                + clusterGroup
+                + ", defaultGroup="
+                + defaultGroup
+                + ", degraded="
+                + degraded
+                + ", hosted="
+                + hosted
+                + ", leaderTransferRunning="
+                + leaderTransferRunning
+                + "}";
     }
 }

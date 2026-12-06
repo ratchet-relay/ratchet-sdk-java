@@ -19,9 +19,11 @@ public final class ServerException extends RatchetException {
      */
     public ServerException(ErrorCode errorCode, int rawCode, String message) {
         super(message + ": " + errorCode + " (" + rawCode + ")");
+
         if (errorCode == null) {
             throw new NullPointerException("errorCode");
         }
+
         this.errorCode = errorCode;
         this.rawCode = rawCode;
     }

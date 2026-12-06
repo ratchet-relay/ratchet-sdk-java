@@ -24,7 +24,8 @@ public class RatchetTemplate implements RatchetOperations {
 
     private final RatchetSessionFactory sessionFactory;
     private final ThreadLocal<Session> localSession = new ThreadLocal<>();
-    private volatile RatchetMessageConverter messageConverter = new MessagingRatchetMessageConverter();
+    private volatile RatchetMessageConverter messageConverter =
+            new MessagingRatchetMessageConverter();
     private volatile String defaultTopic;
 
     /**
@@ -93,13 +94,21 @@ public class RatchetTemplate implements RatchetOperations {
         Objects.requireNonNull(value, "value");
         Message message = Message.of(messageId, messageConverter.toValue(topic, value));
         Session session = transactionSession();
+
         if (session == null) {
             sessionFactory.getClient().send(topic, message);
             return;
         }
+
         PublishResult result = session.publish(topic, message);
+
         if (result == PublishResult.DUPLICATE) {
-            LOG.debug(() -> "Message id " + messageId + " to " + topic + " is already in the transaction: not staged again");
+            LOG.debug(() ->
+                    "Message id "
+                            + messageId
+                            + " to "
+                            + topic
+                            + " is already in the transaction: not staged again");
         }
     }
 
@@ -116,10 +125,13 @@ public class RatchetTemplate implements RatchetOperations {
     @Override
     public <T> T executeInTransaction(OperationsCallback<T> callback) {
         Objects.requireNonNull(callback, "callback");
+
         if (localSession.get() != null) {
             throw new IllegalStateException("executeInTransaction cannot be nested on one thread");
         }
+
         Session session = sessionFactory.createSession();
+
         try {
             session.begin();
             localSession.set(session);
@@ -138,49 +150,62 @@ public class RatchetTemplate implements RatchetOperations {
     @Override
     public boolean inTransaction() {
         return localSession.get() != null
-            || TransactionSynchronizationManager.getResource(sessionFactory) != null
-            || (TransactionSynchronizationManager.isSynchronizationActive()
-                && TransactionSynchronizationManager.isActualTransactionActive());
+                || TransactionSynchronizationManager.getResource(sessionFactory) != null
+                || (TransactionSynchronizationManager.isSynchronizationActive()
+                        && TransactionSynchronizationManager.isActualTransactionActive());
     }
 
     /** The session a send on this thread goes in, or {@code null} for none. */
     private Session transactionSession() {
         Session local = localSession.get();
+
         if (local != null) {
             return local;
         }
-        RatchetResourceHolder holder = (RatchetResourceHolder) TransactionSynchronizationManager.getResource(sessionFactory);
+
+        RatchetResourceHolder holder =
+                (RatchetResourceHolder)
+                        TransactionSynchronizationManager.getResource(sessionFactory);
+
         if (holder != null) {
             return holder.session();
         }
+
         if (TransactionSynchronizationManager.isSynchronizationActive()
-            && TransactionSynchronizationManager.isActualTransactionActive()) {
+                && TransactionSynchronizationManager.isActualTransactionActive()) {
             return joinActiveTransaction();
         }
+
         return null;
     }
 
     /** Opens a session for another manager's transaction, to commit or roll back when it completes. */
     private Session joinActiveTransaction() {
         Session session = sessionFactory.createSession();
+
         try {
             session.begin();
         } catch (RuntimeException e) {
             session.close();
             throw e;
         }
+
         RatchetResourceHolder holder = new RatchetResourceHolder(session);
         holder.setSynchronizedWithTransaction(true);
         TransactionSynchronizationManager.bindResource(sessionFactory, holder);
-        TransactionSynchronizationManager.registerSynchronization(new SessionSynchronization(holder, sessionFactory));
+        TransactionSynchronizationManager.registerSynchronization(
+                new SessionSynchronization(holder, sessionFactory));
         return session;
     }
 
     private String requireDefaultTopic() {
         String topic = defaultTopic;
+
         if (topic == null) {
-            throw new IllegalStateException("No default topic: set one (ratchet.template.default-topic) or name the topic");
+            throw new IllegalStateException(
+                    "No default topic: set one (ratchet.template.default-topic) or name the topic");
         }
+
         return topic;
     }
 
@@ -188,6 +213,7 @@ public class RatchetTemplate implements RatchetOperations {
         if (!session.inTransaction()) {
             return;
         }
+
         try {
             session.rollback();
         } catch (RuntimeException e) {
@@ -200,7 +226,7 @@ public class RatchetTemplate implements RatchetOperations {
      * commits (a failure reaches the caller of that commit), rolls it back after it rolls back.
      */
     private static final class SessionSynchronization
-        extends ResourceHolderSynchronization<RatchetResourceHolder, Object> {
+            extends ResourceHolderSynchronization<RatchetResourceHolder, Object> {
 
         private final RatchetResourceHolder holder;
 
@@ -217,13 +243,16 @@ public class RatchetTemplate implements RatchetOperations {
         @Override
         protected void processResourceAfterCommit(RatchetResourceHolder resourceHolder) {
             Session session = resourceHolder.session();
+
             if (!session.inTransaction()) {
                 return;
             }
+
             if (resourceHolder.isRollbackOnly()) {
                 session.rollback();
                 return;
             }
+
             session.commit();
         }
 
@@ -231,13 +260,17 @@ public class RatchetTemplate implements RatchetOperations {
         public void afterCompletion(int status) {
             try {
                 Session session = holder.session();
+
                 if (session.inTransaction()) {
-                    if (status == TransactionSynchronization.STATUS_COMMITTED && !holder.isRollbackOnly()) {
+                    if (status == TransactionSynchronization.STATUS_COMMITTED
+                            && !holder.isRollbackOnly()) {
                         // Another synchronization's afterCommit failed before this one ran.
                         try {
                             session.commit();
                         } catch (RuntimeException e) {
-                            LOG.error(e, "Could not commit the Ratchet transaction after the outer transaction committed");
+                            LOG.error(
+                                    e,
+                                    "Could not commit the Ratchet transaction after the outer transaction committed");
                         }
                     } else {
                         session.rollback();

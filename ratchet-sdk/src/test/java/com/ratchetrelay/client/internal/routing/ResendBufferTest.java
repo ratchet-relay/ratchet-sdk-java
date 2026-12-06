@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 import java.util.concurrent.TimeUnit;
-
 import org.junit.jupiter.api.Test;
 
 /** The bounds of the buffer that keeps no-reply publishes for a redirect. */
@@ -27,9 +26,11 @@ class ResendBufferTest {
     @Test
     void theOldestLeaveWhenTheCountIsFull() {
         ResendBuffer b = new ResendBuffer(TimeUnit.SECONDS.toNanos(30));
+
         for (int i = 1; i <= ResendBuffer.MAX_ENTRIES + 10; i++) {
             b.add(i, entry(1));
         }
+
         assertEquals(ResendBuffer.MAX_ENTRIES, b.size());
         assertNull(b.take(10, null));
         assertNotNull(b.take(11, null));

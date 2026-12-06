@@ -1,7 +1,6 @@
 package com.ratchetrelay.client.extension.protobuf;
 
 import com.ratchetrelay.client.internal.impl.Values;
-
 import java.util.Objects;
 
 /**
@@ -44,9 +43,11 @@ public final class SchemaVersion {
         if (this == o) {
             return true;
         }
+
         if (!(o instanceof SchemaVersion)) {
             return false;
         }
+
         SchemaVersion other = (SchemaVersion) o;
         return version == other.version && state == other.state;
     }

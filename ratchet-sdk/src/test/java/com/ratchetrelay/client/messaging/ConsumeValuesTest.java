@@ -9,14 +9,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.ratchetrelay.client.internal.impl.TestValues;
 import com.ratchetrelay.client.internal.protocol.ConsumeFrames;
-
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
-
 import org.junit.jupiter.api.Test;
 
 /** {@link SubscribeOptions}, {@link SeekPosition}, {@link Delivery} and {@link Batch}. */
@@ -34,14 +32,30 @@ class ConsumeValuesTest {
 
     @Test
     void subscribeOptionsBounds() {
-        SubscribeOptions o = SubscribeOptions.builder().batchMaxMessages(4096).batchMaxBytes(Integer.MAX_VALUE).build();
+        SubscribeOptions o =
+                SubscribeOptions.builder()
+                        .batchMaxMessages(4096)
+                        .batchMaxBytes(Integer.MAX_VALUE)
+                        .build();
         assertEquals(4096, o.batchMaxMessages());
         assertEquals(Integer.MAX_VALUE, o.batchMaxBytes());
-        assertEquals(1, SubscribeOptions.builder().batchMaxMessages(1).batchMaxBytes(1).build().batchMaxMessages());
-        assertThrows(IllegalArgumentException.class, () -> SubscribeOptions.builder().batchMaxMessages(0));
-        assertThrows(IllegalArgumentException.class, () -> SubscribeOptions.builder().batchMaxMessages(4097));
-        assertThrows(IllegalArgumentException.class, () -> SubscribeOptions.builder().batchMaxBytes(0));
-        assertThrows(IllegalArgumentException.class, () -> SubscribeOptions.builder().batchMaxBytes(-1));
+        assertEquals(
+                1,
+                SubscribeOptions.builder()
+                        .batchMaxMessages(1)
+                        .batchMaxBytes(1)
+                        .build()
+                        .batchMaxMessages());
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> SubscribeOptions.builder().batchMaxMessages(0));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> SubscribeOptions.builder().batchMaxMessages(4097));
+        assertThrows(
+                IllegalArgumentException.class, () -> SubscribeOptions.builder().batchMaxBytes(0));
+        assertThrows(
+                IllegalArgumentException.class, () -> SubscribeOptions.builder().batchMaxBytes(-1));
     }
 
     @Test
@@ -63,7 +77,8 @@ class ConsumeValuesTest {
     void seekPositionBounds() {
         assertThrows(IllegalArgumentException.class, () -> SeekPosition.sequence(0));
         assertThrows(IllegalArgumentException.class, () -> SeekPosition.sequence(-1));
-        assertThrows(IllegalArgumentException.class, () -> SeekPosition.time(Instant.ofEpochSecond(-1)));
+        assertThrows(
+                IllegalArgumentException.class, () -> SeekPosition.time(Instant.ofEpochSecond(-1)));
         assertThrows(IllegalArgumentException.class, () -> SeekPosition.time(Instant.MAX));
         assertThrows(NullPointerException.class, () -> SeekPosition.time(null));
     }
@@ -73,12 +88,16 @@ class ConsumeValuesTest {
         assertEquals(SeekPosition.sequence(5), SeekPosition.sequence(5));
         assertEquals(SeekPosition.sequence(5).hashCode(), SeekPosition.sequence(5).hashCode());
         assertNotEquals(SeekPosition.sequence(5), SeekPosition.sequence(6));
-        assertNotEquals(SeekPosition.sequence(1), SeekPosition.time(Instant.ofEpochSecond(0, 1000)));
-        assertEquals(SeekPosition.time(Instant.ofEpochSecond(7, 1000)), SeekPosition.time(Instant.ofEpochSecond(7, 1999)));
+        assertNotEquals(
+                SeekPosition.sequence(1), SeekPosition.time(Instant.ofEpochSecond(0, 1000)));
+        assertEquals(
+                SeekPosition.time(Instant.ofEpochSecond(7, 1000)),
+                SeekPosition.time(Instant.ofEpochSecond(7, 1999)));
         assertEquals("SeekPosition{sequence 5}", SeekPosition.sequence(5).toString());
         assertEquals("SeekPosition{latest}", SeekPosition.latest().toString());
-        assertEquals("SeekPosition{time 1970-01-01T00:00:07.000001Z}",
-            SeekPosition.time(Instant.ofEpochSecond(7, 1000)).toString());
+        assertEquals(
+                "SeekPosition{time 1970-01-01T00:00:07.000001Z}",
+                SeekPosition.time(Instant.ofEpochSecond(7, 1000)).toString());
     }
 
     @Test
@@ -100,7 +119,10 @@ class ConsumeValuesTest {
         assertEquals(d, same);
         assertEquals(d.hashCode(), same.hashCode());
         assertNotEquals(d, TestValues.delivery(10, at, id, value, 2, false, true, false));
-        assertNotEquals(d, TestValues.delivery(10, at, id, "w".getBytes(StandardCharsets.UTF_8), 2, true, true, false));
+        assertNotEquals(
+                d,
+                TestValues.delivery(
+                        10, at, id, "w".getBytes(StandardCharsets.UTF_8), 2, true, true, false));
         assertTrue(d.toString().contains("sequence=10"));
         assertTrue(d.toString().contains("redelivered"));
     }
@@ -108,9 +130,13 @@ class ConsumeValuesTest {
     @Test
     void batchAckRunsItsCallback() {
         MessageId id = MessageId.random();
-        List<Delivery> ds = Collections.unmodifiableList(Arrays.asList(
-            TestValues.delivery(3, Instant.EPOCH, id, new byte[0], 0, false, true, true),
-            TestValues.delivery(4, Instant.EPOCH, id, new byte[0], 0, false, true, true)));
+        List<Delivery> ds =
+                Collections.unmodifiableList(
+                        Arrays.asList(
+                                TestValues.delivery(
+                                        3, Instant.EPOCH, id, new byte[0], 0, false, true, true),
+                                TestValues.delivery(
+                                        4, Instant.EPOCH, id, new byte[0], 0, false, true, true)));
         AtomicInteger acks = new AtomicInteger();
         Batch b = TestValues.batch(ds, acks::incrementAndGet);
         assertSame(ds, b.deliveries());

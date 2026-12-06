@@ -12,13 +12,11 @@ import com.ratchetrelay.client.internal.net.TestTls;
 import com.ratchetrelay.client.internal.protocol.ErrorFrame;
 import com.ratchetrelay.client.internal.protocol.FrameType;
 import com.ratchetrelay.client.internal.protocol.ServerHello;
-
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.time.Duration;
 import java.util.concurrent.CountDownLatch;
-
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
@@ -28,20 +26,26 @@ import org.junit.jupiter.api.Timeout;
 @Timeout(30)
 class RatchetClientTest {
 
-    private static final ServerHello HELLO = new ServerHello(1, 0, 9L, 1048576L, 8454144L, 0xFFFFFFFFL, 1000L, 30000L);
+    private static final ServerHello HELLO =
+            new ServerHello(1, 0, 9L, 1048576L, 8454144L, 0xFFFFFFFFL, 1000L, 30000L);
 
     private static TlsConfig tls() {
-        return TlsConfig.fromPem(TestTls.file("client.pem"), TestTls.file("client.key"), TestTls.file("nodes-ca.pem"));
+        return TlsConfig.fromPem(
+                TestTls.file("client.pem"),
+                TestTls.file("client.key"),
+                TestTls.file("nodes-ca.pem"));
     }
 
     private static FakeServer helloServer(CountDownLatch finish) throws IOException {
-        return new FakeServer(TestTls.context("node", "clients-ca"), p -> {
-            assertEquals(FrameType.CLIENT_HELLO, p.read().type);
-            p.send(FrameType.SERVER_HELLO, HELLO.encode());
-            // An unexpected frame is dropped with a warning; the client stays usable.
-            p.send(FrameType.HEALTH_OK, new byte[12]);
-            finish.await();
-        });
+        return new FakeServer(
+                TestTls.context("node", "clients-ca"),
+                p -> {
+                    assertEquals(FrameType.CLIENT_HELLO, p.read().type);
+                    p.send(FrameType.SERVER_HELLO, HELLO.encode());
+                    // An unexpected frame is dropped with a warning; the client stays usable.
+                    p.send(FrameType.HEALTH_OK, new byte[12]);
+                    finish.await();
+                });
     }
 
     private static String closedPort() throws IOException {
@@ -53,8 +57,13 @@ class RatchetClientTest {
     @Test
     void buildConnectsAndExposesTheLimits() throws Exception {
         CountDownLatch finish = new CountDownLatch(1);
+
         try (FakeServer server = helloServer(finish);
-             RatchetClient client = RatchetClient.builder().node(server.address().toString()).tls(tls()).build()) {
+                RatchetClient client =
+                        RatchetClient.builder()
+                                .node(server.address().toString())
+                                .tls(tls())
+                                .build()) {
             ServerLimits limits = client.serverLimits();
             assertEquals(1048576L, limits.maxMessageBytes());
             assertEquals(8454144L, limits.maxFrameBytes());
@@ -69,13 +78,15 @@ class RatchetClientTest {
     @Test
     void aDownNodeIsSkipped() throws Exception {
         CountDownLatch finish = new CountDownLatch(1);
+
         try (FakeServer server = helloServer(finish);
-             RatchetClient client = RatchetClient.builder()
-                 .node(closedPort())
-                 .node(server.address().host(), server.address().port())
-                 .tls(tls())
-                 .connectTimeout(Duration.ofSeconds(5))
-                 .build()) {
+                RatchetClient client =
+                        RatchetClient.builder()
+                                .node(closedPort())
+                                .node(server.address().host(), server.address().port())
+                                .tls(tls())
+                                .connectTimeout(Duration.ofSeconds(5))
+                                .build()) {
             assertEquals(1000L, client.serverLimits().transactionMaxMessages());
             finish.countDown();
         }
@@ -85,8 +96,10 @@ class RatchetClientTest {
     void allNodesDownIsAConnectionException() throws Exception {
         String a = closedPort();
         String b = closedPort();
-        ConnectionException e = assertThrows(ConnectionException.class,
-            () -> RatchetClient.builder().node(a).node(b).tls(tls()).build());
+        ConnectionException e =
+                assertThrows(
+                        ConnectionException.class,
+                        () -> RatchetClient.builder().node(a).node(b).tls(tls()).build());
         assertTrue(e.getMessage().contains(a) && e.getMessage().contains(b), e.getMessage());
         assertTrue(e.isRetryable());
     }
@@ -94,10 +107,18 @@ class RatchetClientTest {
     @Test
     void aTlsFailureStopsAtTheFirstNode() throws Exception {
         CountDownLatch finish = new CountDownLatch(1);
-        try (FakeServer rogue = new FakeServer(TestTls.context("not-node", "clients-ca"), p -> p.read());
-             FakeServer good = helloServer(finish)) {
-            assertThrows(TlsException.class, () -> RatchetClient.builder()
-                .node(rogue.address().toString()).node(good.address().toString()).tls(tls()).build());
+
+        try (FakeServer rogue =
+                        new FakeServer(TestTls.context("not-node", "clients-ca"), p -> p.read());
+                FakeServer good = helloServer(finish)) {
+            assertThrows(
+                    TlsException.class,
+                    () ->
+                            RatchetClient.builder()
+                                    .node(rogue.address().toString())
+                                    .node(good.address().toString())
+                                    .tls(tls())
+                                    .build());
             finish.countDown();
         }
     }
@@ -105,13 +126,23 @@ class RatchetClientTest {
     @Test
     void aRetryableRefusalTriesTheNextNode() throws Exception {
         CountDownLatch finish = new CountDownLatch(1);
-        try (FakeServer busy = new FakeServer(TestTls.context("node", "clients-ca"), p -> {
-                 p.read();
-                 p.send(FrameType.ERROR, new ErrorFrame(0, 26).encode()); // NOT_ACCEPTING
-             });
-             FakeServer good = helloServer(finish);
-             RatchetClient client = RatchetClient.builder()
-                 .node(busy.address().toString()).node(good.address().toString()).tls(tls()).build()) {
+
+        try (FakeServer busy =
+                        new FakeServer(
+                                TestTls.context("node", "clients-ca"),
+                                p -> {
+                                    p.read();
+                                    p.send(
+                                            FrameType.ERROR,
+                                            new ErrorFrame(0, 26).encode()); // NOT_ACCEPTING
+                                });
+                FakeServer good = helloServer(finish);
+                RatchetClient client =
+                        RatchetClient.builder()
+                                .node(busy.address().toString())
+                                .node(good.address().toString())
+                                .tls(tls())
+                                .build()) {
             assertEquals(30000L, client.serverLimits().transactionTimeout().toMillis());
             finish.countDown();
         }
@@ -119,12 +150,21 @@ class RatchetClientTest {
 
     @Test
     void aFinalRefusalIsThrown() throws Exception {
-        try (FakeServer server = new FakeServer(TestTls.context("node", "clients-ca"), p -> {
-            p.read();
-            p.send(FrameType.ERROR, new ErrorFrame(0, 2).encode()); // DENIED
-        })) {
-            ServerException e = assertThrows(ServerException.class,
-                () -> RatchetClient.builder().node(server.address().toString()).tls(tls()).build());
+        try (FakeServer server =
+                new FakeServer(
+                        TestTls.context("node", "clients-ca"),
+                        p -> {
+                            p.read();
+                            p.send(FrameType.ERROR, new ErrorFrame(0, 2).encode()); // DENIED
+                        })) {
+            ServerException e =
+                    assertThrows(
+                            ServerException.class,
+                            () ->
+                                    RatchetClient.builder()
+                                            .node(server.address().toString())
+                                            .tls(tls())
+                                            .build());
             assertEquals(com.ratchetrelay.client.exception.ErrorCode.DENIED, e.errorCode());
         }
     }
@@ -132,7 +172,9 @@ class RatchetClientTest {
     @Test
     void builderChecksItsInput() {
         assertThrows(IllegalStateException.class, () -> RatchetClient.builder().tls(tls()).build());
-        assertThrows(IllegalStateException.class, () -> RatchetClient.builder().node("127.0.0.1:1").build());
+        assertThrows(
+                IllegalStateException.class,
+                () -> RatchetClient.builder().node("127.0.0.1:1").build());
         RatchetClient.Builder b = RatchetClient.builder();
         assertThrows(IllegalArgumentException.class, () -> b.node("no-port"));
         assertThrows(IllegalArgumentException.class, () -> b.node("h", 0));

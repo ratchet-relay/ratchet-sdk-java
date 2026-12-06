@@ -12,23 +12,31 @@ import org.junit.jupiter.api.Test;
 class DeadLetterPublishingRecovererTest {
 
     private final FakeClient fake = new FakeClient();
-    private final DefaultRatchetListenerContainer container = new DefaultRatchetListenerContainer(fake.client(),
-        "orders", "billing", new ContainerProperties());
+    private final DefaultRatchetListenerContainer container =
+            new DefaultRatchetListenerContainer(
+                    fake.client(), "orders", "billing", new ContainerProperties());
     private final Delivery a = FakeSubscription.delivery(1, "a");
     private final Delivery b = FakeSubscription.delivery(2, "b");
-    private final ListenerFailure failure = new ListenerFailure(new IllegalStateException("x"), List.of(a, b), 3, true,
-        container);
+    private final ListenerFailure failure =
+            new ListenerFailure(new IllegalStateException("x"), List.of(a, b), 3, true, container);
 
     @Test
     void publishesEachValueWithItsIdInATransactionToTheDltTopic() {
-        assertThat(new DeadLetterPublishingRecoverer(fake.client()).recover(failure)).isEqualTo(ErrorDecision.SKIP);
-        assertThat(fake.calls).containsExactly("begin", "publish orders.dlt " + a.messageId(),
-            "publish orders.dlt " + b.messageId(), "commit");
+        assertThat(new DeadLetterPublishingRecoverer(fake.client()).recover(failure))
+                .isEqualTo(ErrorDecision.SKIP);
+        assertThat(fake.calls)
+                .containsExactly(
+                        "begin",
+                        "publish orders.dlt " + a.messageId(),
+                        "publish orders.dlt " + b.messageId(),
+                        "commit");
     }
 
     @Test
     void publishesToTheChosenTopic() {
-        new DeadLetterPublishingRecoverer(fake.client(), f -> "dead-" + f.container().getSubscription()).recover(failure);
+        new DeadLetterPublishingRecoverer(
+                        fake.client(), f -> "dead-" + f.container().getSubscription())
+                .recover(failure);
         assertThat(fake.calls).contains("publish dead-billing " + a.messageId());
     }
 

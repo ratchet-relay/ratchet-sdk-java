@@ -5,15 +5,17 @@ package com.ratchetrelay.client.internal.protocol;
  */
 final class LittleEndian {
 
-    private LittleEndian() {
-    }
+    private LittleEndian() {}
 
     static int getShort(byte[] b, int at) {
         return (b[at] & 0xFF) | (b[at + 1] & 0xFF) << 8;
     }
 
     static int getInt(byte[] b, int at) {
-        return (b[at] & 0xFF) | (b[at + 1] & 0xFF) << 8 | (b[at + 2] & 0xFF) << 16 | (b[at + 3] & 0xFF) << 24;
+        return (b[at] & 0xFF)
+                | (b[at + 1] & 0xFF) << 8
+                | (b[at + 2] & 0xFF) << 16
+                | (b[at + 3] & 0xFF) << 24;
     }
 
     static long getUnsignedInt(byte[] b, int at) {

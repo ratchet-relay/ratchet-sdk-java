@@ -11,7 +11,8 @@ import org.junit.jupiter.api.Test;
 class DefaultRatchetSessionFactoryTest {
 
     private final FakeClient fake = new FakeClient();
-    private final DefaultRatchetSessionFactory factory = new DefaultRatchetSessionFactory(fake.client());
+    private final DefaultRatchetSessionFactory factory =
+            new DefaultRatchetSessionFactory(fake.client());
 
     @Test
     void aClosedSessionIsKeptForTheNextCaller() {
@@ -44,7 +45,9 @@ class DefaultRatchetSessionFactoryTest {
         session.close();
         assertThat(factory.idleCount()).isEqualTo(1);
         assertThat(session.inTransaction()).isFalse();
-        assertThatThrownBy(session::begin).isInstanceOf(IllegalStateException.class).hasMessageContaining("closed");
+        assertThatThrownBy(session::begin)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("closed");
     }
 
     @Test
@@ -59,7 +62,8 @@ class DefaultRatchetSessionFactoryTest {
         factory.setMaxIdleSessions(0);
         factory.createSession().close();
         assertThat(factory.idleCount()).isZero();
-        assertThatThrownBy(() -> factory.setMaxIdleSessions(-1)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> factory.setMaxIdleSessions(-1))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
@@ -70,7 +74,8 @@ class DefaultRatchetSessionFactoryTest {
         assertThat(fake.calls).containsExactly("close");
         held.close();
         assertThat(fake.calls).containsExactly("close", "close");
-        assertThatThrownBy(factory::createSession).isInstanceOf(IllegalStateException.class)
-            .hasMessageContaining("destroyed");
+        assertThatThrownBy(factory::createSession)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("destroyed");
     }
 }

@@ -20,15 +20,19 @@ public final class GroupListing {
 
     /** Flag bits of {@code GROUP_INFO}. */
     public static final int CLUSTER = 1;
+
     public static final int DEFAULT = 2;
     public static final int DEGRADED = 4;
     public static final int HOSTED = 8;
+
     /** The answering node leads the group and a leader transfer runs. */
     public static final int TRANSFER = 16;
+
     private static final int FLAGS = CLUSTER | DEFAULT | DEGRADED | HOSTED | TRANSFER;
 
     /** Limits of {@code GROUP_INFO}: members, zone bytes, tags, tag bytes. */
     public static final int MEMBERS_MAX = 16;
+
     public static final int ZONE_MAX = 64;
     public static final int TAGS_MAX = 8;
     public static final int TAG_MAX = 32;
@@ -52,9 +56,19 @@ public final class GroupListing {
     /**
      * Makes a {@code GROUP_INFO}. Tests use it to play a server.
      */
-    public GroupListing(int requestId, long count, long index, long clusterApplied, int leader, long topicCount,
-                        long txlogBytes, int flags, String name, String zone, List<String> tags,
-                        List<NodeRow> members) {
+    public GroupListing(
+            int requestId,
+            long count,
+            long index,
+            long clusterApplied,
+            int leader,
+            long topicCount,
+            long txlogBytes,
+            int flags,
+            String name,
+            String zone,
+            List<String> tags,
+            List<NodeRow> members) {
         this.requestId = requestId;
         this.count = count;
         this.index = index;
@@ -92,54 +106,80 @@ public final class GroupListing {
      */
     public static GroupListing decode(byte[] body) {
         if (body.length < INFO_FIXED || LittleEndian.getShort(body, 42) != 0) {
-            throw FrameCodec.corrupt("GROUP_INFO of " + body.length + " bytes or with reserved bytes set");
+            throw FrameCodec.corrupt(
+                    "GROUP_INFO of " + body.length + " bytes or with reserved bytes set");
         }
+
         int flags = body[36] & 0xFF;
         int memberCount = body[37] & 0xFF;
         int tagCount = body[38] & 0xFF;
         int zoneLength = body[39] & 0xFF;
         int nameLength = LittleEndian.getShort(body, 40);
-        if ((flags & ~FLAGS) != 0 || memberCount > MEMBERS_MAX || tagCount > TAGS_MAX || zoneLength > ZONE_MAX
-            || nameLength > Protocol.TOPIC_NAME_MAX || body.length - INFO_FIXED < nameLength + zoneLength) {
-            throw FrameCodec.corrupt("GROUP_INFO with flags " + flags + ", " + memberCount + " members, " + tagCount
-                + " tags, a zone of " + zoneLength + " bytes and a name of " + nameLength + " bytes");
+
+        if ((flags & ~FLAGS) != 0
+                || memberCount > MEMBERS_MAX
+                || tagCount > TAGS_MAX
+                || zoneLength > ZONE_MAX
+                || nameLength > Protocol.TOPIC_NAME_MAX
+                || body.length - INFO_FIXED < nameLength + zoneLength) {
+            throw FrameCodec.corrupt(
+                    "GROUP_INFO with flags "
+                            + flags
+                            + ", "
+                            + memberCount
+                            + " members, "
+                            + tagCount
+                            + " tags, a zone of "
+                            + zoneLength
+                            + " bytes and a name of "
+                            + nameLength
+                            + " bytes");
         }
+
         int at = INFO_FIXED;
         String name = Names.text(body, at, nameLength);
         at += nameLength;
         String zone = Names.text(body, at, zoneLength);
         at += zoneLength;
         List<String> tags = new ArrayList<>(tagCount);
+
         for (int i = 0; i < tagCount; i++) {
             int n = at < body.length ? body[at] & 0xFF : -1;
+
             if (n < 1 || n > TAG_MAX || body.length - at - 1 < n) {
                 throw FrameCodec.corrupt("GROUP_INFO with a tag of " + n + " bytes");
             }
+
             tags.add(Names.text(body, at + 1, n));
             at += 1 + n;
         }
+
         List<NodeRow> members = new ArrayList<>(memberCount);
+
         for (int i = 0; i < memberCount; i++) {
             NodeRow row = NodeRow.decode(body, at, "GROUP_INFO");
             members.add(row);
             at += row.size();
         }
+
         if (at != body.length) {
-            throw FrameCodec.corrupt("GROUP_INFO with " + (body.length - at) + " bytes after its members");
+            throw FrameCodec.corrupt(
+                    "GROUP_INFO with " + (body.length - at) + " bytes after its members");
         }
+
         return new GroupListing(
-            LittleEndian.getInt(body, 0),
-            LittleEndian.getUnsignedInt(body, 4),
-            LittleEndian.getUnsignedInt(body, 8),
-            LittleEndian.getLong(body, 12),
-            LittleEndian.getInt(body, 20),
-            LittleEndian.getUnsignedInt(body, 24),
-            LittleEndian.getLong(body, 28),
-            flags,
-            name,
-            zone,
-            tags,
-            members);
+                LittleEndian.getInt(body, 0),
+                LittleEndian.getUnsignedInt(body, 4),
+                LittleEndian.getUnsignedInt(body, 8),
+                LittleEndian.getLong(body, 12),
+                LittleEndian.getInt(body, 20),
+                LittleEndian.getUnsignedInt(body, 24),
+                LittleEndian.getLong(body, 28),
+                flags,
+                name,
+                zone,
+                tags,
+                members);
     }
 
     /**
@@ -151,12 +191,15 @@ public final class GroupListing {
         byte[] n = Names.bytes(name);
         byte[] z = Names.bytes(zone);
         int size = INFO_FIXED + n.length + z.length;
+
         for (String t : tags) {
             size += 1 + Names.bytes(t).length;
         }
+
         for (NodeRow r : members) {
             size += r.size();
         }
+
         byte[] out = new byte[size];
         LittleEndian.putInt(out, 0, requestId);
         LittleEndian.putInt(out, 4, (int) count);
@@ -175,15 +218,18 @@ public final class GroupListing {
         at += n.length;
         System.arraycopy(z, 0, out, at, z.length);
         at += z.length;
+
         for (String t : tags) {
             byte[] b = Names.bytes(t);
             out[at] = (byte) b.length;
             System.arraycopy(b, 0, out, at + 1, b.length);
             at += 1 + b.length;
         }
+
         for (NodeRow r : members) {
             at += r.encode(out, at);
         }
+
         return out;
     }
 

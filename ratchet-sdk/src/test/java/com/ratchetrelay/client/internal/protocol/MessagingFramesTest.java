@@ -7,12 +7,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import com.ratchetrelay.client.exception.ConnectionException;
 import com.ratchetrelay.client.messaging.Message;
 import com.ratchetrelay.client.messaging.MessageId;
-
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
-
 import org.junit.jupiter.api.Test;
 
 /**
@@ -39,9 +37,11 @@ class MessagingFramesTest {
 
     private static MessageId id(int first) {
         byte[] b = new byte[16];
+
         for (int i = 0; i < 16; i++) {
             b[i] = (byte) (first + i);
         }
+
         return MessageId.fromBytes(b);
     }
 
@@ -57,12 +57,23 @@ class MessagingFramesTest {
 
     @Test
     void publishInTransaction() {
-        List<Message> messages = Arrays.asList(
-            Message.of(id(1), "abc".getBytes(StandardCharsets.US_ASCII)),
-            Message.of(id(0xF0), new byte[0]));
-        byte[] b = PublishFrame.encode(18, PublishFrame.MODE_IN_TXN, PublishFrame.ACK_COMMIT, "orders.v1", messages);
+        List<Message> messages =
+                Arrays.asList(
+                        Message.of(id(1), "abc".getBytes(StandardCharsets.US_ASCII)),
+                        Message.of(id(0xF0), new byte[0]));
+        byte[] b =
+                PublishFrame.encode(
+                        18,
+                        PublishFrame.MODE_IN_TXN,
+                        PublishFrame.ACK_COMMIT,
+                        "orders.v1",
+                        messages);
         sameFrame("publish_txn", FrameType.PUBLISH, b);
-        assertEquals(b.length, PublishFrame.FIXED + PublishFrame.messageBytes(9, 3) + PublishFrame.messageBytes(9, 0));
+        assertEquals(
+                b.length,
+                PublishFrame.FIXED
+                        + PublishFrame.messageBytes(9, 3)
+                        + PublishFrame.messageBytes(9, 0));
 
         PublishFrame.Request r = PublishFrame.decode(body("publish_txn"));
         assertEquals(18, r.requestId);
@@ -74,25 +85,50 @@ class MessagingFramesTest {
 
     @Test
     void publishAloneWithNoReply() {
-        sameFrame("publish_alone_none", FrameType.PUBLISH, PublishFrame.encode(19, PublishFrame.MODE_ALONE,
-            PublishFrame.ACK_NONE, "t", Collections.singletonList(Message.of(id(1), new byte[] {0, (byte) 0xFF}))));
+        sameFrame(
+                "publish_alone_none",
+                FrameType.PUBLISH,
+                PublishFrame.encode(
+                        19,
+                        PublishFrame.MODE_ALONE,
+                        PublishFrame.ACK_NONE,
+                        "t",
+                        Collections.singletonList(Message.of(id(1), new byte[] {0, (byte) 0xFF}))));
     }
 
     @Test
     void publishHoldsOneTo512Messages() {
-        assertThrows(IllegalArgumentException.class, () -> PublishFrame.encode(1, PublishFrame.MODE_IN_TXN,
-            PublishFrame.ACK_COMMIT, "t", Collections.<Message>emptyList()));
-        assertThrows(IllegalArgumentException.class, () -> PublishFrame.encode(1, PublishFrame.MODE_IN_TXN,
-            PublishFrame.ACK_COMMIT, "t", Collections.nCopies(513, Message.of(id(1), new byte[0]))));
+        assertThrows(
+                IllegalArgumentException.class,
+                () ->
+                        PublishFrame.encode(
+                                1,
+                                PublishFrame.MODE_IN_TXN,
+                                PublishFrame.ACK_COMMIT,
+                                "t",
+                                Collections.<Message>emptyList()));
+        assertThrows(
+                IllegalArgumentException.class,
+                () ->
+                        PublishFrame.encode(
+                                1,
+                                PublishFrame.MODE_IN_TXN,
+                                PublishFrame.ACK_COMMIT,
+                                "t",
+                                Collections.nCopies(513, Message.of(id(1), new byte[0]))));
     }
 
     @Test
     void publishOk() {
         byte[] b = body("publish_ok");
         assertEquals(18, Protocol.requestId(b));
-        assertArrayEquals(new byte[] {PublishFrame.STATUS_OK, PublishFrame.STATUS_CONFLICT}, PublishFrame.decodeOk(b));
+        assertArrayEquals(
+                new byte[] {PublishFrame.STATUS_OK, PublishFrame.STATUS_CONFLICT},
+                PublishFrame.decodeOk(b));
         sameFrame("publish_ok", FrameType.PUBLISH_OK, PublishFrame.encodeOk(18, new byte[] {0, 1}));
-        assertThrows(ConnectionException.class, () -> PublishFrame.decodeOk(Arrays.copyOf(b, b.length - 1)));
+        assertThrows(
+                ConnectionException.class,
+                () -> PublishFrame.decodeOk(Arrays.copyOf(b, b.length - 1)));
         byte[] reserved = b.clone();
         reserved[6] = 1;
         assertThrows(ConnectionException.class, () -> PublishFrame.decodeOk(reserved));
@@ -109,7 +145,10 @@ class MessagingFramesTest {
         byte[] ok = body("commit_ok");
         assertEquals(20, Protocol.requestId(ok));
         assertEquals(0x8000000000000042L, TxnFrames.decodeCommitOk(ok));
-        sameFrame("commit_ok", FrameType.COMMIT_OK, TxnFrames.encodeCommitOk(20, 0x8000000000000042L));
+        sameFrame(
+                "commit_ok",
+                FrameType.COMMIT_OK,
+                TxnFrames.encodeCommitOk(20, 0x8000000000000042L));
         assertThrows(ConnectionException.class, () -> TxnFrames.decodeCommitOk(new byte[13]));
 
         TxnFrames.decodeRollbackOk(body("rollback_ok"));
@@ -156,7 +195,9 @@ class MessagingFramesTest {
         byte[] reserved = good.clone();
         reserved[9] = 1;
         assertThrows(ConnectionException.class, () -> ExtRejected.decode(reserved));
-        assertThrows(ConnectionException.class, () -> ExtRejected.decode(Arrays.copyOf(good, good.length - 1)));
+        assertThrows(
+                ConnectionException.class,
+                () -> ExtRejected.decode(Arrays.copyOf(good, good.length - 1)));
         byte[] badName = good.clone();
         badName[12] = 'R'; // upper case is not an extension name
         assertThrows(ConnectionException.class, () -> ExtRejected.decode(badName));

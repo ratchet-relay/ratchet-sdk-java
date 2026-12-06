@@ -1,7 +1,6 @@
 package com.ratchetrelay.client.messaging;
 
 import com.ratchetrelay.client.internal.impl.Values;
-
 import java.util.Arrays;
 import java.util.Objects;
 
@@ -17,17 +16,18 @@ public final class TransactionId {
     private static final char[] HEX = "0123456789abcdef".toCharArray();
 
     static {
-        Values.registerTransactionId(new Values.TransactionIdCodec() {
-            @Override
-            public TransactionId fromWire(byte[] id) {
-                return checked(id.clone());
-            }
+        Values.registerTransactionId(
+                new Values.TransactionIdCodec() {
+                    @Override
+                    public TransactionId fromWire(byte[] id) {
+                        return checked(id.clone());
+                    }
 
-            @Override
-            public byte[] toWire(TransactionId id) {
-                return id.bytes.clone();
-            }
-        });
+                    @Override
+                    public byte[] toWire(TransactionId id) {
+                        return id.bytes.clone();
+                    }
+                });
     }
 
     /** Group id (4 bytes) and log index (8 bytes), little endian, as on the wire. */
@@ -46,18 +46,26 @@ public final class TransactionId {
      */
     public static TransactionId parse(String text) {
         Objects.requireNonNull(text, "text");
+
         if (text.length() != BYTES * 2) {
-            throw new IllegalArgumentException("a transaction id has 24 hexadecimal characters: '" + text + "'");
+            throw new IllegalArgumentException(
+                    "a transaction id has 24 hexadecimal characters: '" + text + "'");
         }
+
         byte[] b = new byte[BYTES];
+
         for (int i = 0; i < BYTES; i++) {
             int hi = Character.digit(text.charAt(2 * i), 16);
             int lo = Character.digit(text.charAt(2 * i + 1), 16);
+
             if (hi < 0 || lo < 0) {
-                throw new IllegalArgumentException("a transaction id has only hexadecimal characters: '" + text + "'");
+                throw new IllegalArgumentException(
+                        "a transaction id has only hexadecimal characters: '" + text + "'");
             }
+
             b[i] = (byte) (hi << 4 | lo);
         }
+
         return checked(b);
     }
 
@@ -66,14 +74,18 @@ public final class TransactionId {
         if (b.length != BYTES) {
             throw new IllegalArgumentException("a transaction id has 12 bytes, not " + b.length);
         }
+
         boolean group = b[0] != 0 || b[1] != 0 || b[2] != 0 || b[3] != 0;
         boolean index = false;
+
         for (int i = 4; i < BYTES; i++) {
             index |= b[i] != 0;
         }
+
         if (!group || !index) {
             throw new IllegalArgumentException("not a transaction id: its group or log index is 0");
         }
+
         return new TransactionId(b);
     }
 
@@ -85,16 +97,19 @@ public final class TransactionId {
     @Override
     public String toString() {
         char[] out = new char[BYTES * 2];
+
         for (int i = 0; i < BYTES; i++) {
             out[2 * i] = HEX[(bytes[i] >> 4) & 0xF];
             out[2 * i + 1] = HEX[bytes[i] & 0xF];
         }
+
         return new String(out);
     }
 
     @Override
     public boolean equals(Object o) {
-        return this == o || (o instanceof TransactionId && Arrays.equals(bytes, ((TransactionId) o).bytes));
+        return this == o
+                || (o instanceof TransactionId && Arrays.equals(bytes, ((TransactionId) o).bytes));
     }
 
     @Override

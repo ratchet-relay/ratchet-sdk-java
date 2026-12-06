@@ -17,7 +17,7 @@ import org.springframework.context.annotation.Bean;
  * Neither joins the liveness group by default.
  */
 @AutoConfiguration(after = RatchetAutoConfiguration.class)
-@ConditionalOnClass({ RatchetClient.class, HealthIndicator.class })
+@ConditionalOnClass({RatchetClient.class, HealthIndicator.class})
 @ConditionalOnBean(RatchetClient.class)
 @ConditionalOnEnabledHealthIndicator("ratchet")
 public final class RatchetHealthContributorAutoConfiguration {
@@ -31,7 +31,8 @@ public final class RatchetHealthContributorAutoConfiguration {
     @Bean
     @ConditionalOnBean(RatchetListenerEndpointRegistry.class)
     @ConditionalOnMissingBean(name = "ratchetListenersHealthIndicator")
-    RatchetListenersHealthIndicator ratchetListenersHealthIndicator(RatchetListenerEndpointRegistry registry) {
+    RatchetListenersHealthIndicator ratchetListenersHealthIndicator(
+            RatchetListenerEndpointRegistry registry) {
         return new RatchetListenersHealthIndicator(registry);
     }
 }

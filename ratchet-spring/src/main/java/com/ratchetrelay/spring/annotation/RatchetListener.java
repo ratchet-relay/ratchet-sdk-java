@@ -31,7 +31,7 @@ import java.lang.annotation.Target;
  * <p>Every attribute is a {@code String}, so that {@code ${...}} placeholders and {@code #{...}}
  * expressions work; an empty attribute takes the container factory's setting.
  */
-@Target({ ElementType.METHOD, ElementType.ANNOTATION_TYPE })
+@Target({ElementType.METHOD, ElementType.ANNOTATION_TYPE})
 @Retention(RetentionPolicy.RUNTIME)
 @Documented
 @Repeatable(RatchetListeners.class)

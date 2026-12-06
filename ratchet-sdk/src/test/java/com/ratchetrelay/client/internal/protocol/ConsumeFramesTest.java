@@ -6,13 +6,11 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.ratchetrelay.client.exception.ConnectionException;
-
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.function.Consumer;
-
 import org.junit.jupiter.api.Test;
 
 /**
@@ -39,9 +37,11 @@ class ConsumeFramesTest {
 
     private static byte[] id(int first) {
         byte[] id = new byte[16];
+
         for (int i = 0; i < 16; i++) {
             id[i] = (byte) (first + i);
         }
+
         return id;
     }
 
@@ -51,10 +51,15 @@ class ConsumeFramesTest {
 
     @Test
     void subscribe() {
-        sameFrame("subscribe", FrameType.SUBSCRIBE,
-            SubscribeFrame.encodeRequest(40, SubscribeFrame.START_RESUME, "billing", "orders.v1", 500, 65536));
-        sameFrame("subscribe_default", FrameType.SUBSCRIBE,
-            SubscribeFrame.encodeRequest(41, SubscribeFrame.START_RESUME, "s", "t", 0, 0));
+        sameFrame(
+                "subscribe",
+                FrameType.SUBSCRIBE,
+                SubscribeFrame.encodeRequest(
+                        40, SubscribeFrame.START_RESUME, "billing", "orders.v1", 500, 65536));
+        sameFrame(
+                "subscribe_default",
+                FrameType.SUBSCRIBE,
+                SubscribeFrame.encodeRequest(41, SubscribeFrame.START_RESUME, "s", "t", 0, 0));
 
         SubscribeFrame.Request r = SubscribeFrame.decodeRequest(body("subscribe"));
         assertEquals(40, r.requestId());
@@ -70,11 +75,18 @@ class ConsumeFramesTest {
     void subscribeRefusesALongName() {
         char[] n = new char[SubscribeFrame.NAME_MAX + 1];
         Arrays.fill(n, 'a');
-        assertThrows(IllegalArgumentException.class,
-            () -> SubscribeFrame.encodeRequest(1, SubscribeFrame.START_RESUME, new String(n), "t", 0, 0));
+        assertThrows(
+                IllegalArgumentException.class,
+                () ->
+                        SubscribeFrame.encodeRequest(
+                                1, SubscribeFrame.START_RESUME, new String(n), "t", 0, 0));
         String max = new String(n, 0, SubscribeFrame.NAME_MAX);
-        assertEquals(max, SubscribeFrame.decodeRequest(
-            SubscribeFrame.encodeRequest(1, SubscribeFrame.START_RESUME, max, "t", 0, 0)).name());
+        assertEquals(
+                max,
+                SubscribeFrame.decodeRequest(
+                                SubscribeFrame.encodeRequest(
+                                        1, SubscribeFrame.START_RESUME, max, "t", 0, 0))
+                        .name());
     }
 
     @Test
@@ -92,7 +104,10 @@ class ConsumeFramesTest {
 
     @Test
     void ack() {
-        sameFrame("ack", FrameType.ACK, ConsumeFrames.ack(42, 0x80000001L, 0xFFFFFFFFL, 0x8000000000000004L));
+        sameFrame(
+                "ack",
+                FrameType.ACK,
+                ConsumeFrames.ack(42, 0x80000001L, 0xFFFFFFFFL, 0x8000000000000004L));
         byte[] b = body("ack");
         assertEquals(0x80000001L, ConsumeFrames.subscriptionIdOf(b));
         assertEquals(0xFFFFFFFFL, ConsumeFrames.ackGeneration(b));
@@ -101,11 +116,22 @@ class ConsumeFramesTest {
 
     @Test
     void seek() {
-        sameFrame("seek_sequence", FrameType.SEEK,
-            ConsumeFrames.seek(43, 7, ConsumeFrames.SEEK_SEQUENCE, 0x8000000000000005L));
-        sameFrame("seek_earliest", FrameType.SEEK, ConsumeFrames.seek(44, 7, ConsumeFrames.SEEK_EARLIEST, 0));
-        sameFrame("seek_latest", FrameType.SEEK, ConsumeFrames.seek(45, 7, ConsumeFrames.SEEK_LATEST, 0));
-        sameFrame("seek_time", FrameType.SEEK, ConsumeFrames.seek(46, 7, ConsumeFrames.SEEK_TIME, 1733400000123456L));
+        sameFrame(
+                "seek_sequence",
+                FrameType.SEEK,
+                ConsumeFrames.seek(43, 7, ConsumeFrames.SEEK_SEQUENCE, 0x8000000000000005L));
+        sameFrame(
+                "seek_earliest",
+                FrameType.SEEK,
+                ConsumeFrames.seek(44, 7, ConsumeFrames.SEEK_EARLIEST, 0));
+        sameFrame(
+                "seek_latest",
+                FrameType.SEEK,
+                ConsumeFrames.seek(45, 7, ConsumeFrames.SEEK_LATEST, 0));
+        sameFrame(
+                "seek_time",
+                FrameType.SEEK,
+                ConsumeFrames.seek(46, 7, ConsumeFrames.SEEK_TIME, 1733400000123456L));
         byte[] b = body("seek_time");
         assertEquals(7, ConsumeFrames.subscriptionIdOf(b));
         assertEquals(ConsumeFrames.SEEK_TIME, ConsumeFrames.seekKind(b));
@@ -115,7 +141,10 @@ class ConsumeFramesTest {
     @Test
     void seekOk() {
         assertEquals(0x80000006L, ConsumeFrames.seekOkGeneration(body("seek_ok")));
-        sameFrame("seek_ok", FrameType.SEEK_OK, ConsumeFrames.seekOk(43, 0x80000006L, 0x8000000000000004L));
+        sameFrame(
+                "seek_ok",
+                FrameType.SEEK_OK,
+                ConsumeFrames.seekOk(43, 0x80000006L, 0x8000000000000004L));
         sameDecision("seek_ok", ConsumeFrames::seekOkGeneration);
     }
 
@@ -172,8 +201,20 @@ class ConsumeFramesTest {
 
     @Test
     void batchEncodeRoundTrip() {
-        BatchFrame b = new BatchFrame(9, 0xFFFFFFFFL, BatchFrame.REDELIVERED, 2, Collections.singletonList(
-            new BatchFrame.Entry(Long.MAX_VALUE, 5, BatchFrame.TXN_LAST, 0x80000000L, id(0x40), text("v"))));
+        BatchFrame b =
+                new BatchFrame(
+                        9,
+                        0xFFFFFFFFL,
+                        BatchFrame.REDELIVERED,
+                        2,
+                        Collections.singletonList(
+                                new BatchFrame.Entry(
+                                        Long.MAX_VALUE,
+                                        5,
+                                        BatchFrame.TXN_LAST,
+                                        0x80000000L,
+                                        id(0x40),
+                                        text("v"))));
         BatchFrame d = BatchFrame.decode(b.encode());
         assertEquals(9, d.subscriptionId());
         assertEquals(0xFFFFFFFFL, d.generation());
@@ -189,8 +230,20 @@ class ConsumeFramesTest {
         sameDecision("batch", BatchFrame::decode);
         // The vectors cover these cases at least: a vector set that lost one should fail here.
         List<FrameVectors.CheckVector> cs = VECTORS.checks("batch");
-        for (String n : new String[] {"count_zero", "count_above_max", "count_above_entries", "reserved",
-            "entry_reserved", "offset_delta", "sequence_delta", "time_delta", "trailing_byte", "short"}) {
+
+        for (String n :
+                new String[] {
+                    "count_zero",
+                    "count_above_max",
+                    "count_above_entries",
+                    "reserved",
+                    "entry_reserved",
+                    "offset_delta",
+                    "sequence_delta",
+                    "time_delta",
+                    "trailing_byte",
+                    "short"
+                }) {
             assertTrue(cs.stream().anyMatch(c -> c.name.equals(n) && !c.cAccepts), n);
         }
     }

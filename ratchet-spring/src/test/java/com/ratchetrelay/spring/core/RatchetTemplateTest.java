@@ -24,9 +24,11 @@ import org.springframework.transaction.support.TransactionTemplate;
 class RatchetTemplateTest {
 
     private final FakeClient fake = new FakeClient();
-    private final DefaultRatchetSessionFactory factory = new DefaultRatchetSessionFactory(fake.client());
+    private final DefaultRatchetSessionFactory factory =
+            new DefaultRatchetSessionFactory(fake.client());
     private final RatchetTemplate template = new RatchetTemplate(factory);
-    private final RatchetTransactionManager transactionManager = new RatchetTransactionManager(factory);
+    private final RatchetTransactionManager transactionManager =
+            new RatchetTransactionManager(factory);
 
     @AfterEach
     void nothingLeftBound() {
@@ -56,26 +58,29 @@ class RatchetTemplateTest {
 
     @Test
     void sendDefaultNeedsADefaultTopic() {
-        assertThatThrownBy(() -> template.sendDefault("x")).isInstanceOf(IllegalStateException.class)
-            .hasMessageContaining("ratchet.template.default-topic");
+        assertThatThrownBy(() -> template.sendDefault("x"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("ratchet.template.default-topic");
         template.setDefaultTopic("orders");
         MessageId id = MessageId.random();
         template.sendDefault(id, "x");
         template.sendDefault("y");
         assertThat(fake.calls.get(0)).isEqualTo("send orders " + id);
         assertThat(fake.calls).hasSize(2);
-        assertThatThrownBy(() -> template.send("orders", null)).isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> template.send("orders", null))
+                .isInstanceOf(NullPointerException.class);
     }
 
     @Test
     void executeInTransactionCommitsAndReusesTheSession() {
         MessageId a = MessageId.random();
-        String result = template.executeInTransaction(ops -> {
-            assertThat(ops.inTransaction()).isTrue();
-            ops.send("orders", a, "one");
-            template.send("orders", "two");
-            return "done";
-        });
+        String result =
+                template.executeInTransaction(ops -> {
+                    assertThat(ops.inTransaction()).isTrue();
+                    ops.send("orders", a, "one");
+                    template.send("orders", "two");
+                    return "done";
+                });
         assertThat(result).isEqualTo("done");
         assertThat(fake.calls.get(0)).isEqualTo("begin");
         assertThat(fake.calls.get(1)).isEqualTo("publish orders " + a);
@@ -88,10 +93,12 @@ class RatchetTemplateTest {
     @Test
     void executeInTransactionRollsBackWhenTheCallbackThrows() {
         IllegalStateException failure = new IllegalStateException("boom");
-        assertThatThrownBy(() -> template.executeInTransaction(ops -> {
-            ops.send("orders", "one");
-            throw failure;
-        })).isSameAs(failure);
+        assertThatThrownBy(() ->
+                        template.executeInTransaction(ops -> {
+                            ops.send("orders", "one");
+                            throw failure;
+                        }))
+                .isSameAs(failure);
         assertThat(fake.calls).endsWith("rollback").doesNotContain("commit");
         assertThat(factory.idleCount()).isEqualTo(1);
     }
@@ -100,18 +107,23 @@ class RatchetTemplateTest {
     void aFailedCommitReachesTheCallerAsTheSdkThrewIt() {
         TransactionLostException lost = new TransactionLostException("gone");
         fake.commitFailure = lost;
-        assertThatThrownBy(() -> template.executeInTransaction(ops -> {
-            ops.send("orders", "one");
-            return null;
-        })).isSameAs(lost);
+        assertThatThrownBy(() ->
+                        template.executeInTransaction(ops -> {
+                            ops.send("orders", "one");
+                            return null;
+                        }))
+                .isSameAs(lost);
         assertThat(fake.calls).endsWith("commit");
         assertThat(factory.idleCount()).isEqualTo(1);
     }
 
     @Test
     void executeInTransactionCannotBeNested() {
-        assertThatThrownBy(() -> template.executeInTransaction(ops -> ops.executeInTransaction(inner -> null)))
-            .isInstanceOf(IllegalStateException.class).hasMessageContaining("nested");
+        assertThatThrownBy(() ->
+                        template.executeInTransaction(
+                                ops -> ops.executeInTransaction(inner -> null)))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("nested");
         assertThat(fake.calls).containsExactly("begin", "rollback");
     }
 
@@ -143,10 +155,12 @@ class RatchetTemplateTest {
     @Test
     void theTransactionManagerRollsBackOnAnExceptionOrRollbackOnly() {
         TransactionTemplate tx = new TransactionTemplate(transactionManager);
-        assertThatThrownBy(() -> tx.executeWithoutResult(status -> {
-            template.send("orders", "one");
-            throw new IllegalStateException("boom");
-        })).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() ->
+                        tx.executeWithoutResult(status -> {
+                            template.send("orders", "one");
+                            throw new IllegalStateException("boom");
+                        }))
+                .isInstanceOf(IllegalStateException.class);
         assertThat(fake.calls).endsWith("rollback").doesNotContain("commit");
         fake.calls.clear();
         tx.executeWithoutResult(status -> {
@@ -161,11 +175,13 @@ class RatchetTemplateTest {
         ServerException busy = new ServerException(ErrorCode.BUSY, 6, "busy");
         fake.commitFailure = busy;
         TransactionTemplate tx = new TransactionTemplate(transactionManager);
-        assertThatThrownBy(() -> tx.executeWithoutResult(status -> template.send("orders", "one"))).isSameAs(busy);
+        assertThatThrownBy(() -> tx.executeWithoutResult(status -> template.send("orders", "one")))
+                .isSameAs(busy);
         fake.commitFailure = null;
         ConnectionException down = new ConnectionException("down");
         fake.publishFailure = down;
-        assertThatThrownBy(() -> tx.executeWithoutResult(status -> template.send("orders", "one"))).isSameAs(down);
+        assertThatThrownBy(() -> tx.executeWithoutResult(status -> template.send("orders", "one")))
+                .isSameAs(down);
     }
 
     @Test
@@ -190,19 +206,20 @@ class RatchetTemplateTest {
     void onlyTheDefaultIsolationLevel() {
         TransactionTemplate tx = new TransactionTemplate(transactionManager);
         tx.setIsolationLevel(TransactionDefinition.ISOLATION_SERIALIZABLE);
-        assertThatThrownBy(() -> tx.executeWithoutResult(status -> { }))
-            .isInstanceOf(InvalidIsolationLevelException.class);
+        assertThatThrownBy(() -> tx.executeWithoutResult(status -> {}))
+                .isInstanceOf(InvalidIsolationLevelException.class);
         assertThat(fake.sessionsOpened).hasValue(0);
     }
 
     @Test
     void inAnotherManagersTransactionTheSessionCommitsAfterIt() {
         OtherTransactionManager other = new OtherTransactionManager(fake.calls);
-        new TransactionTemplate(other).executeWithoutResult(status -> {
-            assertThat(template.inTransaction()).isTrue();
-            template.send("orders", "one");
-            template.send("orders", "two");
-        });
+        new TransactionTemplate(other)
+                .executeWithoutResult(status -> {
+                    assertThat(template.inTransaction()).isTrue();
+                    template.send("orders", "one");
+                    template.send("orders", "two");
+                });
         assertThat(fake.calls).hasSize(5);
         assertThat(fake.calls.get(0)).isEqualTo("begin");
         assertThat(fake.calls.subList(3, 5)).containsExactly("other commit", "commit");
@@ -212,10 +229,13 @@ class RatchetTemplateTest {
     @Test
     void inAnotherManagersTransactionTheSessionRollsBackWithIt() {
         OtherTransactionManager other = new OtherTransactionManager(fake.calls);
-        assertThatThrownBy(() -> new TransactionTemplate(other).executeWithoutResult(status -> {
-            template.send("orders", "one");
-            throw new IllegalStateException("boom");
-        })).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() ->
+                        new TransactionTemplate(other)
+                                .executeWithoutResult(status -> {
+                                    template.send("orders", "one");
+                                    throw new IllegalStateException("boom");
+                                }))
+                .isInstanceOf(IllegalStateException.class);
         assertThat(fake.calls).endsWith("other rollback", "rollback").doesNotContain("commit");
     }
 
@@ -224,8 +244,10 @@ class RatchetTemplateTest {
         ServerException busy = new ServerException(ErrorCode.BUSY, 6, "busy");
         fake.commitFailure = busy;
         OtherTransactionManager other = new OtherTransactionManager(fake.calls);
-        assertThatThrownBy(() -> new TransactionTemplate(other)
-            .executeWithoutResult(status -> template.send("orders", "one"))).isSameAs(busy);
+        assertThatThrownBy(() ->
+                        new TransactionTemplate(other)
+                                .executeWithoutResult(status -> template.send("orders", "one")))
+                .isSameAs(busy);
         assertThat(fake.calls).endsWith("other commit", "commit");
         assertThat(factory.idleCount()).isEqualTo(1);
     }
@@ -241,14 +263,15 @@ class RatchetTemplateTest {
 
     @Test
     void executeInTransactionInsideASpringTransactionCommitsOnItsOwn() {
-        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            template.send("orders", "bound");
-            template.executeInTransaction(ops -> {
-                ops.send("orders", "local");
-                return null;
-            });
-            assertThat(fake.calls.stream().filter("commit"::equals).count()).isEqualTo(1);
-        });
+        new TransactionTemplate(transactionManager)
+                .executeWithoutResult(status -> {
+                    template.send("orders", "bound");
+                    template.executeInTransaction(ops -> {
+                        ops.send("orders", "local");
+                        return null;
+                    });
+                    assertThat(fake.calls.stream().filter("commit"::equals).count()).isEqualTo(1);
+                });
         assertThat(fake.sessionsOpened).hasValue(2);
         assertThat(fake.calls.stream().filter("commit"::equals).count()).isEqualTo(2);
         assertThat(List.copyOf(fake.calls)).last().isEqualTo("commit");
@@ -271,8 +294,7 @@ class RatchetTemplateTest {
         }
 
         @Override
-        protected void doBegin(Object transaction, TransactionDefinition definition) {
-        }
+        protected void doBegin(Object transaction, TransactionDefinition definition) {}
 
         @Override
         protected void doCommit(DefaultTransactionStatus status) {

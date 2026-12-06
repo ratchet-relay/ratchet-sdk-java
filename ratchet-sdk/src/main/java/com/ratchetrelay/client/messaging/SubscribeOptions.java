@@ -15,6 +15,7 @@ public final class SubscribeOptions {
 
     /** Most messages in one batch: the protocol limit. */
     private static final int BATCH_MESSAGES_MAX = 4096;
+
     private static final SubscribeOptions DEFAULTS = new Builder().build();
 
     private final int batchMaxMessages;
@@ -63,7 +64,11 @@ public final class SubscribeOptions {
 
     @Override
     public String toString() {
-        return "SubscribeOptions{batchMaxMessages=" + batchMaxMessages + ", batchMaxBytes=" + batchMaxBytes + "}";
+        return "SubscribeOptions{batchMaxMessages="
+                + batchMaxMessages
+                + ", batchMaxBytes="
+                + batchMaxBytes
+                + "}";
     }
 
     /** Builds {@link SubscribeOptions}. Not thread-safe. */
@@ -72,8 +77,7 @@ public final class SubscribeOptions {
         private int batchMaxMessages;
         private int batchMaxBytes;
 
-        private Builder() {
-        }
+        private Builder() {}
 
         /**
          * Sets the most messages in one batch.
@@ -84,9 +88,10 @@ public final class SubscribeOptions {
          */
         public Builder batchMaxMessages(int messages) {
             if (messages < 1 || messages > BATCH_MESSAGES_MAX) {
-                throw new IllegalArgumentException("batch max messages must be 1 to " + BATCH_MESSAGES_MAX + ": "
-                    + messages);
+                throw new IllegalArgumentException(
+                        "batch max messages must be 1 to " + BATCH_MESSAGES_MAX + ": " + messages);
             }
+
             this.batchMaxMessages = messages;
             return this;
         }
@@ -102,6 +107,7 @@ public final class SubscribeOptions {
             if (bytes < 1) {
                 throw new IllegalArgumentException("batch max bytes must be positive: " + bytes);
             }
+
             this.batchMaxBytes = bytes;
             return this;
         }

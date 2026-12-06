@@ -25,8 +25,12 @@ public interface RatchetMessageConverter {
      * @throws org.springframework.messaging.converter.MessageConversionException when the value cannot
      *         be converted
      */
-    Message<?> toMessage(Delivery delivery, String topic, String subscription, Acknowledgment acknowledgment,
-        Type payloadType);
+    Message<?> toMessage(
+            Delivery delivery,
+            String topic,
+            String subscription,
+            Acknowledgment acknowledgment,
+            Type payloadType);
 
     /**
      * Makes the value of a message to publish.

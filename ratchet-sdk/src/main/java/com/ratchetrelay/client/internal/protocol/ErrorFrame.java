@@ -31,9 +31,11 @@ public final class ErrorFrame {
         if (body.length != Protocol.ERROR_BYTES) {
             throw FrameCodec.corrupt("ERROR of " + body.length + " bytes");
         }
+
         if (LittleEndian.getShort(body, 6) != 0) {
             throw FrameCodec.corrupt("ERROR reserved bytes are not zero");
         }
+
         return new ErrorFrame(LittleEndian.getInt(body, 0), LittleEndian.getShort(body, 4));
     }
 

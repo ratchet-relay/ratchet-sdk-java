@@ -1,7 +1,6 @@
 package com.ratchetrelay.client.cluster;
 
 import com.ratchetrelay.client.internal.impl.Values;
-
 import java.util.Objects;
 import java.util.Set;
 
@@ -56,11 +55,15 @@ public final class NodeHealth {
         if (this == o) {
             return true;
         }
+
         if (!(o instanceof NodeHealth)) {
             return false;
         }
+
         NodeHealth other = (NodeHealth) o;
-        return state == other.state && unknownReasonBits == other.unknownReasonBits && reasons.equals(other.reasons);
+        return state == other.state
+                && unknownReasonBits == other.unknownReasonBits
+                && reasons.equals(other.reasons);
     }
 
     @Override
@@ -70,6 +73,12 @@ public final class NodeHealth {
 
     @Override
     public String toString() {
-        return "NodeHealth{state=" + state + ", reasons=" + reasons + ", unknownReasonBits=" + unknownReasonBits + "}";
+        return "NodeHealth{state="
+                + state
+                + ", reasons="
+                + reasons
+                + ", unknownReasonBits="
+                + unknownReasonBits
+                + "}";
     }
 }

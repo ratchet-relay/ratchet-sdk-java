@@ -58,10 +58,16 @@ final class LazyRatchetClient implements RatchetClient {
             if (failFast) {
                 throw e;
             }
-            LOG.error(e, () -> "COULD NOT CONNECT TO RATCHET at " + nodes + ". The application starts without it:"
-                + " Ratchet calls throw until a node answers, and each call tries to connect again (at most once a"
-                + " second). Check that the nodes run and that ratchet.nodes and the SSL bundle are right."
-                + " Set ratchet.fail-fast=true to stop the start instead.");
+
+            LOG.error(
+                    e,
+                    () ->
+                            "COULD NOT CONNECT TO RATCHET at "
+                                    + nodes
+                                    + ". The application starts without it:"
+                                    + " Ratchet calls throw until a node answers, and each call tries to connect again (at most once a"
+                                    + " second). Check that the nodes run and that ratchet.nodes and the SSL bundle are right."
+                                    + " Set ratchet.fail-fast=true to stop the start instead.");
         }
     }
 
@@ -72,24 +78,36 @@ final class LazyRatchetClient implements RatchetClient {
 
     private RatchetClient client() {
         RatchetClient current = delegate;
+
         if (current != null) {
             return current;
         }
+
         lock.lock();
+
         try {
             if (closed) {
                 throw new IllegalStateException("the Ratchet client is closed");
             }
+
             if (delegate != null) {
                 return delegate;
             }
+
             long now = System.nanoTime();
+
             if (lastFailure != null && now - lastAttempt < RETRY_NANOS) {
-                throw new ConnectionException("not connected to Ratchet at " + nodes + "; the last try failed: "
-                    + lastFailure.getMessage(), lastFailure);
+                throw new ConnectionException(
+                        "not connected to Ratchet at "
+                                + nodes
+                                + "; the last try failed: "
+                                + lastFailure.getMessage(),
+                        lastFailure);
             }
+
             lastAttempt = now;
             RatchetClient built;
+
             try {
                 built = connect.get();
             } catch (RatchetException e) {
@@ -97,10 +115,13 @@ final class LazyRatchetClient implements RatchetClient {
                 failures++;
                 throw e;
             }
+
             if (failures > 0) {
                 int failed = failures;
-                LOG.info(() -> "Connected to Ratchet at " + nodes + " after " + failed + " failed tries");
+                LOG.info(() ->
+                        "Connected to Ratchet at " + nodes + " after " + failed + " failed tries");
             }
+
             lastFailure = null;
             delegate = built;
             return built;
@@ -157,8 +178,10 @@ final class LazyRatchetClient implements RatchetClient {
     @Override
     public void close() {
         lock.lock();
+
         try {
             closed = true;
+
             if (delegate != null) {
                 delegate.close();
             }

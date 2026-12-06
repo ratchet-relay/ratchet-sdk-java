@@ -7,7 +7,6 @@ import com.ratchetrelay.client.internal.impl.Founding;
 import com.ratchetrelay.client.internal.net.ServerIdentity;
 import com.ratchetrelay.client.internal.protocol.FoundFrames;
 import com.ratchetrelay.client.internal.protocol.Names;
-
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -82,9 +81,11 @@ public final class ClusterFounder {
      */
     public List<NodeInfo> found(Duration wait) {
         Objects.requireNonNull(wait, "wait");
+
         if (wait.isNegative() || wait.isZero()) {
             throw new IllegalArgumentException("wait must be positive: " + wait);
         }
+
         return Founding.found(nodes, voters, settings, tls, serverIdentity, addressResolver, wait);
     }
 
@@ -102,8 +103,7 @@ public final class ClusterFounder {
         private int voters = VOTERS_DEFAULT;
         private ClusterSettings settings = ClusterSettings.defaults();
 
-        private Builder() {
-        }
+        private Builder() {}
 
         /**
          * Adds a node, as its certificate names it ({@code spiffe://<domain>/node/<host>:<port>}).
@@ -117,9 +117,11 @@ public final class ClusterFounder {
         public Builder node(String hostPort) {
             NodeAddress a = NodeAddress.parse(hostPort);
             Names.memberHost(a.host());
+
             if (nodes.contains(a)) {
                 throw new IllegalArgumentException("node " + a + " is listed twice");
             }
+
             nodes.add(a);
             return this;
         }
@@ -172,6 +174,7 @@ public final class ClusterFounder {
             if (voters != 3 && voters != 5) {
                 throw new IllegalArgumentException("voters must be 3 or 5: " + voters);
             }
+
             this.voters = voters;
             return this;
         }
@@ -199,18 +202,37 @@ public final class ClusterFounder {
             if (tls == null) {
                 throw new IllegalStateException("no TLS configuration: call tls(TlsConfig)");
             }
+
             if (nodes.size() < FoundFrames.NODES_MIN || nodes.size() > FoundFrames.NODES_MAX) {
-                throw new IllegalStateException("a cluster is founded with " + FoundFrames.NODES_MIN + " to "
-                    + FoundFrames.NODES_MAX + " nodes: " + nodes.size() + " given");
+                throw new IllegalStateException(
+                        "a cluster is founded with "
+                                + FoundFrames.NODES_MIN
+                                + " to "
+                                + FoundFrames.NODES_MAX
+                                + " nodes: "
+                                + nodes.size()
+                                + " given");
             }
+
             if (voters > nodes.size()) {
-                throw new IllegalStateException(voters + " voters need at least " + voters + " nodes: " + nodes.size()
-                    + " given");
+                throw new IllegalStateException(
+                        voters
+                                + " voters need at least "
+                                + voters
+                                + " nodes: "
+                                + nodes.size()
+                                + " given");
             }
+
             if (settings.minVoters() > voters) {
-                throw new IllegalStateException("minVoters " + settings.minVoters() + " is above the " + voters
-                    + " voters");
+                throw new IllegalStateException(
+                        "minVoters "
+                                + settings.minVoters()
+                                + " is above the "
+                                + voters
+                                + " voters");
             }
+
             return new ClusterFounder(this);
         }
     }

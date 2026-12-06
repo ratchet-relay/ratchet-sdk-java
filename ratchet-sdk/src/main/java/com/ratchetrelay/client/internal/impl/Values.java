@@ -35,14 +35,12 @@ import com.ratchetrelay.client.messaging.Delivery;
 import com.ratchetrelay.client.messaging.MessageId;
 import com.ratchetrelay.client.messaging.SeekPosition;
 import com.ratchetrelay.client.messaging.TransactionId;
-
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
-
 import javax.net.ssl.SSLContext;
 
 /**
@@ -56,24 +54,47 @@ public final class Values {
     /** Makes a {@link ServerLimits}. */
     @FunctionalInterface
     public interface ServerLimitsFactory {
-        ServerLimits create(long maxMessageBytes, long maxFrameBytes, long transactionMaxBytes,
-                            long transactionMaxMessages, Duration transactionTimeout);
+        ServerLimits create(
+                long maxMessageBytes,
+                long maxFrameBytes,
+                long transactionMaxBytes,
+                long transactionMaxMessages,
+                Duration transactionTimeout);
     }
 
     /** Makes a {@link TopicInfo}. */
     @FunctionalInterface
     public interface TopicInfoFactory {
-        TopicInfo create(String name, long id, int partitions, long maxMessageBytes, long segmentBytes,
-                         Retention retention, long messageCount, boolean encrypted, long settingsVersion,
-                         long extensionVersion, String group, List<String> extensions);
+        TopicInfo create(
+                String name,
+                long id,
+                int partitions,
+                long maxMessageBytes,
+                long segmentBytes,
+                Retention retention,
+                long messageCount,
+                boolean encrypted,
+                long settingsVersion,
+                long extensionVersion,
+                String group,
+                List<String> extensions);
     }
 
     /** Makes a {@link DropImpact}. */
     @FunctionalInterface
     public interface DropImpactFactory {
-        DropImpact create(long topicId, int partitions, long messageCount, long bytes, long aclRules,
-                          long activeConsumers, long cursors, long stagedTransactions, long preparedTransactions,
-                          String droppedGroup, long droppedGroupBytes);
+        DropImpact create(
+                long topicId,
+                int partitions,
+                long messageCount,
+                long bytes,
+                long aclRules,
+                long activeConsumers,
+                long cursors,
+                long stagedTransactions,
+                long preparedTransactions,
+                String droppedGroup,
+                long droppedGroupBytes);
     }
 
     /** Makes an {@link AclRule}. */
@@ -115,10 +136,20 @@ public final class Values {
     /** Makes an {@link AlterImpact}. */
     @FunctionalInterface
     public interface AlterImpactFactory {
-        AlterImpact create(long topicId, long settingsVersion, Set<TopicSetting> changed, Set<TopicSetting> reductions,
-                           Retention oldRetention, Retention newRetention, long oldMaxMessageBytes,
-                           long newMaxMessageBytes, long oldSegmentBytes, long newSegmentBytes, long removedFiles,
-                           long removedBytes, long removedMessages);
+        AlterImpact create(
+                long topicId,
+                long settingsVersion,
+                Set<TopicSetting> changed,
+                Set<TopicSetting> reductions,
+                Retention oldRetention,
+                Retention newRetention,
+                long oldMaxMessageBytes,
+                long newMaxMessageBytes,
+                long oldSegmentBytes,
+                long newSegmentBytes,
+                long removedFiles,
+                long removedBytes,
+                long removedMessages);
     }
 
     /** Reads what an {@link ExtensionChange} sends. */
@@ -135,15 +166,21 @@ public final class Values {
     /** Makes an {@link ExtensionImpact}. */
     @FunctionalInterface
     public interface ExtensionImpactFactory {
-        ExtensionImpact create(long topicId, long extensionVersion, long added, long removed, long enabledCount);
+        ExtensionImpact create(
+                long topicId, long extensionVersion, long added, long removed, long enabledCount);
     }
 
     /** Makes a {@link SampledMessage}. */
     @FunctionalInterface
     public interface SampledMessageFactory {
         /** {@code value} null when it was left out. */
-        SampledMessage create(long sequence, Instant commitTime, MessageId messageId, byte[] value, long valueSize,
-                              long schemaVersion);
+        SampledMessage create(
+                long sequence,
+                Instant commitTime,
+                MessageId messageId,
+                byte[] value,
+                long valueSize,
+                long schemaVersion);
     }
 
     /** Makes an {@link ExtensionReply}. */
@@ -162,15 +199,23 @@ public final class Values {
     @FunctionalInterface
     public interface ProtobufSchemaFactory {
         /** {@code files} unmodifiable, in order. */
-        ProtobufSchema create(long version, SchemaState state, String rootMessage, Map<String, String> files);
+        ProtobufSchema create(
+                long version, SchemaState state, String rootMessage, Map<String, String> files);
     }
 
     /** Makes a {@link Delivery}. */
     @FunctionalInterface
     public interface DeliveryFactory {
         /** {@code value} kept as given. */
-        Delivery create(long sequence, Instant commitTime, MessageId messageId, byte[] value, long schemaVersion,
-                        boolean redelivered, boolean transactionStart, boolean transactionEnd);
+        Delivery create(
+                long sequence,
+                Instant commitTime,
+                MessageId messageId,
+                byte[] value,
+                long schemaVersion,
+                boolean redelivered,
+                boolean transactionStart,
+                boolean transactionEnd);
     }
 
     /** Makes a {@link Batch}. */
@@ -198,17 +243,33 @@ public final class Values {
     @FunctionalInterface
     public interface NodeInfoFactory {
         /** {@code healthReportAge} null for no report. */
-        NodeInfo create(int id, NodeAddress address, boolean voting, boolean readOnly, boolean answeringNode,
-                        NodeHealth health, Duration healthReportAge);
+        NodeInfo create(
+                int id,
+                NodeAddress address,
+                boolean voting,
+                boolean readOnly,
+                boolean answeringNode,
+                NodeHealth health,
+                Duration healthReportAge);
     }
 
     /** Makes a {@link DataGroupInfo}. */
     @FunctionalInterface
     public interface DataGroupInfoFactory {
         /** {@code leader} and {@code zoneFilter} null for none; lists unmodifiable. */
-        DataGroupInfo create(String name, NodeInfo leader, List<NodeInfo> members, long topicCount, long txlogBytes,
-                             String zoneFilter, List<String> tagFilters, boolean clusterGroup, boolean defaultGroup,
-                             boolean degraded, boolean hosted, boolean leaderTransferRunning);
+        DataGroupInfo create(
+                String name,
+                NodeInfo leader,
+                List<NodeInfo> members,
+                long topicCount,
+                long txlogBytes,
+                String zoneFilter,
+                List<String> tagFilters,
+                boolean clusterGroup,
+                boolean defaultGroup,
+                boolean degraded,
+                boolean hosted,
+                boolean leaderTransferRunning);
     }
 
     /** Reads the {@link SSLContext} of a {@link TlsConfig}, for classes outside its package. */
@@ -220,7 +281,8 @@ public final class Values {
     /** Makes a {@link ClusterSettings}. */
     @FunctionalInterface
     public interface ClusterSettingsFactory {
-        ClusterSettings create(long maxFrameBytes, int maxInflightAppends, int minVoters, int maxGroups);
+        ClusterSettings create(
+                long maxFrameBytes, int maxInflightAppends, int minVoters, int maxGroups);
     }
 
     /** Makes a {@link SettingResult}. */
@@ -256,19 +318,24 @@ public final class Values {
 
         void register(T factory) {
             if (!value.compareAndSet(null, factory)) {
-                throw new IllegalStateException(owner.getSimpleName() + " factory is already registered");
+                throw new IllegalStateException(
+                        owner.getSimpleName() + " factory is already registered");
             }
         }
 
         T get() {
             T v = value.get();
+
             if (v == null) {
                 initialize(owner);
                 v = value.get();
+
                 if (v == null) {
-                    throw new IllegalStateException(owner.getName() + " did not register its factory");
+                    throw new IllegalStateException(
+                            owner.getName() + " did not register its factory");
                 }
             }
+
             return v;
         }
     }
@@ -282,12 +349,18 @@ public final class Values {
     private static final Slot<TransactionIdCodec> TRANSACTION_ID = new Slot<>(TransactionId.class);
     private static final Slot<TopicChangeReader> TOPIC_CHANGE = new Slot<>(TopicChange.class);
     private static final Slot<AlterImpactFactory> ALTER_IMPACT = new Slot<>(AlterImpact.class);
-    private static final Slot<ExtensionChangeReader> EXTENSION_CHANGE = new Slot<>(ExtensionChange.class);
-    private static final Slot<ExtensionImpactFactory> EXTENSION_IMPACT = new Slot<>(ExtensionImpact.class);
-    private static final Slot<SampledMessageFactory> SAMPLED_MESSAGE = new Slot<>(SampledMessage.class);
-    private static final Slot<ExtensionReplyFactory> EXTENSION_REPLY = new Slot<>(ExtensionReply.class);
-    private static final Slot<SchemaVersionFactory> SCHEMA_VERSION = new Slot<>(SchemaVersion.class);
-    private static final Slot<ProtobufSchemaFactory> PROTOBUF_SCHEMA = new Slot<>(ProtobufSchema.class);
+    private static final Slot<ExtensionChangeReader> EXTENSION_CHANGE =
+            new Slot<>(ExtensionChange.class);
+    private static final Slot<ExtensionImpactFactory> EXTENSION_IMPACT =
+            new Slot<>(ExtensionImpact.class);
+    private static final Slot<SampledMessageFactory> SAMPLED_MESSAGE =
+            new Slot<>(SampledMessage.class);
+    private static final Slot<ExtensionReplyFactory> EXTENSION_REPLY =
+            new Slot<>(ExtensionReply.class);
+    private static final Slot<SchemaVersionFactory> SCHEMA_VERSION =
+            new Slot<>(SchemaVersion.class);
+    private static final Slot<ProtobufSchemaFactory> PROTOBUF_SCHEMA =
+            new Slot<>(ProtobufSchema.class);
 
     private static final Slot<DeliveryFactory> DELIVERY = new Slot<>(Delivery.class);
     private static final Slot<BatchFactory> BATCH = new Slot<>(Batch.class);
@@ -295,14 +368,17 @@ public final class Values {
 
     private static final Slot<NodeHealthFactory> NODE_HEALTH = new Slot<>(NodeHealth.class);
     private static final Slot<NodeInfoFactory> NODE_INFO = new Slot<>(NodeInfo.class);
-    private static final Slot<DataGroupInfoFactory> DATA_GROUP_INFO = new Slot<>(DataGroupInfo.class);
-    private static final Slot<ClusterSettingsFactory> CLUSTER_SETTINGS = new Slot<>(ClusterSettings.class);
-    private static final Slot<ClusterHealthFactory> CLUSTER_HEALTH = new Slot<>(ClusterHealth.class);
-    private static final Slot<SettingResultFactory> SETTING_RESULT = new Slot<>(SettingResult.class);
+    private static final Slot<DataGroupInfoFactory> DATA_GROUP_INFO =
+            new Slot<>(DataGroupInfo.class);
+    private static final Slot<ClusterSettingsFactory> CLUSTER_SETTINGS =
+            new Slot<>(ClusterSettings.class);
+    private static final Slot<ClusterHealthFactory> CLUSTER_HEALTH =
+            new Slot<>(ClusterHealth.class);
+    private static final Slot<SettingResultFactory> SETTING_RESULT =
+            new Slot<>(SettingResult.class);
     private static final Slot<TlsConfigReader> TLS_CONFIG = new Slot<>(TlsConfig.class);
 
-    private Values() {
-    }
+    private Values() {}
 
     /**
      * Called by {@link ServerLimits} when its class is initialized.
@@ -441,8 +517,14 @@ public final class Values {
      * @return the limits
      */
     public static ServerLimits serverLimits(ServerHello hello) {
-        return SERVER_LIMITS.get().create(hello.maxMessageBytes(), hello.maxFrameBytes(), hello.transactionMaxBytes(),
-            hello.transactionMaxMessages(), Duration.ofMillis(hello.transactionTimeoutMillis()));
+        return SERVER_LIMITS
+                .get()
+                .create(
+                        hello.maxMessageBytes(),
+                        hello.maxFrameBytes(),
+                        hello.transactionMaxBytes(),
+                        hello.transactionMaxMessages(),
+                        Duration.ofMillis(hello.transactionTimeoutMillis()));
     }
 
     static TopicInfoFactory topicInfo() {

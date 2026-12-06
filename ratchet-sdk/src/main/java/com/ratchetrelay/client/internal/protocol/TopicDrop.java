@@ -31,9 +31,21 @@ public final class TopicDrop {
     /**
      * Makes a {@code TOPIC_DROP_OK}. Tests use it to play a server.
      */
-    public TopicDrop(int requestId, boolean dryRun, long logIndex, long topicId, long partitions, long messages,
-                     long bytes, long aclRules, long activeConsumers, long cursors, long stagedTransactions,
-                     long preparedTransactions, long groupBytes, String group) {
+    public TopicDrop(
+            int requestId,
+            boolean dryRun,
+            long logIndex,
+            long topicId,
+            long partitions,
+            long messages,
+            long bytes,
+            long aclRules,
+            long activeConsumers,
+            long cursors,
+            long stagedTransactions,
+            long preparedTransactions,
+            long groupBytes,
+            String group) {
         this.requestId = requestId;
         this.dryRun = dryRun;
         this.logIndex = logIndex;
@@ -79,17 +91,25 @@ public final class TopicDrop {
         if (body.length < OK_FIXED) {
             throw FrameCodec.corrupt("TOPIC_DROP_OK of " + body.length + " bytes");
         }
+
         int flags = LittleEndian.getShort(body, 4);
         int groupLength = LittleEndian.getShort(body, 68);
         long groupBytes = LittleEndian.getLong(body, 60);
+
         if ((flags & ~DRY_RUN) != 0 || LittleEndian.getShort(body, 6) != 0) {
-            throw FrameCodec.corrupt("TOPIC_DROP_OK with flags " + flags + " or reserved bytes set");
+            throw FrameCodec.corrupt(
+                    "TOPIC_DROP_OK with flags " + flags + " or reserved bytes set");
         }
-        if (groupLength > Protocol.TOPIC_NAME_MAX || body.length != OK_FIXED + groupLength
-            || (groupLength == 0 && groupBytes != 0)) {
-            throw FrameCodec.corrupt("TOPIC_DROP_OK of " + body.length + " bytes with a group of " + groupLength);
+
+        if (groupLength > Protocol.TOPIC_NAME_MAX
+                || body.length != OK_FIXED + groupLength
+                || (groupLength == 0 && groupBytes != 0)) {
+            throw FrameCodec.corrupt(
+                    "TOPIC_DROP_OK of " + body.length + " bytes with a group of " + groupLength);
         }
+
         String group = Names.text(body, OK_FIXED, groupLength);
+
         if (groupLength > 0) {
             try {
                 Names.topicName("group name", group);
@@ -97,21 +117,22 @@ public final class TopicDrop {
                 throw FrameCodec.corrupt("TOPIC_DROP_OK: " + e.getMessage());
             }
         }
+
         return new TopicDrop(
-            LittleEndian.getInt(body, 0),
-            (flags & DRY_RUN) != 0,
-            LittleEndian.getLong(body, 8),
-            LittleEndian.getUnsignedInt(body, 16),
-            LittleEndian.getUnsignedInt(body, 20),
-            LittleEndian.getLong(body, 24),
-            LittleEndian.getLong(body, 32),
-            LittleEndian.getUnsignedInt(body, 40),
-            LittleEndian.getUnsignedInt(body, 44),
-            LittleEndian.getUnsignedInt(body, 48),
-            LittleEndian.getUnsignedInt(body, 52),
-            LittleEndian.getUnsignedInt(body, 56),
-            groupBytes,
-            group);
+                LittleEndian.getInt(body, 0),
+                (flags & DRY_RUN) != 0,
+                LittleEndian.getLong(body, 8),
+                LittleEndian.getUnsignedInt(body, 16),
+                LittleEndian.getUnsignedInt(body, 20),
+                LittleEndian.getLong(body, 24),
+                LittleEndian.getLong(body, 32),
+                LittleEndian.getUnsignedInt(body, 40),
+                LittleEndian.getUnsignedInt(body, 44),
+                LittleEndian.getUnsignedInt(body, 48),
+                LittleEndian.getUnsignedInt(body, 52),
+                LittleEndian.getUnsignedInt(body, 56),
+                groupBytes,
+                group);
     }
 
     /**

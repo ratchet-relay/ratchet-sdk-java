@@ -17,6 +17,7 @@ public final class FoundFrames {
 
     /** The fewest and the most nodes of a founding list. */
     public static final int NODES_MIN = 3;
+
     public static final int NODES_MAX = 16;
 
     private static final int PREPARE_FIXED = 6;
@@ -24,8 +25,7 @@ public final class FoundFrames {
     private static final int COMMIT_BYTES = 8;
     private static final int ID_BYTES = 4;
 
-    private FoundFrames() {
-    }
+    private FoundFrames() {}
 
     /** One node of a founding list: its address as in its certificate. */
     public static final class Node {
@@ -55,17 +55,21 @@ public final class FoundFrames {
      * @param nodes     the nodes, voters first
      * @return the body
      */
-    public static byte[] encodePrepare(int requestId, int voters, SettingsBlock settings, List<Node> nodes) {
+    public static byte[] encodePrepare(
+            int requestId, int voters, SettingsBlock settings, List<Node> nodes) {
         int size = PREPARE_FIXED + SettingsBlock.BYTES;
+
         for (Node n : nodes) {
             size += NODE_FIXED + Names.bytes(n.host).length;
         }
+
         byte[] out = new byte[size];
         LittleEndian.putInt(out, 0, requestId);
         out[4] = (byte) voters;
         out[5] = (byte) nodes.size();
         settings.encode(out, PREPARE_FIXED);
         int at = PREPARE_FIXED + SettingsBlock.BYTES;
+
         for (Node n : nodes) {
             byte[] h = Names.bytes(n.host);
             LittleEndian.putShort(out, at, n.port);
@@ -73,6 +77,7 @@ public final class FoundFrames {
             System.arraycopy(h, 0, out, at + NODE_FIXED, h.length);
             at += NODE_FIXED + h.length;
         }
+
         return out;
     }
 
@@ -115,6 +120,7 @@ public final class FoundFrames {
         if (body.length != ID_BYTES) {
             throw FrameCodec.corrupt("FOUND_OK of " + body.length + " bytes");
         }
+
         return LittleEndian.getInt(body, 0);
     }
 
@@ -134,12 +140,14 @@ public final class FoundFrames {
         SettingsBlock s = SettingsBlock.decode(body, PREPARE_FIXED, "FOUND_PREPARE");
         int at = PREPARE_FIXED + SettingsBlock.BYTES;
         List<Node> nodes = new ArrayList<>(count);
+
         for (int i = 0; i < count; i++) {
             int port = LittleEndian.getShort(body, at);
             int n = body[at + 2] & 0xFF;
             nodes.add(new Node(Names.text(body, at + NODE_FIXED, n), port));
             at += NODE_FIXED + n;
         }
+
         return new Prepared(body[4] & 0xFF, s, nodes);
     }
 

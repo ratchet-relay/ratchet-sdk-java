@@ -3,7 +3,6 @@ package com.ratchetrelay.client.admin;
 import com.ratchetrelay.client.internal.impl.Values;
 import com.ratchetrelay.client.internal.protocol.Names;
 import com.ratchetrelay.client.internal.protocol.Protocol;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -25,27 +24,28 @@ import java.util.Objects;
 public final class ExtensionChange {
 
     static {
-        Values.registerExtensionChange(new Values.ExtensionChangeReader() {
-            @Override
-            public String name(ExtensionChange change) {
-                return change.name;
-            }
+        Values.registerExtensionChange(
+                new Values.ExtensionChangeReader() {
+                    @Override
+                    public String name(ExtensionChange change) {
+                        return change.name;
+                    }
 
-            @Override
-            public long expectedVersion(ExtensionChange change) {
-                return change.expectedVersion;
-            }
+                    @Override
+                    public long expectedVersion(ExtensionChange change) {
+                        return change.expectedVersion;
+                    }
 
-            @Override
-            public List<String> enable(ExtensionChange change) {
-                return change.enable;
-            }
+                    @Override
+                    public List<String> enable(ExtensionChange change) {
+                        return change.enable;
+                    }
 
-            @Override
-            public List<String> disable(ExtensionChange change) {
-                return change.disable;
-            }
-        });
+                    @Override
+                    public List<String> disable(ExtensionChange change) {
+                        return change.disable;
+                    }
+                });
     }
 
     private final String name;
@@ -53,7 +53,8 @@ public final class ExtensionChange {
     private final List<String> enable;
     private final List<String> disable;
 
-    private ExtensionChange(String name, long expectedVersion, List<String> enable, List<String> disable) {
+    private ExtensionChange(
+            String name, long expectedVersion, List<String> enable, List<String> disable) {
         this.name = name;
         this.expectedVersion = expectedVersion;
         this.enable = enable;
@@ -68,8 +69,11 @@ public final class ExtensionChange {
      */
     public static ExtensionChange from(TopicInfo topic) {
         Objects.requireNonNull(topic, "topic");
-        return new ExtensionChange(topic.name(), topic.extensionVersion(), Collections.emptyList(),
-            Collections.emptyList());
+        return new ExtensionChange(
+                topic.name(),
+                topic.extensionVersion(),
+                Collections.emptyList(),
+                Collections.emptyList());
     }
 
     /**
@@ -97,27 +101,45 @@ public final class ExtensionChange {
 
     private List<String> add(List<String> to, String... extensions) {
         Objects.requireNonNull(extensions, "extensions");
+
         if (extensions.length == 0) {
             throw new IllegalArgumentException("name at least one extension");
         }
+
         List<String> next = new ArrayList<>(to);
+
         for (String e : extensions) {
             Names.extensionName(e);
+
             if (enable.contains(e) || disable.contains(e) || next.contains(e)) {
-                throw new IllegalArgumentException("extension '" + e + "' is already in the change");
+                throw new IllegalArgumentException(
+                        "extension '" + e + "' is already in the change");
             }
+
             next.add(e);
         }
+
         if (next.size() > Protocol.EXTS_MAX) {
-            throw new IllegalArgumentException("a change enables at most " + Protocol.EXTS_MAX
-                + " extensions and disables at most " + Protocol.EXTS_MAX);
+            throw new IllegalArgumentException(
+                    "a change enables at most "
+                            + Protocol.EXTS_MAX
+                            + " extensions and disables at most "
+                            + Protocol.EXTS_MAX);
         }
+
         return Collections.unmodifiableList(next);
     }
 
     @Override
     public String toString() {
-        return "ExtensionChange{" + name + " from version " + expectedVersion + ", enable " + enable + ", disable "
-            + disable + "}";
+        return "ExtensionChange{"
+                + name
+                + " from version "
+                + expectedVersion
+                + ", enable "
+                + enable
+                + ", disable "
+                + disable
+                + "}";
     }
 }

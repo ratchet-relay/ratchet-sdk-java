@@ -30,5 +30,4 @@ import org.springframework.context.annotation.Import;
 @Retention(RetentionPolicy.RUNTIME)
 @Documented
 @Import(RatchetBootstrapConfiguration.class)
-public @interface EnableRatchet {
-}
+public @interface EnableRatchet {}

@@ -28,7 +28,6 @@ import com.ratchetrelay.client.messaging.MessageId;
 import com.ratchetrelay.client.messaging.PublishResult;
 import com.ratchetrelay.client.messaging.Session;
 import com.ratchetrelay.client.messaging.TransactionId;
-
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -38,7 +37,6 @@ import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
-
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
@@ -47,22 +45,30 @@ import org.junit.jupiter.api.Timeout;
  * ways a transaction ends, and the decisions of prepared transactions.
  */
 @Timeout(30)
-@SuppressWarnings("try") // the tests close clients and sessions inside try-with-resources on purpose
+@SuppressWarnings(
+        "try") // the tests close clients and sessions inside try-with-resources on purpose
 class MessagingTest {
 
-    private static final ServerHello HELLO = new ServerHello(1, 0, 9L, 1048576L, 8454144L, 0xFFFFFFFFL, 1000L, 30000L);
+    private static final ServerHello HELLO =
+            new ServerHello(1, 0, 9L, 1048576L, 8454144L, 0xFFFFFFFFL, 1000L, 30000L);
     private static final byte[] TXN_ID = {2, 0, 0, (byte) 0x80, 8, 7, 6, 5, 4, 3, 2, 1};
 
     private static TlsConfig tls() {
-        return TlsConfig.fromPem(TestTls.file("client.pem"), TestTls.file("client.key"), TestTls.file("nodes-ca.pem"));
+        return TlsConfig.fromPem(
+                TestTls.file("client.pem"),
+                TestTls.file("client.key"),
+                TestTls.file("nodes-ca.pem"));
     }
 
     private static FakeServer server(FakeServer.Script... scripts) throws IOException {
         if (scripts.length == 1) {
             return new FakeServer(TestTls.context("node", "clients-ca"), scripts[0]);
         }
-        return new FakeServer(TestTls.context("node", "clients-ca"), scripts[0],
-            Arrays.copyOfRange(scripts, 1, scripts.length));
+
+        return new FakeServer(
+                TestTls.context("node", "clients-ca"),
+                scripts[0],
+                Arrays.copyOfRange(scripts, 1, scripts.length));
     }
 
     private static RatchetClient.Builder client(FakeServer server) {
@@ -120,7 +126,9 @@ class MessagingTest {
         PublishFrame.Request r = PublishFrame.decode(read(p, FrameType.PUBLISH).body);
         assertEquals(PublishFrame.MODE_IN_TXN, r.mode);
         assertEquals(PublishFrame.ACK_COMMIT, r.ack);
-        p.send(FrameType.PUBLISH_OK, PublishFrame.encodeOk(r.requestId, new byte[r.messages.size()]));
+        p.send(
+                FrameType.PUBLISH_OK,
+                PublishFrame.encodeOk(r.requestId, new byte[r.messages.size()]));
         return r;
     }
 
@@ -139,16 +147,19 @@ class MessagingTest {
     @Test
     void sendPublishesAloneWithNoReply() throws Exception {
         Message m = message("one");
-        try (FakeServer server = server(p -> {
-                 hello(p);
-                 PublishFrame.Request r = PublishFrame.decode(read(p, FrameType.PUBLISH).body);
-                 assertEquals(PublishFrame.MODE_ALONE, r.mode);
-                 assertEquals(PublishFrame.ACK_NONE, r.ack);
-                 assertEquals(Arrays.asList("orders"), r.topics);
-                 assertEquals(Arrays.asList(m), r.messages);
-                 untilClosed(p);
-             });
-             RatchetClient client = client(server).build()) {
+
+        try (FakeServer server =
+                        server(p -> {
+                            hello(p);
+                            PublishFrame.Request r =
+                                    PublishFrame.decode(read(p, FrameType.PUBLISH).body);
+                            assertEquals(PublishFrame.MODE_ALONE, r.mode);
+                            assertEquals(PublishFrame.ACK_NONE, r.ack);
+                            assertEquals(Arrays.asList("orders"), r.topics);
+                            assertEquals(Arrays.asList(m), r.messages);
+                            untilClosed(p);
+                        });
+                RatchetClient client = client(server).build()) {
             client.send("orders", m);
             client.close();
             server.done.get(5, TimeUnit.SECONDS);
@@ -160,22 +171,34 @@ class MessagingTest {
         Message first = message("first");
         Message second = message("second");
         CountDownLatch resent = new CountDownLatch(1);
-        try (FakeServer leader = server(p -> {
-                 hello(p);
-                 assertEquals(Arrays.asList(first), PublishFrame.decode(read(p, FrameType.PUBLISH).body).messages);
-                 resent.countDown();
-                 assertEquals(Arrays.asList(second), PublishFrame.decode(read(p, FrameType.PUBLISH).body).messages);
-                 untilClosed(p);
-             });
-             FakeServer follower = server(p -> {
-                 hello(p);
-                 int id = expect(p, FrameType.PUBLISH);
-                 p.send(FrameType.REDIRECT, new Redirect(id, 3, leader.address().port(), "127.0.0.1").encode());
-                 untilClosed(p); // the second message goes straight to the leader
-             });
-             RatchetClient client = client(follower).build()) {
+
+        try (FakeServer leader =
+                        server(p -> {
+                            hello(p);
+                            assertEquals(
+                                    Arrays.asList(first),
+                                    PublishFrame.decode(read(p, FrameType.PUBLISH).body).messages);
+                            resent.countDown();
+                            assertEquals(
+                                    Arrays.asList(second),
+                                    PublishFrame.decode(read(p, FrameType.PUBLISH).body).messages);
+                            untilClosed(p);
+                        });
+                FakeServer follower =
+                        server(p -> {
+                            hello(p);
+                            int id = expect(p, FrameType.PUBLISH);
+                            p.send(
+                                    FrameType.REDIRECT,
+                                    new Redirect(id, 3, leader.address().port(), "127.0.0.1")
+                                            .encode());
+                            untilClosed(p); // the second message goes straight to the leader
+                        });
+                RatchetClient client = client(follower).build()) {
             client.send("orders", first);
-            assertTrue(resent.await(10, TimeUnit.SECONDS), "the redirected message reached the leader");
+            assertTrue(
+                    resent.await(10, TimeUnit.SECONDS),
+                    "the redirected message reached the leader");
             client.send("orders", second);
             client.close();
             leader.done.get(5, TimeUnit.SECONDS);
@@ -187,18 +210,24 @@ class MessagingTest {
     void sendDropsAMessagePastTheRedirectLimit() throws Exception {
         AtomicInteger leaderConnections = new AtomicInteger();
         CountDownLatch redirected = new CountDownLatch(1);
-        try (FakeServer leader = server(p -> {
-                 leaderConnections.incrementAndGet();
-                 idle(p);
-             });
-             FakeServer follower = server(p -> {
-                 hello(p);
-                 int id = expect(p, FrameType.PUBLISH);
-                 p.send(FrameType.REDIRECT, new Redirect(id, 3, leader.address().port(), "127.0.0.1").encode());
-                 redirected.countDown();
-                 untilClosed(p);
-             });
-             RatchetClient client = client(follower).maxRedirects(0).build()) {
+
+        try (FakeServer leader =
+                        server(p -> {
+                            leaderConnections.incrementAndGet();
+                            idle(p);
+                        });
+                FakeServer follower =
+                        server(p -> {
+                            hello(p);
+                            int id = expect(p, FrameType.PUBLISH);
+                            p.send(
+                                    FrameType.REDIRECT,
+                                    new Redirect(id, 3, leader.address().port(), "127.0.0.1")
+                                            .encode());
+                            redirected.countDown();
+                            untilClosed(p);
+                        });
+                RatchetClient client = client(follower).maxRedirects(0).build()) {
             client.send("orders", message("lost"));
             assertTrue(redirected.await(5, TimeUnit.SECONDS));
             Thread.sleep(300);
@@ -211,10 +240,12 @@ class MessagingTest {
     @Test
     void sendChecksTheMessageBeforeItSends() throws Exception {
         try (FakeServer server = server(MessagingTest::idle);
-             RatchetClient client = client(server).build()) {
-            Message big = Message.of(MessageId.random(), new byte[(int) HELLO.maxMessageBytes() + 1]);
+                RatchetClient client = client(server).build()) {
+            Message big =
+                    Message.of(MessageId.random(), new byte[(int) HELLO.maxMessageBytes() + 1]);
             assertThrows(IllegalArgumentException.class, () -> client.send("orders", big));
-            assertThrows(IllegalArgumentException.class, () -> client.send("bad name", message("x")));
+            assertThrows(
+                    IllegalArgumentException.class, () -> client.send("bad name", message("x")));
             assertThrows(NullPointerException.class, () -> client.send("orders", null));
             client.close();
             assertThrows(IllegalStateException.class, () -> client.send("orders", message("x")));
@@ -227,23 +258,35 @@ class MessagingTest {
     @Test
     void aSessionCommitsOnItsOwnConnection() throws Exception {
         Message a = message("a");
-        try (FakeServer server = server(MessagingTest::idle, p -> {
-                 hello(p);
-                 begin(p, "orders");
-                 PublishFrame.Request r = PublishFrame.decode(read(p, FrameType.PUBLISH).body);
-                 assertEquals(Arrays.asList(a, a), r.messages);
-                 p.send(FrameType.PUBLISH_OK, PublishFrame.encodeOk(r.requestId,
-                     new byte[] {PublishFrame.STATUS_OK, PublishFrame.STATUS_CONFLICT}));
-                 commitOk(p);
-                 untilClosed(p);
-             });
-             RatchetClient client = client(server).build();
-             Session session = client.openSession()) {
+
+        try (FakeServer server =
+                        server(
+                                MessagingTest::idle,
+                                p -> {
+                                    hello(p);
+                                    begin(p, "orders");
+                                    PublishFrame.Request r =
+                                            PublishFrame.decode(read(p, FrameType.PUBLISH).body);
+                                    assertEquals(Arrays.asList(a, a), r.messages);
+                                    p.send(
+                                            FrameType.PUBLISH_OK,
+                                            PublishFrame.encodeOk(
+                                                    r.requestId,
+                                                    new byte[] {
+                                                        PublishFrame.STATUS_OK,
+                                                        PublishFrame.STATUS_CONFLICT
+                                                    }));
+                                    commitOk(p);
+                                    untilClosed(p);
+                                });
+                RatchetClient client = client(server).build();
+                Session session = client.openSession()) {
             assertFalse(session.inTransaction());
             session.begin();
             assertTrue(session.inTransaction());
-            assertEquals(Arrays.asList(PublishResult.PUBLISHED, PublishResult.DUPLICATE),
-                session.publish("orders", Arrays.asList(a, a)));
+            assertEquals(
+                    Arrays.asList(PublishResult.PUBLISHED, PublishResult.DUPLICATE),
+                    session.publish("orders", Arrays.asList(a, a)));
             session.commit();
             assertFalse(session.inTransaction());
             session.close();
@@ -255,30 +298,48 @@ class MessagingTest {
     @Test
     void beginFollowsTheRedirectAndTheTopicStaysWithItsLeader() throws Exception {
         CountDownLatch sessionDone = new CountDownLatch(1);
-        try (FakeServer leader = server(p -> {
-                 // The session connection: two transactions.
-                 hello(p);
-                 begin(p, "orders");
-                 publishOk(p);
-                 commitOk(p);
-                 begin(p, "orders");
-                 publishOk(p);
-                 rollbackOk(p);
-                 sessionDone.countDown();
-                 untilClosed(p);
-             }, p -> {
-                 // The shared connection of send(): the topic's leader is known by now.
-                 hello(p);
-                 assertEquals(Arrays.asList("orders"), PublishFrame.decode(read(p, FrameType.PUBLISH).body).topics);
-                 untilClosed(p);
-             });
-             FakeServer seed = server(MessagingTest::idle, p -> {
-                 hello(p);
-                 int id = expect(p, FrameType.BEGIN);
-                 p.send(FrameType.REDIRECT, new Redirect(id, 5, leader.address().port(), "127.0.0.1").encode());
-                 untilClosed(p);
-             });
-             RatchetClient client = client(seed).build()) {
+
+        try (FakeServer leader =
+                        server(
+                                p -> {
+                                    // The session connection: two transactions.
+                                    hello(p);
+                                    begin(p, "orders");
+                                    publishOk(p);
+                                    commitOk(p);
+                                    begin(p, "orders");
+                                    publishOk(p);
+                                    rollbackOk(p);
+                                    sessionDone.countDown();
+                                    untilClosed(p);
+                                },
+                                p -> {
+                                    // The shared connection of send(): the topic's leader is known
+                                    // by now.
+                                    hello(p);
+                                    assertEquals(
+                                            Arrays.asList("orders"),
+                                            PublishFrame.decode(read(p, FrameType.PUBLISH).body)
+                                                    .topics);
+                                    untilClosed(p);
+                                });
+                FakeServer seed =
+                        server(
+                                MessagingTest::idle,
+                                p -> {
+                                    hello(p);
+                                    int id = expect(p, FrameType.BEGIN);
+                                    p.send(
+                                            FrameType.REDIRECT,
+                                            new Redirect(
+                                                            id,
+                                                            5,
+                                                            leader.address().port(),
+                                                            "127.0.0.1")
+                                                    .encode());
+                                    untilClosed(p);
+                                });
+                RatchetClient client = client(seed).build()) {
             try (Session session = client.openSession()) {
                 session.begin();
                 assertEquals(PublishResult.PUBLISHED, session.publish("orders", message("1")));
@@ -289,6 +350,7 @@ class MessagingTest {
                 assertFalse(session.inTransaction());
                 assertTrue(sessionDone.await(5, TimeUnit.SECONDS));
             }
+
             client.send("orders", message("3"));
             client.close();
             leader.done.get(5, TimeUnit.SECONDS);
@@ -298,18 +360,27 @@ class MessagingTest {
 
     @Test
     void aRedirectInTheTransactionLosesIt() throws Exception {
-        try (FakeServer server = server(MessagingTest::idle, p -> {
-                 hello(p);
-                 begin(p, "orders");
-                 int id = expect(p, FrameType.PUBLISH);
-                 p.send(FrameType.REDIRECT, new Redirect(id, 6, 7443, "elsewhere.example.org").encode());
-                 untilClosed(p); // the session closes the connection: the server drops what it staged
-             });
-             RatchetClient client = client(server).build();
-             Session session = client.openSession()) {
+        try (FakeServer server =
+                        server(
+                                MessagingTest::idle,
+                                p -> {
+                                    hello(p);
+                                    begin(p, "orders");
+                                    int id = expect(p, FrameType.PUBLISH);
+                                    p.send(
+                                            FrameType.REDIRECT,
+                                            new Redirect(id, 6, 7443, "elsewhere.example.org")
+                                                    .encode());
+                                    untilClosed(p); // the session closes the connection: the server
+                                    // drops what it staged
+                                });
+                RatchetClient client = client(server).build();
+                Session session = client.openSession()) {
             session.begin();
-            TransactionLostException e = assertThrows(TransactionLostException.class,
-                () -> session.publish("orders", message("a")));
+            TransactionLostException e =
+                    assertThrows(
+                            TransactionLostException.class,
+                            () -> session.publish("orders", message("a")));
             assertTrue(e.isRetryable());
             assertFalse(session.inTransaction());
             assertThrows(IllegalStateException.class, session::commit);
@@ -320,21 +391,34 @@ class MessagingTest {
 
     @Test
     void txnAbortedLosesTheTransactionAndTheConnectionStays() throws Exception {
-        try (FakeServer server = server(MessagingTest::idle, p -> {
-                 hello(p);
-                 begin(p, "orders");
-                 p.send(FrameType.ERROR, error(expect(p, FrameType.PUBLISH), ErrorCode.TXN_ABORTED));
-                 // The same connection takes the next transaction.
-                 begin(p, "orders");
-                 publishOk(p);
-                 p.send(FrameType.ERROR, error(expect(p, FrameType.COMMIT), ErrorCode.TXN_ABORTED));
-                 untilClosed(p);
-             });
-             RatchetClient client = client(server).build();
-             Session session = client.openSession()) {
+        try (FakeServer server =
+                        server(
+                                MessagingTest::idle,
+                                p -> {
+                                    hello(p);
+                                    begin(p, "orders");
+                                    p.send(
+                                            FrameType.ERROR,
+                                            error(
+                                                    expect(p, FrameType.PUBLISH),
+                                                    ErrorCode.TXN_ABORTED));
+                                    // The same connection takes the next transaction.
+                                    begin(p, "orders");
+                                    publishOk(p);
+                                    p.send(
+                                            FrameType.ERROR,
+                                            error(
+                                                    expect(p, FrameType.COMMIT),
+                                                    ErrorCode.TXN_ABORTED));
+                                    untilClosed(p);
+                                });
+                RatchetClient client = client(server).build();
+                Session session = client.openSession()) {
             session.begin();
-            TransactionLostException e = assertThrows(TransactionLostException.class,
-                () -> session.publish("orders", message("a")));
+            TransactionLostException e =
+                    assertThrows(
+                            TransactionLostException.class,
+                            () -> session.publish("orders", message("a")));
             assertTrue(e.getMessage().contains("transaction timeout"), e.getMessage());
             assertFalse(session.inTransaction());
 
@@ -350,18 +434,29 @@ class MessagingTest {
 
     @Test
     void anExtensionRefusalEndsTheTransaction() throws Exception {
-        try (FakeServer server = server(MessagingTest::idle, p -> {
-                 hello(p);
-                 begin(p, "orders");
-                 int id = expect(p, FrameType.PUBLISH);
-                 p.send(FrameType.EXT_REJECTED, new ExtRejected(id, 0x80000007L, "rr_protobuf", "field 3: wrong wire type")
-                     .encode());
-                 untilClosed(p);
-             });
-             RatchetClient client = client(server).build();
-             Session session = client.openSession()) {
+        try (FakeServer server =
+                        server(
+                                MessagingTest::idle,
+                                p -> {
+                                    hello(p);
+                                    begin(p, "orders");
+                                    int id = expect(p, FrameType.PUBLISH);
+                                    p.send(
+                                            FrameType.EXT_REJECTED,
+                                            new ExtRejected(
+                                                            id,
+                                                            0x80000007L,
+                                                            "rr_protobuf",
+                                                            "field 3: wrong wire type")
+                                                    .encode());
+                                    untilClosed(p);
+                                });
+                RatchetClient client = client(server).build();
+                Session session = client.openSession()) {
             session.begin();
-            RejectedException e = assertThrows(RejectedException.class, () -> session.publish("orders", message("a")));
+            RejectedException e =
+                    assertThrows(
+                            RejectedException.class, () -> session.publish("orders", message("a")));
             assertEquals("rr_protobuf", e.extension());
             assertEquals(0x80000007L, e.code());
             assertEquals("field 3: wrong wire type", e.text());
@@ -375,25 +470,40 @@ class MessagingTest {
 
     @Test
     void aServerRefusalEndsTheTransaction() throws Exception {
-        try (FakeServer server = server(MessagingTest::idle, p -> {
-                 hello(p);
-                 begin(p, "orders");
-                 publishOk(p);
-                 p.send(FrameType.ERROR, error(expect(p, FrameType.PUBLISH), ErrorCode.TXN_GROUPS));
-                 // A refused BEGIN ends it too.
-                 p.send(FrameType.ERROR, error(expect(p, FrameType.BEGIN), ErrorCode.UNKNOWN_TOPIC));
-                 untilClosed(p);
-             });
-             RatchetClient client = client(server).build();
-             Session session = client.openSession()) {
+        try (FakeServer server =
+                        server(
+                                MessagingTest::idle,
+                                p -> {
+                                    hello(p);
+                                    begin(p, "orders");
+                                    publishOk(p);
+                                    p.send(
+                                            FrameType.ERROR,
+                                            error(
+                                                    expect(p, FrameType.PUBLISH),
+                                                    ErrorCode.TXN_GROUPS));
+                                    // A refused BEGIN ends it too.
+                                    p.send(
+                                            FrameType.ERROR,
+                                            error(
+                                                    expect(p, FrameType.BEGIN),
+                                                    ErrorCode.UNKNOWN_TOPIC));
+                                    untilClosed(p);
+                                });
+                RatchetClient client = client(server).build();
+                Session session = client.openSession()) {
             session.begin();
             session.publish("orders", message("a"));
-            ServerException e = assertThrows(ServerException.class, () -> session.publish("audit", message("b")));
+            ServerException e =
+                    assertThrows(
+                            ServerException.class, () -> session.publish("audit", message("b")));
             assertEquals(ErrorCode.TXN_GROUPS, e.errorCode());
             assertFalse(session.inTransaction());
 
             session.begin();
-            ServerException unknown = assertThrows(ServerException.class, () -> session.publish("gone", message("c")));
+            ServerException unknown =
+                    assertThrows(
+                            ServerException.class, () -> session.publish("gone", message("c")));
             assertEquals(ErrorCode.UNKNOWN_TOPIC, unknown.errorCode());
             assertFalse(session.inTransaction());
             session.close();
@@ -404,15 +514,18 @@ class MessagingTest {
 
     @Test
     void aCommitWithNoReplyHasAnUnknownOutcome() throws Exception {
-        try (FakeServer server = server(MessagingTest::idle, p -> {
-                 hello(p);
-                 begin(p, "orders");
-                 publishOk(p);
-                 expect(p, FrameType.COMMIT);
-                 // The node goes away before it answers.
-             });
-             RatchetClient client = client(server).build();
-             Session session = client.openSession()) {
+        try (FakeServer server =
+                        server(
+                                MessagingTest::idle,
+                                p -> {
+                                    hello(p);
+                                    begin(p, "orders");
+                                    publishOk(p);
+                                    expect(p, FrameType.COMMIT);
+                                    // The node goes away before it answers.
+                                });
+                RatchetClient client = client(server).build();
+                Session session = client.openSession()) {
             session.begin();
             session.publish("orders", message("a"));
             ConnectionException e = assertThrows(ConnectionException.class, session::commit);
@@ -425,16 +538,21 @@ class MessagingTest {
 
     @Test
     void aLostConnectionBeforeTheCommitLosesTheTransaction() throws Exception {
-        try (FakeServer server = server(MessagingTest::idle, p -> {
-                 hello(p);
-                 begin(p, "orders");
-                 expect(p, FrameType.PUBLISH);
-             });
-             RatchetClient client = client(server).build();
-             Session session = client.openSession()) {
+        try (FakeServer server =
+                        server(
+                                MessagingTest::idle,
+                                p -> {
+                                    hello(p);
+                                    begin(p, "orders");
+                                    expect(p, FrameType.PUBLISH);
+                                });
+                RatchetClient client = client(server).build();
+                Session session = client.openSession()) {
             session.begin();
-            TransactionLostException e = assertThrows(TransactionLostException.class,
-                () -> session.publish("orders", message("a")));
+            TransactionLostException e =
+                    assertThrows(
+                            TransactionLostException.class,
+                            () -> session.publish("orders", message("a")));
             assertTrue(e.getCause() instanceof ConnectionException);
             assertFalse(session.inTransaction());
             client.close();
@@ -444,17 +562,22 @@ class MessagingTest {
 
     @Test
     void aBusyCommitIsRetryableAndRollsBack() throws Exception {
-        try (FakeServer server = server(MessagingTest::idle, p -> {
-                 hello(p);
-                 begin(p, "orders");
-                 publishOk(p);
-                 p.send(FrameType.ERROR, error(expect(p, FrameType.COMMIT), ErrorCode.BUSY));
-                 // The server may still hold it: the session discards it.
-                 rollbackOk(p);
-                 untilClosed(p);
-             });
-             RatchetClient client = client(server).build();
-             Session session = client.openSession()) {
+        try (FakeServer server =
+                        server(
+                                MessagingTest::idle,
+                                p -> {
+                                    hello(p);
+                                    begin(p, "orders");
+                                    publishOk(p);
+                                    p.send(
+                                            FrameType.ERROR,
+                                            error(expect(p, FrameType.COMMIT), ErrorCode.BUSY));
+                                    // The server may still hold it: the session discards it.
+                                    rollbackOk(p);
+                                    untilClosed(p);
+                                });
+                RatchetClient client = client(server).build();
+                Session session = client.openSession()) {
             session.begin();
             session.publish("orders", message("a"));
             ServerException e = assertThrows(ServerException.class, session::commit);
@@ -469,33 +592,49 @@ class MessagingTest {
 
     @Test
     void prepareThenDecideFromTheClient() throws Exception {
-        try (FakeServer server = server(p -> {
-                 hello(p);
-                 FakeServer.Peer.Frame commit = read(p, FrameType.COMMIT);
-                 assertArrayEquals(TXN_ID, TxnFrames.decodeRef(commit.body));
-                 p.send(FrameType.COMMIT_OK, TxnFrames.encodeCommitOk(Protocol.requestId(commit.body), 90));
-                 FakeServer.Peer.Frame rollback = read(p, FrameType.ROLLBACK);
-                 assertArrayEquals(TXN_ID, TxnFrames.decodeRef(rollback.body));
-                 p.send(FrameType.ERROR, error(Protocol.requestId(rollback.body), ErrorCode.TXN_COMMITTED));
-                 untilClosed(p);
-             }, p -> {
-                 hello(p);
-                 begin(p, "orders");
-                 publishOk(p);
-                 p.send(FrameType.PREPARE_OK, TxnFrames.encodePrepareOk(expect(p, FrameType.PREPARE), TXN_ID));
-                 untilClosed(p);
-             });
-             RatchetClient client = client(server).build()) {
+        try (FakeServer server =
+                        server(
+                                p -> {
+                                    hello(p);
+                                    FakeServer.Peer.Frame commit = read(p, FrameType.COMMIT);
+                                    assertArrayEquals(TXN_ID, TxnFrames.decodeRef(commit.body));
+                                    p.send(
+                                            FrameType.COMMIT_OK,
+                                            TxnFrames.encodeCommitOk(
+                                                    Protocol.requestId(commit.body), 90));
+                                    FakeServer.Peer.Frame rollback = read(p, FrameType.ROLLBACK);
+                                    assertArrayEquals(TXN_ID, TxnFrames.decodeRef(rollback.body));
+                                    p.send(
+                                            FrameType.ERROR,
+                                            error(
+                                                    Protocol.requestId(rollback.body),
+                                                    ErrorCode.TXN_COMMITTED));
+                                    untilClosed(p);
+                                },
+                                p -> {
+                                    hello(p);
+                                    begin(p, "orders");
+                                    publishOk(p);
+                                    p.send(
+                                            FrameType.PREPARE_OK,
+                                            TxnFrames.encodePrepareOk(
+                                                    expect(p, FrameType.PREPARE), TXN_ID));
+                                    untilClosed(p);
+                                });
+                RatchetClient client = client(server).build()) {
             TransactionId id;
+
             try (Session session = client.openSession()) {
                 session.begin();
                 session.publish("orders", message("a"));
                 id = session.prepare();
                 assertFalse(session.inTransaction());
             }
+
             assertEquals("020000800807060504030201", id.toString());
             client.commitPrepared(TransactionId.parse(id.toString()));
-            ServerException e = assertThrows(ServerException.class, () -> client.rollbackPrepared(id));
+            ServerException e =
+                    assertThrows(ServerException.class, () -> client.rollbackPrepared(id));
             assertEquals(ErrorCode.TXN_COMMITTED, e.errorCode());
             client.close();
             server.done.get(5, TimeUnit.SECONDS);
@@ -504,14 +643,17 @@ class MessagingTest {
 
     @Test
     void closeRollsBackAnOpenTransaction() throws Exception {
-        try (FakeServer server = server(MessagingTest::idle, p -> {
-                 hello(p);
-                 begin(p, "orders");
-                 publishOk(p);
-                 rollbackOk(p);
-                 untilClosed(p);
-             });
-             RatchetClient client = client(server).build()) {
+        try (FakeServer server =
+                        server(
+                                MessagingTest::idle,
+                                p -> {
+                                    hello(p);
+                                    begin(p, "orders");
+                                    publishOk(p);
+                                    rollbackOk(p);
+                                    untilClosed(p);
+                                });
+                RatchetClient client = client(server).build()) {
             Session session = client.openSession();
             session.begin();
             session.publish("orders", message("a"));
@@ -527,9 +669,10 @@ class MessagingTest {
     @Test
     void stateRules() throws Exception {
         try (FakeServer server = server(MessagingTest::idle);
-             RatchetClient client = client(server).build();
-             Session session = client.openSession()) {
-            assertThrows(IllegalStateException.class, () -> session.publish("orders", message("a")));
+                RatchetClient client = client(server).build();
+                Session session = client.openSession()) {
+            assertThrows(
+                    IllegalStateException.class, () -> session.publish("orders", message("a")));
             assertThrows(IllegalStateException.class, session::commit);
             assertThrows(IllegalStateException.class, session::prepare);
             session.rollback(); // nothing open: nothing to do
@@ -539,9 +682,17 @@ class MessagingTest {
             assertThrows(IllegalStateException.class, session::prepare, "nothing published yet");
             assertTrue(session.inTransaction());
             assertEquals(0, session.publish("orders", new ArrayList<Message>()).size());
-            assertThrows(IllegalArgumentException.class, () -> session.publish("orders",
-                Message.of(MessageId.random(), new byte[(int) HELLO.maxMessageBytes() + 1])));
-            assertTrue(session.inTransaction(), "a message refused before it was sent changes nothing");
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () ->
+                            session.publish(
+                                    "orders",
+                                    Message.of(
+                                            MessageId.random(),
+                                            new byte[(int) HELLO.maxMessageBytes() + 1])));
+            assertTrue(
+                    session.inTransaction(),
+                    "a message refused before it was sent changes nothing");
             session.commit(); // nothing published: no request, so no session connection either
             assertFalse(session.inTransaction());
             session.close();
@@ -553,24 +704,30 @@ class MessagingTest {
     @Test
     void aLongListGoesIn512MessageRequests() throws Exception {
         List<Message> messages = new ArrayList<>();
+
         for (int i = 0; i < 1000; i++) {
             messages.add(message("m" + i));
         }
+
         AtomicInteger seen = new AtomicInteger();
-        try (FakeServer server = server(MessagingTest::idle, p -> {
-                 hello(p);
-                 begin(p, "orders");
-                 PublishFrame.Request first = publishOk(p);
-                 PublishFrame.Request second = publishOk(p);
-                 assertEquals(512, first.messages.size());
-                 assertEquals(488, second.messages.size());
-                 assertEquals(messages.get(512), second.messages.get(0));
-                 seen.set(first.messages.size() + second.messages.size());
-                 commitOk(p);
-                 untilClosed(p);
-             });
-             RatchetClient client = client(server).build();
-             Session session = client.openSession()) {
+
+        try (FakeServer server =
+                        server(
+                                MessagingTest::idle,
+                                p -> {
+                                    hello(p);
+                                    begin(p, "orders");
+                                    PublishFrame.Request first = publishOk(p);
+                                    PublishFrame.Request second = publishOk(p);
+                                    assertEquals(512, first.messages.size());
+                                    assertEquals(488, second.messages.size());
+                                    assertEquals(messages.get(512), second.messages.get(0));
+                                    seen.set(first.messages.size() + second.messages.size());
+                                    commitOk(p);
+                                    untilClosed(p);
+                                });
+                RatchetClient client = client(server).build();
+                Session session = client.openSession()) {
             session.begin();
             List<PublishResult> results = session.publish("orders", messages);
             assertEquals(1000, results.size());
@@ -585,17 +742,24 @@ class MessagingTest {
     @Test
     void aStuckPublishTimesOutAndLosesTheTransaction() throws Exception {
         CountDownLatch release = new CountDownLatch(1);
-        try (FakeServer server = server(MessagingTest::idle, p -> {
-                 hello(p);
-                 begin(p, "orders");
-                 expect(p, FrameType.PUBLISH);
-                 release.await(10, TimeUnit.SECONDS);
-             });
-             RatchetClient client = client(server).requestTimeout(Duration.ofMillis(300)).build();
-             Session session = client.openSession()) {
+
+        try (FakeServer server =
+                        server(
+                                MessagingTest::idle,
+                                p -> {
+                                    hello(p);
+                                    begin(p, "orders");
+                                    expect(p, FrameType.PUBLISH);
+                                    release.await(10, TimeUnit.SECONDS);
+                                });
+                RatchetClient client =
+                        client(server).requestTimeout(Duration.ofMillis(300)).build();
+                Session session = client.openSession()) {
             session.begin();
-            TransactionLostException e = assertThrows(TransactionLostException.class,
-                () -> session.publish("orders", message("a")));
+            TransactionLostException e =
+                    assertThrows(
+                            TransactionLostException.class,
+                            () -> session.publish("orders", message("a")));
             assertTrue(e.getMessage().contains("no reply"), e.getMessage());
             assertFalse(session.inTransaction());
             release.countDown();

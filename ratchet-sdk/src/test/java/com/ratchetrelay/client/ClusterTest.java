@@ -30,7 +30,6 @@ import com.ratchetrelay.client.internal.protocol.Redirect;
 import com.ratchetrelay.client.internal.protocol.ServerHello;
 import com.ratchetrelay.client.internal.protocol.SettingsBlock;
 import com.ratchetrelay.client.internal.protocol.WireErrorCodes;
-
 import java.io.IOException;
 import java.net.ServerSocket;
 import java.nio.ByteBuffer;
@@ -42,7 +41,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
-
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
@@ -54,22 +52,35 @@ import org.junit.jupiter.api.Timeout;
 @Timeout(30)
 class ClusterTest {
 
-    private static final ServerHello HELLO = new ServerHello(1, 0, 9L, 1048576L, 8454144L, 0xFFFFFFFFL, 1000L, 30000L);
+    private static final ServerHello HELLO =
+            new ServerHello(1, 0, 9L, 1048576L, 8454144L, 0xFFFFFFFFL, 1000L, 30000L);
 
-    private static final NodeRow N1 = new NodeRow(5, NodeRow.VOTING | NodeRow.SELF, NodeRow.STATE_OK, 7443, 0, 0,
-        "n1.example");
-    private static final NodeRow N2 = new NodeRow(6, NodeRow.VOTING | NodeRow.LEADER, NodeRow.STATE_DEGRADED, 7444,
-        NodeRow.REASON_APPLY_STOPPED | 0x40, 1500, "n2.example");
-    private static final NodeRow N3 = new NodeRow(7, NodeRow.READ_ONLY, NodeRow.STATE_UNKNOWN, 7445, 0,
-        NodeRow.AGE_NONE, "::1");
+    private static final NodeRow N1 =
+            new NodeRow(
+                    5, NodeRow.VOTING | NodeRow.SELF, NodeRow.STATE_OK, 7443, 0, 0, "n1.example");
+    private static final NodeRow N2 =
+            new NodeRow(
+                    6,
+                    NodeRow.VOTING | NodeRow.LEADER,
+                    NodeRow.STATE_DEGRADED,
+                    7444,
+                    NodeRow.REASON_APPLY_STOPPED | 0x40,
+                    1500,
+                    "n2.example");
+    private static final NodeRow N3 =
+            new NodeRow(
+                    7, NodeRow.READ_ONLY, NodeRow.STATE_UNKNOWN, 7445, 0, NodeRow.AGE_NONE, "::1");
 
     private static FakeServer server(FakeServer.Script script) throws IOException {
         return new FakeServer(TestTls.context("node", "clients-ca"), script);
     }
 
     private static RatchetClient.Builder builder(FakeServer server) {
-        TlsConfig tls = TlsConfig.fromPem(TestTls.file("client.pem"), TestTls.file("client.key"),
-            TestTls.file("nodes-ca.pem"));
+        TlsConfig tls =
+                TlsConfig.fromPem(
+                        TestTls.file("client.pem"),
+                        TestTls.file("client.key"),
+                        TestTls.file("nodes-ca.pem"));
         return RatchetClient.builder().node(server.address().toString()).tls(tls);
     }
 
@@ -87,34 +98,73 @@ class ClusterTest {
         FakeServer.Peer.Frame f = p.read();
         assertEquals(FrameType.name(FrameType.GROUP_LIST), FrameType.name(f.type));
         assertEquals(8, f.body.length);
-        assertEquals(index, ByteBuffer.wrap(f.body).order(ByteOrder.LITTLE_ENDIAN).getInt(4) & 0xFFFFFFFFL);
+        assertEquals(
+                index,
+                ByteBuffer.wrap(f.body).order(ByteOrder.LITTLE_ENDIAN).getInt(4) & 0xFFFFFFFFL);
         return Protocol.requestId(f.body);
     }
 
     private static byte[] cluster(int id, long count) {
-        return new GroupListing(id, count, 0, 40, 5, 0, 1 << 20, GroupListing.CLUSTER | GroupListing.HOSTED,
-            "cluster", "", Collections.<String>emptyList(), List.of(N1)).encode();
+        return new GroupListing(
+                        id,
+                        count,
+                        0,
+                        40,
+                        5,
+                        0,
+                        1 << 20,
+                        GroupListing.CLUSTER | GroupListing.HOSTED,
+                        "cluster",
+                        "",
+                        Collections.<String>emptyList(),
+                        List.of(N1))
+                .encode();
     }
 
     private static byte[] defaults(int id, long count) {
-        return new GroupListing(id, count, 1, 40, 0, 3, 0, GroupListing.DEFAULT, "default", "",
-            Collections.<String>emptyList(), Collections.<NodeRow>emptyList()).encode();
+        return new GroupListing(
+                        id,
+                        count,
+                        1,
+                        40,
+                        0,
+                        3,
+                        0,
+                        GroupListing.DEFAULT,
+                        "default",
+                        "",
+                        Collections.<String>emptyList(),
+                        Collections.<NodeRow>emptyList())
+                .encode();
     }
 
     private static byte[] g1(int id, long count, long index) {
-        return new GroupListing(id, count, index, 40, 6, 2, 64L << 20, GroupListing.DEGRADED | GroupListing.HOSTED,
-            "g1", "us-east", List.of("ssd", "big"), List.of(N1, N2, N3)).encode();
+        return new GroupListing(
+                        id,
+                        count,
+                        index,
+                        40,
+                        6,
+                        2,
+                        64L << 20,
+                        GroupListing.DEGRADED | GroupListing.HOSTED,
+                        "g1",
+                        "us-east",
+                        List.of("ssd", "big"),
+                        List.of(N1, N2, N3))
+                .encode();
     }
 
     @Test
     void listReadsEachGroup() throws Exception {
-        try (FakeServer server = server(p -> {
-                 hello(p);
-                 p.send(FrameType.GROUP_INFO, cluster(expect(p, 0), 3));
-                 p.send(FrameType.GROUP_INFO, defaults(expect(p, 1), 3));
-                 p.send(FrameType.GROUP_INFO, g1(expect(p, 2), 3, 2));
-             });
-             RatchetClient client = client(server)) {
+        try (FakeServer server =
+                        server(p -> {
+                            hello(p);
+                            p.send(FrameType.GROUP_INFO, cluster(expect(p, 0), 3));
+                            p.send(FrameType.GROUP_INFO, defaults(expect(p, 1), 3));
+                            p.send(FrameType.GROUP_INFO, g1(expect(p, 2), 3, 2));
+                        });
+                RatchetClient client = client(server)) {
             List<DataGroupInfo> groups = client.cluster().listGroups();
             assertEquals(3, groups.size());
             assertThrows(UnsupportedOperationException.class, () -> groups.remove(0));
@@ -191,45 +241,64 @@ class ClusterTest {
 
     @Test
     void aListThatMovesIsReadAgain() throws Exception {
-        try (FakeServer server = server(p -> {
-                 hello(p);
-                 // Pass 1: three groups, then four: a group came in between.
-                 p.send(FrameType.GROUP_INFO, cluster(expect(p, 0), 3));
-                 p.send(FrameType.GROUP_INFO, defaults(expect(p, 1), 4));
-                 // Pass 2: steady.
-                 p.send(FrameType.GROUP_INFO, cluster(expect(p, 0), 3));
-                 p.send(FrameType.GROUP_INFO, defaults(expect(p, 1), 3));
-                 p.send(FrameType.GROUP_INFO, g1(expect(p, 2), 3, 2));
-             });
-             RatchetClient client = client(server)) {
+        try (FakeServer server =
+                        server(p -> {
+                            hello(p);
+                            // Pass 1: three groups, then four: a group came in between.
+                            p.send(FrameType.GROUP_INFO, cluster(expect(p, 0), 3));
+                            p.send(FrameType.GROUP_INFO, defaults(expect(p, 1), 4));
+                            // Pass 2: steady.
+                            p.send(FrameType.GROUP_INFO, cluster(expect(p, 0), 3));
+                            p.send(FrameType.GROUP_INFO, defaults(expect(p, 1), 3));
+                            p.send(FrameType.GROUP_INFO, g1(expect(p, 2), 3, 2));
+                        });
+                RatchetClient client = client(server)) {
             assertEquals(3, client.cluster().groups().list().size());
         }
     }
 
     @Test
     void aListThatKeepsMovingGivesUp() throws Exception {
-        try (FakeServer server = server(p -> {
-                 hello(p);
-                 for (int pass = 0; pass < 5; pass++) {
-                     p.send(FrameType.GROUP_INFO, cluster(expect(p, 0), 2));
-                     p.send(FrameType.GROUP_INFO, defaults(expect(p, 1), 3));
-                 }
-             });
-             RatchetClient client = client(server)) {
-            ListChangedException e = assertThrows(ListChangedException.class, () -> client.cluster().listGroups());
+        try (FakeServer server =
+                        server(p -> {
+                            hello(p);
+
+                            for (int pass = 0; pass < 5; pass++) {
+                                p.send(FrameType.GROUP_INFO, cluster(expect(p, 0), 2));
+                                p.send(FrameType.GROUP_INFO, defaults(expect(p, 1), 3));
+                            }
+                        });
+                RatchetClient client = client(server)) {
+            ListChangedException e =
+                    assertThrows(ListChangedException.class, () -> client.cluster().listGroups());
             assertTrue(e.isRetryable());
         }
     }
 
     @Test
     void aLeaderThatIsNotAMemberIsUnknown() throws Exception {
-        try (FakeServer server = server(p -> {
-                 hello(p);
-                 p.send(FrameType.GROUP_INFO, new GroupListing(expect(p, 0), 2, 0, 1, 99, 0, 0, GroupListing.CLUSTER
-                     | GroupListing.HOSTED, "cluster", "", Collections.<String>emptyList(), List.of(N1)).encode());
-                 p.send(FrameType.GROUP_INFO, defaults(expect(p, 1), 2));
-             });
-             RatchetClient client = client(server)) {
+        try (FakeServer server =
+                        server(p -> {
+                            hello(p);
+                            p.send(
+                                    FrameType.GROUP_INFO,
+                                    new GroupListing(
+                                                    expect(p, 0),
+                                                    2,
+                                                    0,
+                                                    1,
+                                                    99,
+                                                    0,
+                                                    0,
+                                                    GroupListing.CLUSTER | GroupListing.HOSTED,
+                                                    "cluster",
+                                                    "",
+                                                    Collections.<String>emptyList(),
+                                                    List.of(N1))
+                                            .encode());
+                            p.send(FrameType.GROUP_INFO, defaults(expect(p, 1), 2));
+                        });
+                RatchetClient client = client(server)) {
             DataGroupInfo c = client.cluster().listGroups().get(0);
             assertEquals(Optional.empty(), c.leader());
             assertEquals(1, c.members().size());
@@ -238,76 +307,126 @@ class ClusterTest {
 
     @Test
     void deniedIsTheServerRefusal() throws Exception {
-        try (FakeServer server = server(p -> {
-                 hello(p);
-                 p.send(FrameType.ERROR, new ErrorFrame(expect(p, 0), WireErrorCodes.toWire(ErrorCode.DENIED)).encode());
-             });
-             RatchetClient client = client(server)) {
-            ServerException e = assertThrows(ServerException.class, () -> client.cluster().listGroups());
+        try (FakeServer server =
+                        server(p -> {
+                            hello(p);
+                            p.send(
+                                    FrameType.ERROR,
+                                    new ErrorFrame(
+                                                    expect(p, 0),
+                                                    WireErrorCodes.toWire(ErrorCode.DENIED))
+                                            .encode());
+                        });
+                RatchetClient client = client(server)) {
+            ServerException e =
+                    assertThrows(ServerException.class, () -> client.cluster().listGroups());
             assertEquals(ErrorCode.DENIED, e.errorCode());
         }
     }
 
     @Test
     void aCountBelowTwoIsAProtocolError() throws Exception {
-        try (FakeServer server = server(p -> {
-                 hello(p);
-                 p.send(FrameType.GROUP_INFO, cluster(expect(p, 0), 1));
-             });
-             RatchetClient client = client(server)) {
-            ConnectionException e = assertThrows(ConnectionException.class, () -> client.cluster().listGroups());
+        try (FakeServer server =
+                        server(p -> {
+                            hello(p);
+                            p.send(FrameType.GROUP_INFO, cluster(expect(p, 0), 1));
+                        });
+                RatchetClient client = client(server)) {
+            ConnectionException e =
+                    assertThrows(ConnectionException.class, () -> client.cluster().listGroups());
             assertTrue(e.getMessage().contains("group count of 1"), e.getMessage());
         }
     }
 
     @Test
     void aCountAboveTheLimitIsAProtocolError() throws Exception {
-        try (FakeServer server = server(p -> {
-                 hello(p);
-                 p.send(FrameType.GROUP_INFO, cluster(expect(p, 0), 258));
-             });
-             RatchetClient client = client(server)) {
+        try (FakeServer server =
+                        server(p -> {
+                            hello(p);
+                            p.send(FrameType.GROUP_INFO, cluster(expect(p, 0), 258));
+                        });
+                RatchetClient client = client(server)) {
             assertThrows(ConnectionException.class, () -> client.cluster().listGroups());
         }
     }
 
     @Test
     void anotherIndexIsAProtocolError() throws Exception {
-        try (FakeServer server = server(p -> {
-                 hello(p);
-                 p.send(FrameType.GROUP_INFO, cluster(expect(p, 0), 3));
-                 p.send(FrameType.GROUP_INFO, g1(expect(p, 1), 3, 2));
-             });
-             RatchetClient client = client(server)) {
-            ConnectionException e = assertThrows(ConnectionException.class, () -> client.cluster().listGroups());
+        try (FakeServer server =
+                        server(p -> {
+                            hello(p);
+                            p.send(FrameType.GROUP_INFO, cluster(expect(p, 0), 3));
+                            p.send(FrameType.GROUP_INFO, g1(expect(p, 1), 3, 2));
+                        });
+                RatchetClient client = client(server)) {
+            ConnectionException e =
+                    assertThrows(ConnectionException.class, () -> client.cluster().listGroups());
             assertTrue(e.getMessage().contains("index 1 with index 2"), e.getMessage());
         }
     }
 
     @Test
     void aGroupWithNoNameIsAProtocolError() throws Exception {
-        try (FakeServer server = server(p -> {
-                 hello(p);
-                 p.send(FrameType.GROUP_INFO, cluster(expect(p, 0), 2));
-                 // An index past the end while the count says it is in range.
-                 p.send(FrameType.GROUP_INFO, new GroupListing(expect(p, 1), 2, 1, 1, 0, 0, 0, 0, "", "",
-                     Collections.<String>emptyList(), Collections.<NodeRow>emptyList()).encode());
-             });
-             RatchetClient client = client(server)) {
+        try (FakeServer server =
+                        server(p -> {
+                            hello(p);
+                            p.send(FrameType.GROUP_INFO, cluster(expect(p, 0), 2));
+                            // An index past the end while the count says it is in range.
+                            p.send(
+                                    FrameType.GROUP_INFO,
+                                    new GroupListing(
+                                                    expect(p, 1),
+                                                    2,
+                                                    1,
+                                                    1,
+                                                    0,
+                                                    0,
+                                                    0,
+                                                    0,
+                                                    "",
+                                                    "",
+                                                    Collections.<String>emptyList(),
+                                                    Collections.<NodeRow>emptyList())
+                                            .encode());
+                        });
+                RatchetClient client = client(server)) {
             assertThrows(ConnectionException.class, () -> client.cluster().listGroups());
         }
     }
 
     @Test
     void aMemberWithPortZeroIsAProtocolError() throws Exception {
-        try (FakeServer server = server(p -> {
-                 hello(p);
-                 p.send(FrameType.GROUP_INFO, new GroupListing(expect(p, 0), 2, 0, 1, 0, 0, 0, GroupListing.CLUSTER,
-                     "cluster", "", Collections.<String>emptyList(),
-                     List.of(new NodeRow(5, NodeRow.VOTING, NodeRow.STATE_OK, 0, 0, 0, "n1"))).encode());
-             });
-             RatchetClient client = client(server)) {
-            ConnectionException e = assertThrows(ConnectionException.class, () -> client.cluster().listGroups());
+        try (FakeServer server =
+                        server(p -> {
+                            hello(p);
+                            p.send(
+                                    FrameType.GROUP_INFO,
+                                    new GroupListing(
+                                                    expect(p, 0),
+                                                    2,
+                                                    0,
+                                                    1,
+                                                    0,
+                                                    0,
+                                                    0,
+                                                    GroupListing.CLUSTER,
+                                                    "cluster",
+                                                    "",
+                                                    Collections.<String>emptyList(),
+                                                    List.of(
+                                                            new NodeRow(
+                                                                    5,
+                                                                    NodeRow.VOTING,
+                                                                    NodeRow.STATE_OK,
+                                                                    0,
+                                                                    0,
+                                                                    0,
+                                                                    "n1")))
+                                            .encode());
+                        });
+                RatchetClient client = client(server)) {
+            ConnectionException e =
+                    assertThrows(ConnectionException.class, () -> client.cluster().listGroups());
             assertTrue(e.getMessage().contains("port must be 1 to 65535"), e.getMessage());
         }
     }
@@ -327,18 +446,29 @@ class ClusterTest {
     }
 
     private static NodeRow row(int id, int state) {
-        return new NodeRow(id, NodeRow.VOTING, state, 7000 + id, 0, state == NodeRow.STATE_UNKNOWN ? NodeRow.AGE_NONE : 10,
-            "n" + id + ".example");
+        return new NodeRow(
+                id,
+                NodeRow.VOTING,
+                state,
+                7000 + id,
+                0,
+                state == NodeRow.STATE_UNKNOWN ? NodeRow.AGE_NONE : 10,
+                "n" + id + ".example");
     }
 
     @Test
     void listNodesReadsEveryRowInServerOrder() throws Exception {
-        try (FakeServer server = server(p -> {
-                 hello(p);
-                 p.send(FrameType.NODE_LIST_OK, nodes(expectType(p, FrameType.NODE_LIST, 4), N2, N1, N3));
-                 p.send(FrameType.NODE_LIST_OK, nodes(expectType(p, FrameType.NODE_LIST, 4), N1));
-             });
-             RatchetClient client = client(server)) {
+        try (FakeServer server =
+                        server(p -> {
+                            hello(p);
+                            p.send(
+                                    FrameType.NODE_LIST_OK,
+                                    nodes(expectType(p, FrameType.NODE_LIST, 4), N2, N1, N3));
+                            p.send(
+                                    FrameType.NODE_LIST_OK,
+                                    nodes(expectType(p, FrameType.NODE_LIST, 4), N1));
+                        });
+                RatchetClient client = client(server)) {
             List<NodeInfo> nodes = client.cluster().listNodes();
             assertEquals(3, nodes.size());
             assertThrows(UnsupportedOperationException.class, () -> nodes.remove(0));
@@ -373,19 +503,40 @@ class ClusterTest {
 
     @Test
     void healthTakesTheWorstState() throws Exception {
-        try (FakeServer server = server(p -> {
-                 hello(p);
-                 p.send(FrameType.NODE_LIST_OK, nodes(expectType(p, FrameType.NODE_LIST, 4), row(1, NodeRow.STATE_OK),
-                     row(2, NodeRow.STATE_OK)));
-                 p.send(FrameType.NODE_LIST_OK, nodes(expectType(p, FrameType.NODE_LIST, 4), row(1, NodeRow.STATE_OK),
-                     row(2, NodeRow.STATE_DEGRADED)));
-                 p.send(FrameType.NODE_LIST_OK, nodes(expectType(p, FrameType.NODE_LIST, 4),
-                     row(1, NodeRow.STATE_UNKNOWN), row(2, NodeRow.STATE_DEGRADED), row(3, NodeRow.STATE_OK)));
-                 p.send(FrameType.NODE_LIST_OK, nodes(expectType(p, FrameType.NODE_LIST, 4),
-                     row(1, NodeRow.STATE_DEGRADED), row(2, NodeRow.STATE_UNHEALTHY), row(3, NodeRow.STATE_UNKNOWN)));
-                 p.send(FrameType.NODE_LIST_OK, nodes(expectType(p, FrameType.NODE_LIST, 4)));
-             });
-             RatchetClient client = client(server)) {
+        try (FakeServer server =
+                        server(p -> {
+                            hello(p);
+                            p.send(
+                                    FrameType.NODE_LIST_OK,
+                                    nodes(
+                                            expectType(p, FrameType.NODE_LIST, 4),
+                                            row(1, NodeRow.STATE_OK),
+                                            row(2, NodeRow.STATE_OK)));
+                            p.send(
+                                    FrameType.NODE_LIST_OK,
+                                    nodes(
+                                            expectType(p, FrameType.NODE_LIST, 4),
+                                            row(1, NodeRow.STATE_OK),
+                                            row(2, NodeRow.STATE_DEGRADED)));
+                            p.send(
+                                    FrameType.NODE_LIST_OK,
+                                    nodes(
+                                            expectType(p, FrameType.NODE_LIST, 4),
+                                            row(1, NodeRow.STATE_UNKNOWN),
+                                            row(2, NodeRow.STATE_DEGRADED),
+                                            row(3, NodeRow.STATE_OK)));
+                            p.send(
+                                    FrameType.NODE_LIST_OK,
+                                    nodes(
+                                            expectType(p, FrameType.NODE_LIST, 4),
+                                            row(1, NodeRow.STATE_DEGRADED),
+                                            row(2, NodeRow.STATE_UNHEALTHY),
+                                            row(3, NodeRow.STATE_UNKNOWN)));
+                            p.send(
+                                    FrameType.NODE_LIST_OK,
+                                    nodes(expectType(p, FrameType.NODE_LIST, 4)));
+                        });
+                RatchetClient client = client(server)) {
             ClusterHealth ok = client.cluster().health();
             assertEquals(HealthState.OK, ok.worstState());
             assertEquals(2, ok.nodes().size());
@@ -404,12 +555,17 @@ class ClusterTest {
 
     @Test
     void settingsComeFromTheNodeList() throws Exception {
-        try (FakeServer server = server(p -> {
-                 hello(p);
-                 p.send(FrameType.NODE_LIST_OK, nodes(expectType(p, FrameType.NODE_LIST, 4), N1));
-                 p.send(FrameType.NODE_LIST_OK, nodes(expectType(p, FrameType.NODE_LIST, 4)));
-             });
-             RatchetClient client = client(server)) {
+        try (FakeServer server =
+                        server(p -> {
+                            hello(p);
+                            p.send(
+                                    FrameType.NODE_LIST_OK,
+                                    nodes(expectType(p, FrameType.NODE_LIST, 4), N1));
+                            p.send(
+                                    FrameType.NODE_LIST_OK,
+                                    nodes(expectType(p, FrameType.NODE_LIST, 4)));
+                        });
+                RatchetClient client = client(server)) {
             ClusterSettings s = client.cluster().getSettings();
             assertEquals(1048577L, s.maxFrameBytes());
             assertEquals(1024, s.maxInflightAppends());
@@ -431,26 +587,44 @@ class ClusterTest {
 
     @Test
     void deniedNodeListIsTheServerRefusal() throws Exception {
-        try (FakeServer server = server(p -> {
-                 hello(p);
-                 p.send(FrameType.ERROR, new ErrorFrame(expectType(p, FrameType.NODE_LIST, 4),
-                     WireErrorCodes.toWire(ErrorCode.DENIED)).encode());
-             });
-             RatchetClient client = client(server)) {
-            ServerException e = assertThrows(ServerException.class, () -> client.cluster().health());
+        try (FakeServer server =
+                        server(p -> {
+                            hello(p);
+                            p.send(
+                                    FrameType.ERROR,
+                                    new ErrorFrame(
+                                                    expectType(p, FrameType.NODE_LIST, 4),
+                                                    WireErrorCodes.toWire(ErrorCode.DENIED))
+                                            .encode());
+                        });
+                RatchetClient client = client(server)) {
+            ServerException e =
+                    assertThrows(ServerException.class, () -> client.cluster().health());
             assertEquals(ErrorCode.DENIED, e.errorCode());
         }
     }
 
     @Test
     void aNodeWithPortZeroIsAProtocolError() throws Exception {
-        try (FakeServer server = server(p -> {
-                 hello(p);
-                 p.send(FrameType.NODE_LIST_OK, nodes(expectType(p, FrameType.NODE_LIST, 4),
-                     new NodeRow(5, NodeRow.VOTING, NodeRow.STATE_OK, 0, 0, 0, "n1")));
-             });
-             RatchetClient client = client(server)) {
-            ConnectionException e = assertThrows(ConnectionException.class, () -> client.cluster().listNodes());
+        try (FakeServer server =
+                        server(p -> {
+                            hello(p);
+                            p.send(
+                                    FrameType.NODE_LIST_OK,
+                                    nodes(
+                                            expectType(p, FrameType.NODE_LIST, 4),
+                                            new NodeRow(
+                                                    5,
+                                                    NodeRow.VOTING,
+                                                    NodeRow.STATE_OK,
+                                                    0,
+                                                    0,
+                                                    0,
+                                                    "n1")));
+                        });
+                RatchetClient client = client(server)) {
+            ConnectionException e =
+                    assertThrows(ConnectionException.class, () -> client.cluster().listNodes());
             assertTrue(e.getMessage().contains("port must be 1 to 65535"), e.getMessage());
         }
     }
@@ -462,15 +636,21 @@ class ClusterTest {
 
     private static void withNode(FakeServer.Script node, Check check) throws Exception {
         CountDownLatch primaryDone = new CountDownLatch(1);
+
         try (FakeServer other = server(node);
-             FakeServer primary = server(p -> {
-                 hello(p);
-                 // Nothing comes here: HEALTH goes to the node it names.
-                 primaryDone.await();
-             });
-             RatchetClient client = builder(primary)
-                 .addressResolver(a -> a.equals(NodeAddress.of("n2.example", 7444)) ? other.address() : a)
-                 .build()) {
+                FakeServer primary =
+                        server(p -> {
+                            hello(p);
+                            // Nothing comes here: HEALTH goes to the node it names.
+                            primaryDone.await();
+                        });
+                RatchetClient client =
+                        builder(primary)
+                                .addressResolver(a ->
+                                        a.equals(NodeAddress.of("n2.example", 7444))
+                                                ? other.address()
+                                                : a)
+                                .build()) {
             try {
                 check.run(client);
                 other.done.get(5, TimeUnit.SECONDS);
@@ -482,65 +662,101 @@ class ClusterTest {
 
     @Test
     void healthOfANodeAsksThatNodeThroughTheResolver() throws Exception {
-        withNode(p -> {
-            hello(p);
-            p.send(FrameType.HEALTH_OK, new HealthFrames(expectType(p, FrameType.HEALTH, 4),
-                NodeRow.STATE_UNHEALTHY, NodeRow.REASON_EXTENSION_MISSING | 0x100).encode());
-            p.send(FrameType.HEALTH_OK, new HealthFrames(expectType(p, FrameType.HEALTH, 4), NodeRow.STATE_OK, 0)
-                .encode());
-        }, client -> {
-            NodeHealth h = client.cluster().health(NodeAddress.of("n2.example", 7444));
-            assertEquals(HealthState.UNHEALTHY, h.state());
-            assertEquals(EnumSet.of(HealthReason.EXTENSION_MISSING), h.reasons());
-            assertEquals(0x100L, h.unknownReasonBits());
-            NodeHealth ok = client.cluster().nodes().health(NodeAddress.of("n2.example", 7444));
-            assertEquals(HealthState.OK, ok.state());
-            assertTrue(ok.reasons().isEmpty());
-        });
+        withNode(
+                p -> {
+                    hello(p);
+                    p.send(
+                            FrameType.HEALTH_OK,
+                            new HealthFrames(
+                                            expectType(p, FrameType.HEALTH, 4),
+                                            NodeRow.STATE_UNHEALTHY,
+                                            NodeRow.REASON_EXTENSION_MISSING | 0x100)
+                                    .encode());
+                    p.send(
+                            FrameType.HEALTH_OK,
+                            new HealthFrames(
+                                            expectType(p, FrameType.HEALTH, 4), NodeRow.STATE_OK, 0)
+                                    .encode());
+                },
+                client -> {
+                    NodeHealth h = client.cluster().health(NodeAddress.of("n2.example", 7444));
+                    assertEquals(HealthState.UNHEALTHY, h.state());
+                    assertEquals(EnumSet.of(HealthReason.EXTENSION_MISSING), h.reasons());
+                    assertEquals(0x100L, h.unknownReasonBits());
+                    NodeHealth ok =
+                            client.cluster().nodes().health(NodeAddress.of("n2.example", 7444));
+                    assertEquals(HealthState.OK, ok.state());
+                    assertTrue(ok.reasons().isEmpty());
+                });
     }
 
     @Test
     void aBusyNodeThrowsARetryableServerException() throws Exception {
-        withNode(p -> {
-            hello(p);
-            p.send(FrameType.ERROR, new ErrorFrame(expectType(p, FrameType.HEALTH, 4),
-                WireErrorCodes.toWire(ErrorCode.BUSY)).encode());
-        }, client -> {
-            ServerException e = assertThrows(ServerException.class,
-                () -> client.cluster().health(NodeAddress.of("n2.example", 7444)));
-            assertEquals(ErrorCode.BUSY, e.errorCode());
-            assertTrue(e.isRetryable());
-        });
+        withNode(
+                p -> {
+                    hello(p);
+                    p.send(
+                            FrameType.ERROR,
+                            new ErrorFrame(
+                                            expectType(p, FrameType.HEALTH, 4),
+                                            WireErrorCodes.toWire(ErrorCode.BUSY))
+                                    .encode());
+                },
+                client -> {
+                    ServerException e =
+                            assertThrows(
+                                    ServerException.class,
+                                    () ->
+                                            client.cluster()
+                                                    .health(NodeAddress.of("n2.example", 7444)));
+                    assertEquals(ErrorCode.BUSY, e.errorCode());
+                    assertTrue(e.isRetryable());
+                });
     }
 
     @Test
     void aRedirectedHealthIsAProtocolError() throws Exception {
-        withNode(p -> {
-            hello(p);
-            p.send(FrameType.REDIRECT, new Redirect(expectType(p, FrameType.HEALTH, 4), 0, 7445, "n3.example")
-                .encode());
-        }, client -> {
-            ConnectionException e = assertThrows(ConnectionException.class,
-                () -> client.cluster().health(NodeAddress.of("n2.example", 7444)));
-            assertTrue(e.getMessage().contains("redirected"), e.getMessage());
-        });
+        withNode(
+                p -> {
+                    hello(p);
+                    p.send(
+                            FrameType.REDIRECT,
+                            new Redirect(expectType(p, FrameType.HEALTH, 4), 0, 7445, "n3.example")
+                                    .encode());
+                },
+                client -> {
+                    ConnectionException e =
+                            assertThrows(
+                                    ConnectionException.class,
+                                    () ->
+                                            client.cluster()
+                                                    .health(NodeAddress.of("n2.example", 7444)));
+                    assertTrue(e.getMessage().contains("redirected"), e.getMessage());
+                });
     }
 
     @Test
     void anUnreachableNodeIsAConnectionException() throws Exception {
         int port;
+
         try (ServerSocket s = new ServerSocket(0)) {
             port = s.getLocalPort();
         }
+
         CountDownLatch primaryDone = new CountDownLatch(1);
-        try (FakeServer primary = server(p -> {
-                 hello(p);
-                 primaryDone.await();
-             });
-             RatchetClient client = builder(primary).connectTimeout(Duration.ofSeconds(2)).build()) {
+
+        try (FakeServer primary =
+                        server(p -> {
+                            hello(p);
+                            primaryDone.await();
+                        });
+                RatchetClient client =
+                        builder(primary).connectTimeout(Duration.ofSeconds(2)).build()) {
             try {
-                ConnectionException e = assertThrows(ConnectionException.class,
-                    () -> client.cluster().health(NodeAddress.of("127.0.0.1", port)));
+                ConnectionException e =
+                        assertThrows(
+                                ConnectionException.class,
+                                () -> client.cluster().health(NodeAddress.of("127.0.0.1", port)));
                 assertTrue(e.isRetryable());
             } finally {
                 primaryDone.countDown();

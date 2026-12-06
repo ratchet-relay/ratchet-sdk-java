@@ -82,5 +82,6 @@ public interface RatchetListenerEndpoint {
      * @param container the container
      * @param converter the converter of deliveries to messages, or {@code null} for the default
      */
-    void setupListenerContainer(RatchetListenerContainer container, RatchetMessageConverter converter);
+    void setupListenerContainer(
+            RatchetListenerContainer container, RatchetMessageConverter converter);
 }

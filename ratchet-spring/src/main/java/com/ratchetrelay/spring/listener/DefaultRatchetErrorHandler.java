@@ -68,12 +68,23 @@ public class DefaultRatchetErrorHandler implements RatchetErrorHandler {
         if (!isRetryable(failure.exception())) {
             return recover(failure);
         }
+
         long wait = waitBefore(failure.attempts() + 1);
+
         if (wait == BackOffExecution.STOP) {
             return recover(failure);
         }
-        LOG.warn(failure.exception(), () -> "Listener " + failure.container().getListenerId() + " failed (attempt "
-            + failure.attempts() + "); retrying in " + wait + " ms");
+
+        LOG.warn(
+                failure.exception(),
+                () ->
+                        "Listener "
+                                + failure.container().getListenerId()
+                                + " failed (attempt "
+                                + failure.attempts()
+                                + "); retrying in "
+                                + wait
+                                + " ms");
         return sleep(failure.container(), wait) ? ErrorDecision.RETRY : ErrorDecision.STOP;
     }
 
@@ -86,12 +97,15 @@ public class DefaultRatchetErrorHandler implements RatchetErrorHandler {
     private long waitBefore(int attempt) {
         BackOffExecution execution = backOff.start();
         long wait = BackOffExecution.STOP;
+
         for (int i = 1; i < attempt; i++) {
             wait = execution.nextBackOff();
+
             if (wait == BackOffExecution.STOP) {
                 return wait;
             }
         }
+
         return wait;
     }
 
@@ -103,17 +117,21 @@ public class DefaultRatchetErrorHandler implements RatchetErrorHandler {
                 }
             }
         }
+
         return true;
     }
 
     /** Sleeps while the container runs; false when it stopped or the thread was interrupted. */
     private static boolean sleep(RatchetListenerContainer container, long millis) {
         long end = System.nanoTime() + millis * 1_000_000L;
+
         while (container.isRunning()) {
             long left = (end - System.nanoTime()) / 1_000_000L;
+
             if (left <= 0) {
                 return true;
             }
+
             try {
                 Thread.sleep(Math.min(left, SLEEP_SLICE_MS));
             } catch (InterruptedException e) {
@@ -121,6 +139,7 @@ public class DefaultRatchetErrorHandler implements RatchetErrorHandler {
                 return false;
             }
         }
+
         return false;
     }
 

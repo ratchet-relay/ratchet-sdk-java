@@ -1,7 +1,6 @@
 package com.ratchetrelay.client.admin;
 
 import com.ratchetrelay.client.internal.impl.Values;
-
 import java.util.Objects;
 import java.util.Set;
 
@@ -29,10 +28,20 @@ public final class AlterImpact {
     private final long removedBytes;
     private final long removedMessages;
 
-    private AlterImpact(long topicId, long settingsVersion, Set<TopicSetting> changed, Set<TopicSetting> reductions,
-                        Retention oldRetention, Retention newRetention, long oldMaxMessageBytes,
-                        long newMaxMessageBytes, long oldSegmentBytes, long newSegmentBytes, long removedFiles,
-                        long removedBytes, long removedMessages) {
+    private AlterImpact(
+            long topicId,
+            long settingsVersion,
+            Set<TopicSetting> changed,
+            Set<TopicSetting> reductions,
+            Retention oldRetention,
+            Retention newRetention,
+            long oldMaxMessageBytes,
+            long newMaxMessageBytes,
+            long oldSegmentBytes,
+            long newSegmentBytes,
+            long removedFiles,
+            long removedBytes,
+            long removedMessages) {
         this.topicId = topicId;
         this.settingsVersion = settingsVersion;
         this.changed = changed;
@@ -172,31 +181,73 @@ public final class AlterImpact {
         if (this == o) {
             return true;
         }
+
         if (!(o instanceof AlterImpact)) {
             return false;
         }
+
         AlterImpact other = (AlterImpact) o;
-        return topicId == other.topicId && settingsVersion == other.settingsVersion && changed.equals(other.changed)
-            && reductions.equals(other.reductions) && oldRetention.equals(other.oldRetention)
-            && newRetention.equals(other.newRetention) && oldMaxMessageBytes == other.oldMaxMessageBytes
-            && newMaxMessageBytes == other.newMaxMessageBytes && oldSegmentBytes == other.oldSegmentBytes
-            && newSegmentBytes == other.newSegmentBytes && removedFiles == other.removedFiles
-            && removedBytes == other.removedBytes && removedMessages == other.removedMessages;
+        return topicId == other.topicId
+                && settingsVersion == other.settingsVersion
+                && changed.equals(other.changed)
+                && reductions.equals(other.reductions)
+                && oldRetention.equals(other.oldRetention)
+                && newRetention.equals(other.newRetention)
+                && oldMaxMessageBytes == other.oldMaxMessageBytes
+                && newMaxMessageBytes == other.newMaxMessageBytes
+                && oldSegmentBytes == other.oldSegmentBytes
+                && newSegmentBytes == other.newSegmentBytes
+                && removedFiles == other.removedFiles
+                && removedBytes == other.removedBytes
+                && removedMessages == other.removedMessages;
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(topicId, settingsVersion, changed, reductions, oldRetention, newRetention,
-            oldMaxMessageBytes, newMaxMessageBytes, oldSegmentBytes, newSegmentBytes, removedFiles, removedBytes,
-            removedMessages);
+        return Objects.hash(
+                topicId,
+                settingsVersion,
+                changed,
+                reductions,
+                oldRetention,
+                newRetention,
+                oldMaxMessageBytes,
+                newMaxMessageBytes,
+                oldSegmentBytes,
+                newSegmentBytes,
+                removedFiles,
+                removedBytes,
+                removedMessages);
     }
 
     @Override
     public String toString() {
-        return "AlterImpact{topicId=" + topicId + ", settingsVersion=" + settingsVersion + ", changed=" + changed
-            + ", reductions=" + reductions + ", retention=" + oldRetention + "->" + newRetention
-            + ", maxMessageBytes=" + oldMaxMessageBytes + "->" + newMaxMessageBytes + ", segmentBytes="
-            + oldSegmentBytes + "->" + newSegmentBytes + ", removedFiles=" + removedFiles + ", removedBytes="
-            + removedBytes + ", removedMessages=" + removedMessages + "}";
+        return "AlterImpact{topicId="
+                + topicId
+                + ", settingsVersion="
+                + settingsVersion
+                + ", changed="
+                + changed
+                + ", reductions="
+                + reductions
+                + ", retention="
+                + oldRetention
+                + "->"
+                + newRetention
+                + ", maxMessageBytes="
+                + oldMaxMessageBytes
+                + "->"
+                + newMaxMessageBytes
+                + ", segmentBytes="
+                + oldSegmentBytes
+                + "->"
+                + newSegmentBytes
+                + ", removedFiles="
+                + removedFiles
+                + ", removedBytes="
+                + removedBytes
+                + ", removedMessages="
+                + removedMessages
+                + "}";
     }
 }

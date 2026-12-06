@@ -24,8 +24,13 @@ public final class RejectedException extends RatchetException {
      * @param message   what was refused
      */
     public RejectedException(String extension, long code, String text, String message) {
-        super(message + ": extension " + extension + " refused it with code " + code
-            + (text.isEmpty() ? "" : ": " + text));
+        super(
+                message
+                        + ": extension "
+                        + extension
+                        + " refused it with code "
+                        + code
+                        + (text.isEmpty() ? "" : ": " + text));
         this.extension = Objects.requireNonNull(extension, "extension");
         this.code = code;
         this.text = Objects.requireNonNull(text, "text");

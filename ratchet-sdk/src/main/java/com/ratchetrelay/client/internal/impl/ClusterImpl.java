@@ -11,7 +11,6 @@ import com.ratchetrelay.client.cluster.NodeInfo;
 import com.ratchetrelay.client.cluster.Nodes;
 import com.ratchetrelay.client.cluster.Settings;
 import com.ratchetrelay.client.internal.routing.Router;
-
 import java.util.List;
 
 /**

@@ -21,6 +21,7 @@ public final class MessageId {
 
     /** The tag hashed before the parts of {@link #from(String...)}: version 1 of the algorithm. */
     private static final byte[] FROM_TAG = "ratchet.message-id.v1".getBytes(StandardCharsets.UTF_8);
+
     private static final int BYTES = 16;
 
     private final byte[] bytes;
@@ -47,8 +48,11 @@ public final class MessageId {
      */
     public static MessageId of(UUID uuid) {
         Objects.requireNonNull(uuid, "uuid");
-        byte[] b = ByteBuffer.allocate(BYTES).putLong(uuid.getMostSignificantBits())
-            .putLong(uuid.getLeastSignificantBits()).array();
+        byte[] b =
+                ByteBuffer.allocate(BYTES)
+                        .putLong(uuid.getMostSignificantBits())
+                        .putLong(uuid.getLeastSignificantBits())
+                        .array();
         return checked(b);
     }
 
@@ -61,9 +65,11 @@ public final class MessageId {
      */
     public static MessageId fromBytes(byte[] bytes) {
         Objects.requireNonNull(bytes, "bytes");
+
         if (bytes.length != BYTES) {
             throw new IllegalArgumentException("a message id has 16 bytes, not " + bytes.length);
         }
+
         return checked(bytes.clone());
     }
 
@@ -87,21 +93,27 @@ public final class MessageId {
      */
     public static MessageId from(String... parts) {
         Objects.requireNonNull(parts, "parts");
+
         if (parts.length == 0) {
             throw new IllegalArgumentException("MessageId.from needs at least one part");
         }
+
         MessageDigest sha;
+
         try {
             sha = MessageDigest.getInstance("SHA-256");
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException("every Java runtime has SHA-256", e);
         }
+
         sha.update(FROM_TAG);
         byte[] length = new byte[4];
+
         for (int i = 0; i < parts.length; i++) {
             if (parts[i] == null) {
                 throw new NullPointerException("part " + i + " is null");
             }
+
             byte[] p = parts[i].getBytes(StandardCharsets.UTF_8);
             length[0] = (byte) p.length;
             length[1] = (byte) (p.length >>> 8);
@@ -110,6 +122,7 @@ public final class MessageId {
             sha.update(length);
             sha.update(p);
         }
+
         byte[] id = Arrays.copyOf(sha.digest(), BYTES);
         id[6] = (byte) ((id[6] & 0x0F) | 0x80);
         id[8] = (byte) ((id[8] & 0x3F) | 0x80);
@@ -122,6 +135,7 @@ public final class MessageId {
                 return new MessageId(b);
             }
         }
+
         throw new IllegalArgumentException("a message id must not be all zeros");
     }
 

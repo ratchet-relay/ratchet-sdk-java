@@ -27,7 +27,6 @@ import com.ratchetrelay.client.internal.protocol.TopicExt;
 import com.ratchetrelay.client.internal.protocol.TopicListing;
 import com.ratchetrelay.client.internal.routing.Router;
 import com.ratchetrelay.client.messaging.MessageId;
-
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -59,30 +58,55 @@ final class TopicsImpl implements Topics {
         Names.topicName("topic name", name);
         Objects.requireNonNull(options, "options");
         String what = "create topic '" + name + "'";
-        Router.Reply reply = router.call(Router.Route.CLUSTER_LEADER, what, FrameType.TOPIC_CREATE,
-            id -> TopicCreate.encode(id, name, options.partitions(), options.segmentBytes(), options.maxMessageBytes(),
-                retentionMs(options.retention()), encryption(options.encryption()), options.group().orElse(""),
-                options.createsGroup(), options.extensions()),
-            FrameType.TOPIC_CREATE_OK);
+        Router.Reply reply =
+                router.call(
+                        Router.Route.CLUSTER_LEADER,
+                        what,
+                        FrameType.TOPIC_CREATE,
+                        id ->
+                                TopicCreate.encode(
+                                        id,
+                                        name,
+                                        options.partitions(),
+                                        options.segmentBytes(),
+                                        options.maxMessageBytes(),
+                                        retentionMs(options.retention()),
+                                        encryption(options.encryption()),
+                                        options.group().orElse(""),
+                                        options.createsGroup(),
+                                        options.extensions()),
+                        FrameType.TOPIC_CREATE_OK);
         long topicId = TopicCreate.decodeOkTopicId(reply.body());
+
         // Read it back from the node that made it: it has applied the create.
         for (TopicInfo t : read(reply.node(), name, "read topic '" + name + "'")) {
             if (t.name().equals(name)) {
                 return t;
             }
         }
-        throw new CreatedButNotReadException(name, topicId, "topic '" + name + "' (id " + topicId
-            + ") was created on " + reply.node() + ", but it was gone when read back: something dropped it");
+
+        throw new CreatedButNotReadException(
+                name,
+                topicId,
+                "topic '"
+                        + name
+                        + "' (id "
+                        + topicId
+                        + ") was created on "
+                        + reply.node()
+                        + ", but it was gone when read back: something dropped it");
     }
 
     @Override
     public Optional<TopicInfo> get(String name) {
         Names.topicName("topic name", name);
+
         for (TopicInfo t : read(null, name, "read topic '" + name + "'")) {
             if (t.name().equals(name)) {
                 return Optional.of(t);
             }
         }
+
         return Optional.empty();
     }
 
@@ -109,16 +133,34 @@ final class TopicsImpl implements Topics {
 
     private DropImpact drop(String name, boolean dryRun) {
         Names.topicName("topic name", name);
-        String what = dryRun ? "preview the drop of topic '" + name + "'" : "drop topic '" + name + "'";
-        Router.Reply reply = router.call(Router.Route.CLUSTER_LEADER, what, FrameType.TOPIC_DROP,
-            id -> TopicDrop.encodeRequest(id, name, dryRun), FrameType.TOPIC_DROP_OK);
+        String what =
+                dryRun ? "preview the drop of topic '" + name + "'" : "drop topic '" + name + "'";
+        Router.Reply reply =
+                router.call(
+                        Router.Route.CLUSTER_LEADER,
+                        what,
+                        FrameType.TOPIC_DROP,
+                        id -> TopicDrop.encodeRequest(id, name, dryRun),
+                        FrameType.TOPIC_DROP_OK);
         TopicDrop d = TopicDrop.decode(reply.body());
+
         if (d.dryRun() != dryRun) {
             throw protocolError(reply.node(), "answered " + what + " with dry run " + d.dryRun());
         }
-        return Values.dropImpact().create(d.topicId(), partitions(reply.node(), d.partitions()), d.messages(), d.bytes(),
-            d.aclRules(), d.activeConsumers(), d.cursors(), d.stagedTransactions(), d.preparedTransactions(), d.group(),
-            d.groupBytes());
+
+        return Values.dropImpact()
+                .create(
+                        d.topicId(),
+                        partitions(reply.node(), d.partitions()),
+                        d.messages(),
+                        d.bytes(),
+                        d.aclRules(),
+                        d.activeConsumers(),
+                        d.cursors(),
+                        d.stagedTransactions(),
+                        d.preparedTransactions(),
+                        d.group(),
+                        d.groupBytes());
     }
 
     @Override
@@ -136,39 +178,81 @@ final class TopicsImpl implements Topics {
         Values.TopicChangeReader c = Values.topicChange();
         String name = c.name(change);
         int mask = c.mask(change);
+
         if (mask == 0) {
-            throw new IllegalArgumentException("the change sets nothing: set a retention, max message bytes or segment bytes");
+            throw new IllegalArgumentException(
+                    "the change sets nothing: set a retention, max message bytes or segment bytes");
         }
-        String what = dryRun ? "preview the change of topic '" + name + "'" : "change topic '" + name + "'";
-        Router.Reply reply = router.call(Router.Route.CLUSTER_LEADER, what, FrameType.TOPIC_ALTER,
-            id -> TopicAlter.encodeRequest(id, name, dryRun, mask, c.expectedVersion(change), c.maxMessageBytes(change),
-                c.segmentBytes(change), c.retentionMs(change)),
-            FrameType.TOPIC_ALTER_OK);
+
+        String what =
+                dryRun
+                        ? "preview the change of topic '" + name + "'"
+                        : "change topic '" + name + "'";
+        Router.Reply reply =
+                router.call(
+                        Router.Route.CLUSTER_LEADER,
+                        what,
+                        FrameType.TOPIC_ALTER,
+                        id ->
+                                TopicAlter.encodeRequest(
+                                        id,
+                                        name,
+                                        dryRun,
+                                        mask,
+                                        c.expectedVersion(change),
+                                        c.maxMessageBytes(change),
+                                        c.segmentBytes(change),
+                                        c.retentionMs(change)),
+                        FrameType.TOPIC_ALTER_OK);
         TopicAlter a = TopicAlter.decode(reply.body());
+
         if (a.dryRun() != dryRun) {
             throw protocolError(reply.node(), "answered " + what + " with dry run " + a.dryRun());
         }
+
         if ((a.reductions() & ~a.changed()) != 0) {
-            throw protocolError(reply.node(), "answered " + what + " with reductions " + a.reductions()
-                + " that are not changes " + a.changed());
+            throw protocolError(
+                    reply.node(),
+                    "answered "
+                            + what
+                            + " with reductions "
+                            + a.reductions()
+                            + " that are not changes "
+                            + a.changed());
         }
-        return Values.alterImpact().create(a.topicId(), a.settingsVersion(), settings(a.changed()),
-            settings(a.reductions()), alterRetention(reply.node(), a.oldRetentionMs()),
-            alterRetention(reply.node(), a.newRetentionMs()), a.oldMaxMessageBytes(), a.newMaxMessageBytes(),
-            a.oldSegmentBytes(), a.newSegmentBytes(), a.removedFiles(), a.removedBytes(), a.removedMessages());
+
+        return Values.alterImpact()
+                .create(
+                        a.topicId(),
+                        a.settingsVersion(),
+                        settings(a.changed()),
+                        settings(a.reductions()),
+                        alterRetention(reply.node(), a.oldRetentionMs()),
+                        alterRetention(reply.node(), a.newRetentionMs()),
+                        a.oldMaxMessageBytes(),
+                        a.newMaxMessageBytes(),
+                        a.oldSegmentBytes(),
+                        a.newSegmentBytes(),
+                        a.removedFiles(),
+                        a.removedBytes(),
+                        a.removedMessages());
     }
 
     private static Set<TopicSetting> settings(int mask) {
         EnumSet<TopicSetting> out = EnumSet.noneOf(TopicSetting.class);
+
         if ((mask & TopicAlter.RETENTION) != 0) {
             out.add(TopicSetting.RETENTION);
         }
+
         if ((mask & TopicAlter.MAX_MESSAGE) != 0) {
             out.add(TopicSetting.MAX_MESSAGE_BYTES);
         }
+
         if ((mask & TopicAlter.SEGMENT) != 0) {
             out.add(TopicSetting.SEGMENT_BYTES);
         }
+
         return Collections.unmodifiableSet(out);
     }
 
@@ -177,6 +261,7 @@ final class TopicsImpl implements Topics {
         if (ms < 0) {
             throw protocolError(node, "sent a retention of " + Long.toUnsignedString(ms) + " ms");
         }
+
         return ms == 0 ? Retention.forever() : Retention.of(Duration.ofMillis(ms));
     }
 
@@ -196,19 +281,40 @@ final class TopicsImpl implements Topics {
         String name = c.name(change);
         List<String> enable = c.enable(change);
         List<String> disable = c.disable(change);
+
         if (enable.isEmpty() && disable.isEmpty()) {
-            throw new IllegalArgumentException("the change names no extension to enable or disable");
+            throw new IllegalArgumentException(
+                    "the change names no extension to enable or disable");
         }
-        String what = (dryRun ? "preview the extension change of topic '" : "change the extensions of topic '")
-            + name + "'";
-        Router.Reply reply = router.call(Router.Route.CLUSTER_LEADER, what, FrameType.TOPIC_EXT,
-            id -> TopicExt.encodeRequest(id, name, dryRun, c.expectedVersion(change), enable, disable),
-            FrameType.TOPIC_EXT_OK);
+
+        String what =
+                (dryRun
+                                ? "preview the extension change of topic '"
+                                : "change the extensions of topic '")
+                        + name
+                        + "'";
+        Router.Reply reply =
+                router.call(
+                        Router.Route.CLUSTER_LEADER,
+                        what,
+                        FrameType.TOPIC_EXT,
+                        id ->
+                                TopicExt.encodeRequest(
+                                        id,
+                                        name,
+                                        dryRun,
+                                        c.expectedVersion(change),
+                                        enable,
+                                        disable),
+                        FrameType.TOPIC_EXT_OK);
         TopicExt e = TopicExt.decode(reply.body());
+
         if (e.dryRun() != dryRun) {
             throw protocolError(reply.node(), "answered " + what + " with dry run " + e.dryRun());
         }
-        return Values.extensionImpact().create(e.topicId(), e.extensionVersion(), e.added(), e.removed(), e.enabled());
+
+        return Values.extensionImpact()
+                .create(e.topicId(), e.extensionVersion(), e.added(), e.removed(), e.enabled());
     }
 
     @Override
@@ -221,29 +327,52 @@ final class TopicsImpl implements Topics {
         if (budgetBytes < 1) {
             throw new IllegalArgumentException("the byte budget must be 1 or more: " + budgetBytes);
         }
+
         return sample(name, budgetBytes, "sample topic '" + name + "'");
     }
 
     private Optional<SampledMessage> sample(String name, int budgetBytes, String what) {
         Names.topicName("topic name", name);
-        Router.Reply reply = router.call(Router.Route.ANY, what, FrameType.SAMPLE,
-            id -> Sample.encodeRequest(id, name, budgetBytes), FrameType.SAMPLE_OK);
+        Router.Reply reply =
+                router.call(
+                        Router.Route.ANY,
+                        what,
+                        FrameType.SAMPLE,
+                        id -> Sample.encodeRequest(id, name, budgetBytes),
+                        FrameType.SAMPLE_OK);
         Sample s = Sample.decode(reply.body());
+
         if (!s.found()) {
             return Optional.empty();
         }
+
         MessageId id;
+
         try {
             id = MessageId.fromBytes(s.id());
         } catch (IllegalArgumentException e) {
             throw protocolError(reply.node(), "sent a message with id " + e.getMessage());
         }
+
         if (s.commitTimeMicros() < 0) {
-            throw protocolError(reply.node(), "sent a commit time of " + Long.toUnsignedString(s.commitTimeMicros()) + " us");
+            throw protocolError(
+                    reply.node(),
+                    "sent a commit time of " + Long.toUnsignedString(s.commitTimeMicros()) + " us");
         }
-        Instant commitTime = Instant.ofEpochSecond(s.commitTimeMicros() / 1_000_000L, (s.commitTimeMicros() % 1_000_000L) * 1_000L);
-        return Optional.of(Values.sampledMessage().create(s.sequence(), commitTime, id,
-            s.valueOmitted() ? null : s.value(), s.valueSize(), s.schemaVersion()));
+
+        Instant commitTime =
+                Instant.ofEpochSecond(
+                        s.commitTimeMicros() / 1_000_000L,
+                        (s.commitTimeMicros() % 1_000_000L) * 1_000L);
+        return Optional.of(
+                Values.sampledMessage()
+                        .create(
+                                s.sequence(),
+                                commitTime,
+                                id,
+                                s.valueOmitted() ? null : s.value(),
+                                s.valueSize(),
+                                s.schemaVersion()));
     }
 
     /**
@@ -255,61 +384,110 @@ final class TopicsImpl implements Topics {
     private List<TopicInfo> read(NodeAddress pinned, String pattern, String what) {
         for (int attempt = 0; attempt < LIST_ATTEMPTS; attempt++) {
             List<TopicInfo> topics = pass(pinned, pattern, what);
+
             if (topics != null) {
                 return topics;
             }
         }
-        throw new ListChangedException("gave up after " + LIST_ATTEMPTS + " attempts to " + what
-            + ": topics came or went during each one");
+
+        throw new ListChangedException(
+                "gave up after "
+                        + LIST_ATTEMPTS
+                        + " attempts to "
+                        + what
+                        + ": topics came or went during each one");
     }
 
     /** One pass, all from one node. Null when the list moved under it. */
     private List<TopicInfo> pass(NodeAddress pinned, String pattern, String what) {
-        Router.Reply first = pinned == null
-            ? router.call(Router.Route.ANY, what, FrameType.TOPIC_LIST,
-                id -> TopicListing.encodeRequest(id, 0, pattern), FrameType.TOPIC_INFO)
-            : router.callNode(pinned, what, FrameType.TOPIC_LIST,
-                id -> TopicListing.encodeRequest(id, 0, pattern), FrameType.TOPIC_INFO);
+        Router.Reply first =
+                pinned == null
+                        ? router.call(
+                                Router.Route.ANY,
+                                what,
+                                FrameType.TOPIC_LIST,
+                                id -> TopicListing.encodeRequest(id, 0, pattern),
+                                FrameType.TOPIC_INFO)
+                        : router.callNode(
+                                pinned,
+                                what,
+                                FrameType.TOPIC_LIST,
+                                id -> TopicListing.encodeRequest(id, 0, pattern),
+                                FrameType.TOPIC_INFO);
         NodeAddress node = first.node();
         TopicListing r = TopicListing.decode(first.body());
         long total = r.total();
         List<TopicInfo> out = new ArrayList<>((int) Math.min(total, 1024));
         long lastId = 0;
+
         for (long i = 0; i < total; i++) {
             if (i > 0) {
                 long index = i;
-                r = TopicListing.decode(router.callNode(node, what, FrameType.TOPIC_LIST,
-                    id -> TopicListing.encodeRequest(id, index, pattern), FrameType.TOPIC_INFO).body());
+                r =
+                        TopicListing.decode(
+                                router.callNode(
+                                                node,
+                                                what,
+                                                FrameType.TOPIC_LIST,
+                                                id ->
+                                                        TopicListing.encodeRequest(
+                                                                id, index, pattern),
+                                                FrameType.TOPIC_INFO)
+                                        .body());
             }
+
             if (r.total() != total || r.topicId() == 0 || r.topicId() <= lastId) {
                 // A topic came or went: the indexes moved.
                 return null;
             }
+
             if (r.index() != i) {
                 throw protocolError(node, "answered topic index " + i + " with index " + r.index());
             }
+
             lastId = r.topicId();
             out.add(info(node, r));
         }
+
         return Collections.unmodifiableList(out);
     }
 
     private static TopicInfo info(NodeAddress node, TopicListing r) {
         if (r.retentionMs() < 0) {
-            throw protocolError(node, "sent topic '" + r.name() + "' with a retention of "
-                + Long.toUnsignedString(r.retentionMs()) + " ms");
+            throw protocolError(
+                    node,
+                    "sent topic '"
+                            + r.name()
+                            + "' with a retention of "
+                            + Long.toUnsignedString(r.retentionMs())
+                            + " ms");
         }
-        Retention retention = r.retentionMs() == Protocol.INFO_RETENTION_FOREVER
-            ? Retention.forever() : Retention.of(Duration.ofMillis(r.retentionMs()));
-        return Values.topicInfo().create(r.name(), r.topicId(), partitions(node, r.partitions()), r.maxMessageBytes(),
-            r.segmentBytes(), retention, r.messages(), r.encrypted(), r.settingsVersion(), r.extensionVersion(),
-            r.group(), r.extensions());
+
+        Retention retention =
+                r.retentionMs() == Protocol.INFO_RETENTION_FOREVER
+                        ? Retention.forever()
+                        : Retention.of(Duration.ofMillis(r.retentionMs()));
+        return Values.topicInfo()
+                .create(
+                        r.name(),
+                        r.topicId(),
+                        partitions(node, r.partitions()),
+                        r.maxMessageBytes(),
+                        r.segmentBytes(),
+                        retention,
+                        r.messages(),
+                        r.encrypted(),
+                        r.settingsVersion(),
+                        r.extensionVersion(),
+                        r.group(),
+                        r.extensions());
     }
 
     private static int partitions(NodeAddress node, long partitions) {
         if (partitions > Integer.MAX_VALUE) {
             throw protocolError(node, "sent " + partitions + " partitions");
         }
+
         return (int) partitions;
     }
 
@@ -317,9 +495,11 @@ final class TopicsImpl implements Topics {
         if (retention.isServerDefault()) {
             return Protocol.CREATE_RETENTION_DEFAULT;
         }
+
         if (retention.isForever()) {
             return Protocol.CREATE_RETENTION_FOREVER;
         }
+
         return retention.duration().orElseThrow(IllegalStateException::new).toMillis();
     }
 

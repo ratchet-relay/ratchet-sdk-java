@@ -15,6 +15,7 @@ public final class Retention {
 
     /** Null for for ever and the server default. */
     private final Duration duration;
+
     private final boolean forever;
 
     private Retention(Duration duration, boolean forever) {
@@ -32,14 +33,17 @@ public final class Retention {
     public static Retention of(Duration duration) {
         Objects.requireNonNull(duration, "duration");
         long millis;
+
         try {
             millis = duration.toMillis();
         } catch (ArithmeticException e) {
             throw new IllegalArgumentException("retention is too long: " + duration, e);
         }
+
         if (millis < 1) {
             throw new IllegalArgumentException("retention must be at least 1 ms: " + duration);
         }
+
         return new Retention(Duration.ofMillis(millis), false);
     }
 
@@ -93,9 +97,11 @@ public final class Retention {
         if (this == o) {
             return true;
         }
+
         if (!(o instanceof Retention)) {
             return false;
         }
+
         Retention other = (Retention) o;
         return forever == other.forever && Objects.equals(duration, other.duration);
     }
@@ -110,6 +116,7 @@ public final class Retention {
         if (forever) {
             return "Retention.forever";
         }
+
         return duration == null ? "Retention.serverDefault" : "Retention.of(" + duration + ")";
     }
 }

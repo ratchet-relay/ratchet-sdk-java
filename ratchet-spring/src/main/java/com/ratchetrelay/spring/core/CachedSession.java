@@ -68,7 +68,9 @@ final class CachedSession implements Session {
         if (closed) {
             return;
         }
+
         closed = true;
+
         if (target.inTransaction()) {
             try {
                 target.rollback();
@@ -78,6 +80,7 @@ final class CachedSession implements Session {
                 return;
             }
         }
+
         factory.release(target);
     }
 

@@ -6,8 +6,7 @@ package com.ratchetrelay.client.internal.protocol;
  */
 public final class ClientHello {
 
-    private ClientHello() {
-    }
+    private ClientHello() {}
 
     /**
      * Encodes the body.

@@ -24,8 +24,7 @@ public final class AclFrames {
     private static final int LIST_FIXED = 12;
     private static final int RULE_FIXED = 28;
 
-    private AclFrames() {
-    }
+    private AclFrames() {}
 
     /** One row of an {@code ACL_CHANGE}. */
     public static final class Row {
@@ -67,7 +66,15 @@ public final class AclFrames {
 
         @Override
         public String toString() {
-            return "Row{op=" + op + ", actions=" + actions + ", principal=" + principal + ", topic=" + topic + "}";
+            return "Row{op="
+                    + op
+                    + ", actions="
+                    + actions
+                    + ", principal="
+                    + principal
+                    + ", topic="
+                    + topic
+                    + "}";
         }
     }
 
@@ -81,18 +88,25 @@ public final class AclFrames {
      */
     public static byte[] encodeChange(int requestId, long expectedVersion, List<Row> rows) {
         if (rows.isEmpty() || rows.size() > Protocol.ACL_BATCH_MAX) {
-            throw new IllegalArgumentException("an ACL change has 1 to " + Protocol.ACL_BATCH_MAX + " rows, not "
-                + rows.size());
+            throw new IllegalArgumentException(
+                    "an ACL change has 1 to "
+                            + Protocol.ACL_BATCH_MAX
+                            + " rows, not "
+                            + rows.size());
         }
+
         int length = CHANGE_FIXED;
+
         for (Row r : rows) {
             length += ROW_FIXED + r.principal.length() + r.topic.length();
         }
+
         byte[] out = new byte[length];
         LittleEndian.putInt(out, 0, requestId);
         LittleEndian.putLong(out, 4, expectedVersion);
         LittleEndian.putShort(out, 12, rows.size());
         int at = CHANGE_FIXED;
+
         for (Row r : rows) {
             byte[] p = Names.bytes(r.principal);
             byte[] t = Names.bytes(r.topic);
@@ -104,6 +118,7 @@ public final class AclFrames {
             System.arraycopy(t, 0, out, at + ROW_FIXED + p.length, t.length);
             at += ROW_FIXED + p.length + t.length;
         }
+
         return out;
     }
 
@@ -118,6 +133,7 @@ public final class AclFrames {
         if (body.length != OK_BYTES) {
             throw FrameCodec.corrupt("ACL_OK of " + body.length + " bytes");
         }
+
         return LittleEndian.getLong(body, 4);
     }
 
@@ -167,7 +183,14 @@ public final class AclFrames {
         private final String topic;
 
         /** Makes a rule reply. Tests use it to play a server. */
-        public Rule(int requestId, long version, long total, long index, int actions, String principal, String topic) {
+        public Rule(
+                int requestId,
+                long version,
+                long total,
+                long index,
+                int actions,
+                String principal,
+                String topic) {
             this.requestId = requestId;
             this.version = version;
             this.total = total;
@@ -188,19 +211,30 @@ public final class AclFrames {
             if (body.length < RULE_FIXED || body[21] != 0 || LittleEndian.getShort(body, 26) != 0) {
                 throw FrameCodec.corrupt("ACL_RULE of " + body.length + " bytes");
             }
+
             int p = LittleEndian.getShort(body, 22);
             int t = LittleEndian.getShort(body, 24);
-            if (p > Protocol.ACL_PRINCIPAL_MAX || t > Protocol.ACL_TOPIC_MAX || body.length != RULE_FIXED + p + t) {
-                throw FrameCodec.corrupt("ACL_RULE of " + body.length + " bytes with patterns of " + p + " and " + t);
+
+            if (p > Protocol.ACL_PRINCIPAL_MAX
+                    || t > Protocol.ACL_TOPIC_MAX
+                    || body.length != RULE_FIXED + p + t) {
+                throw FrameCodec.corrupt(
+                        "ACL_RULE of "
+                                + body.length
+                                + " bytes with patterns of "
+                                + p
+                                + " and "
+                                + t);
             }
+
             return new Rule(
-                LittleEndian.getInt(body, 0),
-                LittleEndian.getLong(body, 4),
-                LittleEndian.getUnsignedInt(body, 12),
-                LittleEndian.getUnsignedInt(body, 16),
-                body[20] & 0xFF,
-                Names.text(body, RULE_FIXED, p),
-                Names.text(body, RULE_FIXED + p, t));
+                    LittleEndian.getInt(body, 0),
+                    LittleEndian.getLong(body, 4),
+                    LittleEndian.getUnsignedInt(body, 12),
+                    LittleEndian.getUnsignedInt(body, 16),
+                    body[20] & 0xFF,
+                    Names.text(body, RULE_FIXED, p),
+                    Names.text(body, RULE_FIXED + p, t));
         }
 
         /**

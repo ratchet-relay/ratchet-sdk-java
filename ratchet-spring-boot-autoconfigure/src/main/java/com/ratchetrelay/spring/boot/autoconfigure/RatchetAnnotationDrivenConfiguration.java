@@ -30,8 +30,10 @@ import tools.jackson.databind.json.JsonMapper;
 @Configuration(proxyBeanMethods = false)
 class RatchetAnnotationDrivenConfiguration {
 
-    private static final boolean JACKSON_PRESENT = ClassUtils.isPresent("tools.jackson.databind.json.JsonMapper",
-        RatchetAnnotationDrivenConfiguration.class.getClassLoader());
+    private static final boolean JACKSON_PRESENT =
+            ClassUtils.isPresent(
+                    "tools.jackson.databind.json.JsonMapper",
+                    RatchetAnnotationDrivenConfiguration.class.getClassLoader());
 
     @Bean
     @ConditionalOnMissingBean
@@ -41,24 +43,29 @@ class RatchetAnnotationDrivenConfiguration {
 
     @Bean
     @ConditionalOnMissingBean
-    RatchetListenerContainerFactoryConfigurer ratchetListenerContainerFactoryConfigurer(RatchetProperties properties,
-        ObjectProvider<RatchetMessageConverter> messageConverter, ObjectProvider<RatchetErrorHandler> errorHandler,
-        Environment environment) {
-        RatchetListenerContainerFactoryConfigurer configurer = new RatchetListenerContainerFactoryConfigurer(properties);
+    RatchetListenerContainerFactoryConfigurer ratchetListenerContainerFactoryConfigurer(
+            RatchetProperties properties,
+            ObjectProvider<RatchetMessageConverter> messageConverter,
+            ObjectProvider<RatchetErrorHandler> errorHandler,
+            Environment environment) {
+        RatchetListenerContainerFactoryConfigurer configurer =
+                new RatchetListenerContainerFactoryConfigurer(properties);
         configurer.setMessageConverter(messageConverter.getIfUnique());
         configurer.setErrorHandler(errorHandler.getIfUnique());
+
         if (Threading.VIRTUAL.isActive(environment)) {
             SimpleAsyncTaskExecutor executor = new SimpleAsyncTaskExecutor("ratchet-listener-");
             executor.setVirtualThreads(true);
             configurer.setListenerTaskExecutor(executor);
         }
+
         return configurer;
     }
 
     @Bean(name = RatchetListenerConfigUtils.DEFAULT_CONTAINER_FACTORY_BEAN_NAME)
     @ConditionalOnMissingBean(name = RatchetListenerConfigUtils.DEFAULT_CONTAINER_FACTORY_BEAN_NAME)
-    RatchetListenerContainerFactory ratchetListenerContainerFactory(RatchetListenerContainerFactoryConfigurer configurer,
-        RatchetClient client) {
+    RatchetListenerContainerFactory ratchetListenerContainerFactory(
+            RatchetListenerContainerFactoryConfigurer configurer, RatchetClient client) {
         RatchetListenerContainerFactory factory = new RatchetListenerContainerFactory();
         configurer.configure(factory, client);
         return factory;
@@ -68,27 +75,34 @@ class RatchetAnnotationDrivenConfiguration {
     @ConditionalOnMissingBean
     RatchetMessageConverter ratchetMessageConverter(BeanFactory beanFactory) {
         MessagingRatchetMessageConverter converter = new MessagingRatchetMessageConverter();
+
         if (JACKSON_PRESENT) {
             Json.useApplicationMapper(converter, beanFactory);
         }
+
         return converter;
     }
 
     @Configuration(proxyBeanMethods = false)
     @EnableRatchet
-    @ConditionalOnMissingBean(name = RatchetListenerConfigUtils.RATCHET_LISTENER_ANNOTATION_PROCESSOR_BEAN_NAME)
-    static class EnableRatchetConfiguration {
-    }
+    @ConditionalOnMissingBean(
+            name = RatchetListenerConfigUtils.RATCHET_LISTENER_ANNOTATION_PROCESSOR_BEAN_NAME)
+    static class EnableRatchetConfiguration {}
 
     /** Loaded only when Jackson 3 is present. */
     private static final class Json {
 
         /** Values as JSON through the application's {@code JsonMapper} bean, when there is one. */
-        static void useApplicationMapper(MessagingRatchetMessageConverter converter, BeanFactory beanFactory) {
+        static void useApplicationMapper(
+                MessagingRatchetMessageConverter converter, BeanFactory beanFactory) {
             JsonMapper mapper = beanFactory.getBeanProvider(JsonMapper.class).getIfUnique();
+
             if (mapper != null) {
-                converter.setMessagingConverter(new CompositeMessageConverter(
-                    List.of(new StringMessageConverter(), new JacksonJsonMessageConverter(mapper))));
+                converter.setMessagingConverter(
+                        new CompositeMessageConverter(
+                                List.of(
+                                        new StringMessageConverter(),
+                                        new JacksonJsonMessageConverter(mapper))));
             }
         }
     }

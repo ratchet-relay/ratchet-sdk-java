@@ -2,7 +2,6 @@ package com.ratchetrelay.client.admin;
 
 import com.ratchetrelay.client.internal.impl.Values;
 import com.ratchetrelay.client.messaging.MessageId;
-
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.Objects;
@@ -25,8 +24,13 @@ public final class SampledMessage {
     private final long valueSize;
     private final long schemaVersion;
 
-    private SampledMessage(long sequence, Instant commitTime, MessageId messageId, byte[] value, long valueSize,
-                           long schemaVersion) {
+    private SampledMessage(
+            long sequence,
+            Instant commitTime,
+            MessageId messageId,
+            byte[] value,
+            long valueSize,
+            long schemaVersion) {
         this.sequence = sequence;
         this.commitTime = commitTime;
         this.messageId = messageId;
@@ -95,24 +99,39 @@ public final class SampledMessage {
         if (this == o) {
             return true;
         }
+
         if (!(o instanceof SampledMessage)) {
             return false;
         }
+
         SampledMessage other = (SampledMessage) o;
-        return sequence == other.sequence && valueSize == other.valueSize && schemaVersion == other.schemaVersion
-            && commitTime.equals(other.commitTime) && messageId.equals(other.messageId)
-            && Arrays.equals(value, other.value);
+        return sequence == other.sequence
+                && valueSize == other.valueSize
+                && schemaVersion == other.schemaVersion
+                && commitTime.equals(other.commitTime)
+                && messageId.equals(other.messageId)
+                && Arrays.equals(value, other.value);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(sequence, commitTime, messageId, valueSize, schemaVersion) * 31 + Arrays.hashCode(value);
+        return Objects.hash(sequence, commitTime, messageId, valueSize, schemaVersion) * 31
+                + Arrays.hashCode(value);
     }
 
     @Override
     public String toString() {
-        return "SampledMessage{sequence=" + sequence + ", commitTime=" + commitTime + ", messageId=" + messageId
-            + ", valueSize=" + valueSize + (value == null ? " (omitted)" : "") + ", schemaVersion=" + schemaVersion
-            + "}";
+        return "SampledMessage{sequence="
+                + sequence
+                + ", commitTime="
+                + commitTime
+                + ", messageId="
+                + messageId
+                + ", valueSize="
+                + valueSize
+                + (value == null ? " (omitted)" : "")
+                + ", schemaVersion="
+                + schemaVersion
+                + "}";
     }
 }

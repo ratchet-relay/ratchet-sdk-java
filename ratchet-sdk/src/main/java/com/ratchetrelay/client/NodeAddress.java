@@ -27,24 +27,32 @@ public final class NodeAddress {
     public static NodeAddress of(String host, int port) {
         Objects.requireNonNull(host, "host");
         String h = host;
+
         if (h.startsWith("[") && h.endsWith("]")) {
             h = h.substring(1, h.length() - 1);
+
             if (h.indexOf(':') < 0) {
                 throw new IllegalArgumentException("brackets are for an IPv6 address: " + host);
             }
         }
+
         if (h.isEmpty()) {
             throw new IllegalArgumentException("empty host");
         }
+
         for (int i = 0; i < h.length(); i++) {
             char c = h.charAt(i);
+
             if (c <= ' ' || c == '[' || c == ']' || c == '/' || c >= 0x7F) {
-                throw new IllegalArgumentException("host has a character that is not allowed: " + host);
+                throw new IllegalArgumentException(
+                        "host has a character that is not allowed: " + host);
             }
         }
+
         if (port < 1 || port > 65535) {
             throw new IllegalArgumentException("port must be 1 to 65535: " + port);
         }
+
         return new NodeAddress(h, port);
     }
 
@@ -59,27 +67,39 @@ public final class NodeAddress {
         Objects.requireNonNull(hostPort, "hostPort");
         String host;
         String port;
+
         if (hostPort.startsWith("[")) {
             int close = hostPort.indexOf("]:");
+
             if (close < 0) {
                 throw new IllegalArgumentException("expected [ipv6]:port: " + hostPort);
             }
+
             host = hostPort.substring(0, close + 1);
             port = hostPort.substring(close + 2);
         } else {
             int colon = hostPort.lastIndexOf(':');
+
             if (colon < 0) {
                 throw new IllegalArgumentException("expected host:port: " + hostPort);
             }
+
             host = hostPort.substring(0, colon);
+
             if (host.indexOf(':') >= 0) {
-                throw new IllegalArgumentException("put an IPv6 address in brackets, [ipv6]:port: " + hostPort);
+                throw new IllegalArgumentException(
+                        "put an IPv6 address in brackets, [ipv6]:port: " + hostPort);
             }
+
             port = hostPort.substring(colon + 1);
         }
-        if (port.isEmpty() || port.length() > 5 || !port.chars().allMatch(c -> c >= '0' && c <= '9')) {
+
+        if (port.isEmpty()
+                || port.length() > 5
+                || !port.chars().allMatch(c -> c >= '0' && c <= '9')) {
             throw new IllegalArgumentException("port is not a number from 1 to 65535: " + hostPort);
         }
+
         return of(host, Integer.parseInt(port));
     }
 
@@ -106,9 +126,11 @@ public final class NodeAddress {
         if (this == o) {
             return true;
         }
+
         if (!(o instanceof NodeAddress)) {
             return false;
         }
+
         NodeAddress other = (NodeAddress) o;
         return port == other.port && host.equals(other.host);
     }

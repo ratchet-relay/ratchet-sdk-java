@@ -12,18 +12,26 @@ import org.springframework.core.type.AnnotationMetadata;
 class RatchetBootstrapConfiguration implements ImportBeanDefinitionRegistrar {
 
     @Override
-    public void registerBeanDefinitions(AnnotationMetadata importingClassMetadata, BeanDefinitionRegistry registry) {
-        if (!registry.containsBeanDefinition(RatchetListenerConfigUtils.RATCHET_LISTENER_ANNOTATION_PROCESSOR_BEAN_NAME)) {
-            RootBeanDefinition processor = new RootBeanDefinition(RatchetListenerAnnotationBeanPostProcessor.class);
+    public void registerBeanDefinitions(
+            AnnotationMetadata importingClassMetadata, BeanDefinitionRegistry registry) {
+        if (!registry.containsBeanDefinition(
+                RatchetListenerConfigUtils.RATCHET_LISTENER_ANNOTATION_PROCESSOR_BEAN_NAME)) {
+            RootBeanDefinition processor =
+                    new RootBeanDefinition(RatchetListenerAnnotationBeanPostProcessor.class);
             processor.setRole(BeanDefinition.ROLE_INFRASTRUCTURE);
-            registry.registerBeanDefinition(RatchetListenerConfigUtils.RATCHET_LISTENER_ANNOTATION_PROCESSOR_BEAN_NAME,
-                processor);
+            registry.registerBeanDefinition(
+                    RatchetListenerConfigUtils.RATCHET_LISTENER_ANNOTATION_PROCESSOR_BEAN_NAME,
+                    processor);
         }
-        if (!registry.containsBeanDefinition(RatchetListenerConfigUtils.RATCHET_LISTENER_ENDPOINT_REGISTRY_BEAN_NAME)) {
-            RootBeanDefinition endpoints = new RootBeanDefinition(RatchetListenerEndpointRegistry.class);
+
+        if (!registry.containsBeanDefinition(
+                RatchetListenerConfigUtils.RATCHET_LISTENER_ENDPOINT_REGISTRY_BEAN_NAME)) {
+            RootBeanDefinition endpoints =
+                    new RootBeanDefinition(RatchetListenerEndpointRegistry.class);
             endpoints.setRole(BeanDefinition.ROLE_INFRASTRUCTURE);
-            registry.registerBeanDefinition(RatchetListenerConfigUtils.RATCHET_LISTENER_ENDPOINT_REGISTRY_BEAN_NAME,
-                endpoints);
+            registry.registerBeanDefinition(
+                    RatchetListenerConfigUtils.RATCHET_LISTENER_ENDPOINT_REGISTRY_BEAN_NAME,
+                    endpoints);
         }
     }
 }

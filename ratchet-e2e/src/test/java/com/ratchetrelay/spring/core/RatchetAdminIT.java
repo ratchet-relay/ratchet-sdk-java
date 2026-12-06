@@ -25,7 +25,8 @@ class RatchetAdminIT {
     @BeforeAll
     static void start() throws Exception {
         rrd = LocalRrd.start();
-        client = RatchetClient.builder().node(rrd.address().toString()).tls(rrd.clientTls()).build();
+        client =
+                RatchetClient.builder().node(rrd.address().toString()).tls(rrd.clientTls()).build();
     }
 
     @AfterAll
@@ -33,29 +34,37 @@ class RatchetAdminIT {
         if (client != null) {
             client.close();
         }
+
         if (rrd != null) {
             rrd.close();
         }
     }
 
     private static void startContext(RatchetTopic... topics) {
-        try (AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext()) {
+        try (AnnotationConfigApplicationContext context =
+                new AnnotationConfigApplicationContext()) {
             int i = 0;
+
             for (RatchetTopic topic : topics) {
                 context.registerBean("topic" + i++, RatchetTopic.class, () -> topic);
             }
-            context.registerBean(RatchetAdmin.class, () -> {
-                RatchetAdmin admin = new RatchetAdmin(client);
-                admin.setFailFast(true);
-                return admin;
-            });
+
+            context.registerBean(
+                    RatchetAdmin.class,
+                    () -> {
+                        RatchetAdmin admin = new RatchetAdmin(client);
+                        admin.setFailFast(true);
+                        return admin;
+                    });
             context.refresh();
         }
     }
 
     @Test
     void createsMissingTopicsAndNeverAltersExistingOnes() {
-        startContext(RatchetTopic.of("it-orders", TopicOptions.builder().partitions(2).build()), RatchetTopic.of("it-plain"));
+        startContext(
+                RatchetTopic.of("it-orders", TopicOptions.builder().partitions(2).build()),
+                RatchetTopic.of("it-plain"));
         RatchetAdmin admin = new RatchetAdmin(client);
         Map<String, TopicInfo> found = admin.describeTopics("it-orders", "it-missing", "it-plain");
         assertThat(found).containsOnlyKeys("it-orders", "it-plain");
@@ -68,19 +77,25 @@ class RatchetAdminIT {
 
     @Test
     void namesTheSettingsThatDiffer() {
-        TopicInfo info = client.admin().topics().create("it-differs", TopicOptions.builder().partitions(2).build());
+        TopicInfo info =
+                client.admin()
+                        .topics()
+                        .create("it-differs", TopicOptions.builder().partitions(2).build());
         assertThat(RatchetAdmin.differences(TopicOptions.defaults(), info)).isEmpty();
-        assertThat(RatchetAdmin.differences(TopicOptions.builder().partitions(2).build(), info)).isEmpty();
-        TopicOptions other = TopicOptions.builder()
-            .partitions(4)
-            .retention(Retention.of(Duration.ofMinutes(5)))
-            .encryption(Encryption.ON)
-            .extensions("rr_protobuf")
-            .build();
-        assertThat(RatchetAdmin.differences(other, info)).hasSize(4)
-            .anySatisfy(d -> assertThat(d).startsWith("partitions 2 (bean 4)"))
-            .anySatisfy(d -> assertThat(d).startsWith("retention "))
-            .anySatisfy(d -> assertThat(d).startsWith("encrypted false (bean ON)"))
-            .anySatisfy(d -> assertThat(d).startsWith("extensions [] (bean [rr_protobuf])"));
+        assertThat(RatchetAdmin.differences(TopicOptions.builder().partitions(2).build(), info))
+                .isEmpty();
+        TopicOptions other =
+                TopicOptions.builder()
+                        .partitions(4)
+                        .retention(Retention.of(Duration.ofMinutes(5)))
+                        .encryption(Encryption.ON)
+                        .extensions("rr_protobuf")
+                        .build();
+        assertThat(RatchetAdmin.differences(other, info))
+                .hasSize(4)
+                .anySatisfy(d -> assertThat(d).startsWith("partitions 2 (bean 4)"))
+                .anySatisfy(d -> assertThat(d).startsWith("retention "))
+                .anySatisfy(d -> assertThat(d).startsWith("encrypted false (bean ON)"))
+                .anySatisfy(d -> assertThat(d).startsWith("extensions [] (bean [rr_protobuf])"));
     }
 }

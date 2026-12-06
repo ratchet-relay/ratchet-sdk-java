@@ -36,8 +36,7 @@ public class RatchetListenerEndpointRegistry implements SmartLifecycle {
     private volatile boolean running;
 
     /** An empty registry. */
-    public RatchetListenerEndpointRegistry() {
-    }
+    public RatchetListenerEndpointRegistry() {}
 
     /**
      * Makes the container of an endpoint with a factory and keeps it. When the registry runs already,
@@ -48,25 +47,32 @@ public class RatchetListenerEndpointRegistry implements SmartLifecycle {
      * @return the container
      * @throws IllegalStateException when a container has the same id, or the factory cannot make it
      */
-    public RatchetListenerContainer registerListenerContainer(RatchetListenerEndpoint endpoint,
-        RatchetListenerContainerFactory factory) {
+    public RatchetListenerContainer registerListenerContainer(
+            RatchetListenerEndpoint endpoint, RatchetListenerContainerFactory factory) {
         Objects.requireNonNull(endpoint, "endpoint");
         Objects.requireNonNull(factory, "factory");
         DefaultRatchetListenerContainer container = factory.createListenerContainer(endpoint);
         lock.lock();
+
         try {
             String id = container.getListenerId();
+
             if (containers.containsKey(id)) {
-                throw new IllegalStateException("Two @RatchetListener containers have the id " + id
-                    + ": give one an id (or another subscription)");
+                throw new IllegalStateException(
+                        "Two @RatchetListener containers have the id "
+                                + id
+                                + ": give one an id (or another subscription)");
             }
+
             containers.put(id, container);
+
             if (running && container.isAutoStartup()) {
                 container.start();
             }
         } finally {
             lock.unlock();
         }
+
         return container;
     }
 
@@ -78,6 +84,7 @@ public class RatchetListenerEndpointRegistry implements SmartLifecycle {
      */
     public Optional<RatchetListenerContainer> getListenerContainer(String id) {
         lock.lock();
+
         try {
             return Optional.ofNullable(containers.get(id));
         } finally {
@@ -92,6 +99,7 @@ public class RatchetListenerEndpointRegistry implements SmartLifecycle {
      */
     public Collection<RatchetListenerContainer> getListenerContainers() {
         lock.lock();
+
         try {
             return List.copyOf(containers.values());
         } finally {
@@ -106,6 +114,7 @@ public class RatchetListenerEndpointRegistry implements SmartLifecycle {
      */
     public Set<String> getListenerContainerIds() {
         lock.lock();
+
         try {
             return new LinkedHashSet<>(containers.keySet());
         } finally {
@@ -117,8 +126,10 @@ public class RatchetListenerEndpointRegistry implements SmartLifecycle {
     @Override
     public void start() {
         lock.lock();
+
         try {
             running = true;
+
             for (RatchetListenerContainer container : containers.values()) {
                 if (autoStartup(container)) {
                     container.start();
@@ -134,20 +145,27 @@ public class RatchetListenerEndpointRegistry implements SmartLifecycle {
     public void stop() {
         List<RatchetListenerContainer> toStop;
         lock.lock();
+
         try {
             running = false;
             toStop = new ArrayList<>(containers.values());
         } finally {
             lock.unlock();
         }
+
         List<Thread> threads = new ArrayList<>();
+
         for (RatchetListenerContainer container : toStop) {
             if (container.isRunning()) {
-                Thread thread = new Thread(() -> stopQuietly(container), "ratchet-stop-" + container.getListenerId());
+                Thread thread =
+                        new Thread(
+                                () -> stopQuietly(container),
+                                "ratchet-stop-" + container.getListenerId());
                 thread.start();
                 threads.add(thread);
             }
         }
+
         for (Thread thread : threads) {
             try {
                 thread.join();
@@ -178,6 +196,6 @@ public class RatchetListenerEndpointRegistry implements SmartLifecycle {
 
     private static boolean autoStartup(RatchetListenerContainer container) {
         return !(container instanceof DefaultRatchetListenerContainer)
-            || ((DefaultRatchetListenerContainer) container).isAutoStartup();
+                || ((DefaultRatchetListenerContainer) container).isAutoStartup();
     }
 }

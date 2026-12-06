@@ -27,7 +27,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * reply throws a {@code ConnectionException}: the outcome is unknown.
  */
 public class RatchetTransactionManager extends AbstractPlatformTransactionManager
-    implements ResourceTransactionManager {
+        implements ResourceTransactionManager {
 
     private static final long serialVersionUID = 1L;
 
@@ -64,7 +64,9 @@ public class RatchetTransactionManager extends AbstractPlatformTransactionManage
     @Override
     protected Object doGetTransaction() {
         TransactionObject transaction = new TransactionObject();
-        transaction.holder = (RatchetResourceHolder) TransactionSynchronizationManager.getResource(sessionFactory);
+        transaction.holder =
+                (RatchetResourceHolder)
+                        TransactionSynchronizationManager.getResource(sessionFactory);
         return transaction;
     }
 
@@ -76,15 +78,19 @@ public class RatchetTransactionManager extends AbstractPlatformTransactionManage
     @Override
     protected void doBegin(Object transaction, TransactionDefinition definition) {
         if (definition.getIsolationLevel() != TransactionDefinition.ISOLATION_DEFAULT) {
-            throw new InvalidIsolationLevelException("Ratchet transactions take only the default isolation level");
+            throw new InvalidIsolationLevelException(
+                    "Ratchet transactions take only the default isolation level");
         }
+
         Session session = sessionFactory.createSession();
+
         try {
             session.begin();
         } catch (RuntimeException e) {
             session.close();
             throw e;
         }
+
         RatchetResourceHolder holder = new RatchetResourceHolder(session);
         holder.setSynchronizedWithTransaction(true);
         TransactionSynchronizationManager.bindResource(sessionFactory, holder);

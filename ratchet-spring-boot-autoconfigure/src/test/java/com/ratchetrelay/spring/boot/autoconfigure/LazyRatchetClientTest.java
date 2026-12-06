@@ -27,20 +27,26 @@ class LazyRatchetClientTest {
         AtomicInteger tries = new AtomicInteger();
         FakeClient fake = new FakeClient();
         ConnectionException down = new ConnectionException("refused");
-        LazyRatchetClient client = new LazyRatchetClient(() -> {
-            if (tries.incrementAndGet() < 3) {
-                throw down;
-            }
-            return fake.client();
-        }, "a:1");
+        LazyRatchetClient client =
+                new LazyRatchetClient(
+                        () -> {
+                            if (tries.incrementAndGet() < 3) {
+                                throw down;
+                            }
+
+                            return fake.client();
+                        },
+                        "a:1");
 
         client.connectAtStart(false);
         assertThat(client.isConnected()).isFalse();
         assertThat(tries).hasValue(1);
 
         // Within the second: the last failure, without a try.
-        assertThatThrownBy(client::admin).isInstanceOf(ConnectionException.class)
-            .hasMessageContaining("the last try failed: refused").hasCause(down);
+        assertThatThrownBy(client::admin)
+                .isInstanceOf(ConnectionException.class)
+                .hasMessageContaining("the last try failed: refused")
+                .hasCause(down);
         assertThat(tries).hasValue(1);
 
         Thread.sleep(1100);
@@ -57,9 +63,12 @@ class LazyRatchetClientTest {
 
     @Test
     void aTlsFailureDoesNotStopTheStartEither() {
-        LazyRatchetClient client = new LazyRatchetClient(() -> {
-            throw new TlsException("refused the client certificate");
-        }, "a:1");
+        LazyRatchetClient client =
+                new LazyRatchetClient(
+                        () -> {
+                            throw new TlsException("refused the client certificate");
+                        },
+                        "a:1");
         client.connectAtStart(false);
         assertThat(client.isConnected()).isFalse();
     }
@@ -67,41 +76,58 @@ class LazyRatchetClientTest {
     @Test
     void failFastThrowsTheConnectFailure() {
         ConnectionException down = new ConnectionException("refused");
-        LazyRatchetClient client = new LazyRatchetClient(() -> {
-            throw down;
-        }, "a:1");
+        LazyRatchetClient client =
+                new LazyRatchetClient(
+                        () -> {
+                            throw down;
+                        },
+                        "a:1");
         assertThatThrownBy(() -> client.connectAtStart(true)).isSameAs(down);
     }
 
     @Test
     void anyOtherFailureStopsTheStart() {
-        LazyRatchetClient client = new LazyRatchetClient(() -> {
-            throw new IllegalArgumentException("bad");
-        }, "a:1");
-        assertThatThrownBy(() -> client.connectAtStart(false)).isInstanceOf(IllegalArgumentException.class);
+        LazyRatchetClient client =
+                new LazyRatchetClient(
+                        () -> {
+                            throw new IllegalArgumentException("bad");
+                        },
+                        "a:1");
+        assertThatThrownBy(() -> client.connectAtStart(false))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
     void closeClosesTheConnectedClientAndEndsTheTries() {
         AtomicInteger closes = new AtomicInteger();
         FakeClient fake = new FakeClient();
-        RatchetClient counting = (RatchetClient) java.lang.reflect.Proxy.newProxyInstance(getClass().getClassLoader(),
-            new Class<?>[] { RatchetClient.class }, (self, method, args) -> {
-                if (method.getName().equals("close")) {
-                    closes.incrementAndGet();
-                    return null;
-                }
-                return method.invoke(fake.client(), args);
-            });
+        RatchetClient counting =
+                (RatchetClient)
+                        java.lang.reflect.Proxy.newProxyInstance(
+                                getClass().getClassLoader(),
+                                new Class<?>[] {RatchetClient.class},
+                                (self, method, args) -> {
+                                    if (method.getName().equals("close")) {
+                                        closes.incrementAndGet();
+                                        return null;
+                                    }
+
+                                    return method.invoke(fake.client(), args);
+                                });
         LazyRatchetClient client = new LazyRatchetClient(() -> counting, "a:1");
         client.connectAtStart(false);
         client.close();
         assertThat(closes).hasValue(1);
 
-        LazyRatchetClient never = new LazyRatchetClient(() -> {
-            throw new ConnectionException("down");
-        }, "a:1");
+        LazyRatchetClient never =
+                new LazyRatchetClient(
+                        () -> {
+                            throw new ConnectionException("down");
+                        },
+                        "a:1");
         never.close();
-        assertThatThrownBy(never::admin).isInstanceOf(IllegalStateException.class).hasMessageContaining("closed");
+        assertThatThrownBy(never::admin)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("closed");
     }
 }

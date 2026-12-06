@@ -21,11 +21,13 @@ public final class NodeRow {
     public static final int STATE_OK = 0;
     public static final int STATE_DEGRADED = 1;
     public static final int STATE_UNHEALTHY = 2;
+
     /** The state of a node with no recent report. */
     public static final int STATE_UNKNOWN = 255;
 
     /** Reason bits of a health report. */
     public static final long REASON_EXTENSION_MISSING = 1;
+
     public static final long REASON_APPLY_STOPPED = 2;
 
     /** The age of a node with no report. */
@@ -66,22 +68,34 @@ public final class NodeRow {
         if (body.length - at < FIXED) {
             throw FrameCodec.corrupt(frame + " with a short member row");
         }
+
         int flags = body[at + 4] & 0xFF;
         int state = body[at + 5] & 0xFF;
         int hostLength = body[at + 16] & 0xFF;
-        if ((flags & ~FLAGS) != 0 || (state > STATE_UNHEALTHY && state != STATE_UNKNOWN)
-            || hostLength > Protocol.HOST_MAX || body.length - at - FIXED < hostLength) {
-            throw FrameCodec.corrupt(frame + " with a member row of flags " + flags + ", state " + state
-                + " and a host of " + hostLength + " bytes");
+
+        if ((flags & ~FLAGS) != 0
+                || (state > STATE_UNHEALTHY && state != STATE_UNKNOWN)
+                || hostLength > Protocol.HOST_MAX
+                || body.length - at - FIXED < hostLength) {
+            throw FrameCodec.corrupt(
+                    frame
+                            + " with a member row of flags "
+                            + flags
+                            + ", state "
+                            + state
+                            + " and a host of "
+                            + hostLength
+                            + " bytes");
         }
+
         return new NodeRow(
-            LittleEndian.getInt(body, at),
-            flags,
-            state,
-            LittleEndian.getShort(body, at + 6),
-            LittleEndian.getUnsignedInt(body, at + 8),
-            LittleEndian.getUnsignedInt(body, at + 12),
-            Names.text(body, at + FIXED, hostLength));
+                LittleEndian.getInt(body, at),
+                flags,
+                state,
+                LittleEndian.getShort(body, at + 6),
+                LittleEndian.getUnsignedInt(body, at + 8),
+                LittleEndian.getUnsignedInt(body, at + 12),
+                Names.text(body, at + FIXED, hostLength));
     }
 
     /**

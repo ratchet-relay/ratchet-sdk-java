@@ -2,7 +2,6 @@ package com.ratchetrelay.client.cluster;
 
 import com.ratchetrelay.client.internal.impl.Values;
 import com.ratchetrelay.client.internal.protocol.SettingsBlock;
-
 import java.util.Objects;
 
 /**
@@ -16,15 +15,20 @@ public final class ClusterSettings {
         Values.registerClusterSettings(ClusterSettings::new);
     }
 
-    private static final ClusterSettings DEFAULTS = new ClusterSettings(SettingsBlock.MAX_FRAME_BYTES_DEFAULT,
-        SettingsBlock.MAX_INFLIGHT_APPENDS_DEFAULT, SettingsBlock.MIN_VOTERS_DEFAULT, SettingsBlock.MAX_GROUPS_DEFAULT);
+    private static final ClusterSettings DEFAULTS =
+            new ClusterSettings(
+                    SettingsBlock.MAX_FRAME_BYTES_DEFAULT,
+                    SettingsBlock.MAX_INFLIGHT_APPENDS_DEFAULT,
+                    SettingsBlock.MIN_VOTERS_DEFAULT,
+                    SettingsBlock.MAX_GROUPS_DEFAULT);
 
     private final long maxFrameBytes;
     private final int maxInflightAppends;
     private final int minVoters;
     private final int maxGroups;
 
-    private ClusterSettings(long maxFrameBytes, int maxInflightAppends, int minVoters, int maxGroups) {
+    private ClusterSettings(
+            long maxFrameBytes, int maxInflightAppends, int minVoters, int maxGroups) {
         this.maxFrameBytes = maxFrameBytes;
         this.maxInflightAppends = maxInflightAppends;
         this.minVoters = minVoters;
@@ -99,12 +103,16 @@ public final class ClusterSettings {
         if (this == o) {
             return true;
         }
+
         if (!(o instanceof ClusterSettings)) {
             return false;
         }
+
         ClusterSettings other = (ClusterSettings) o;
-        return maxFrameBytes == other.maxFrameBytes && maxInflightAppends == other.maxInflightAppends
-            && minVoters == other.minVoters && maxGroups == other.maxGroups;
+        return maxFrameBytes == other.maxFrameBytes
+                && maxInflightAppends == other.maxInflightAppends
+                && minVoters == other.minVoters
+                && maxGroups == other.maxGroups;
     }
 
     @Override
@@ -114,8 +122,15 @@ public final class ClusterSettings {
 
     @Override
     public String toString() {
-        return "ClusterSettings{maxFrameBytes=" + maxFrameBytes + ", maxInflightAppends=" + maxInflightAppends
-            + ", minVoters=" + minVoters + ", maxGroups=" + maxGroups + "}";
+        return "ClusterSettings{maxFrameBytes="
+                + maxFrameBytes
+                + ", maxInflightAppends="
+                + maxInflightAppends
+                + ", minVoters="
+                + minVoters
+                + ", maxGroups="
+                + maxGroups
+                + "}";
     }
 
     /**
@@ -144,8 +159,12 @@ public final class ClusterSettings {
          * @throws IllegalArgumentException when out of range
          */
         public Builder maxFrameBytes(long bytes) {
-            this.maxFrameBytes = check("maxFrameBytes", bytes, SettingsBlock.MAX_FRAME_BYTES_MIN,
-                SettingsBlock.MAX_FRAME_BYTES_MAX);
+            this.maxFrameBytes =
+                    check(
+                            "maxFrameBytes",
+                            bytes,
+                            SettingsBlock.MAX_FRAME_BYTES_MIN,
+                            SettingsBlock.MAX_FRAME_BYTES_MAX);
             return this;
         }
 
@@ -157,8 +176,13 @@ public final class ClusterSettings {
          * @throws IllegalArgumentException when out of range
          */
         public Builder maxInflightAppends(int count) {
-            this.maxInflightAppends = (int) check("maxInflightAppends", count, SettingsBlock.MAX_INFLIGHT_APPENDS_MIN,
-                SettingsBlock.MAX_INFLIGHT_APPENDS_MAX);
+            this.maxInflightAppends =
+                    (int)
+                            check(
+                                    "maxInflightAppends",
+                                    count,
+                                    SettingsBlock.MAX_INFLIGHT_APPENDS_MIN,
+                                    SettingsBlock.MAX_INFLIGHT_APPENDS_MAX);
             return this;
         }
 
@@ -170,7 +194,13 @@ public final class ClusterSettings {
          * @throws IllegalArgumentException when out of range
          */
         public Builder minVoters(int count) {
-            this.minVoters = (int) check("minVoters", count, SettingsBlock.MIN_VOTERS_MIN, SettingsBlock.MIN_VOTERS_MAX);
+            this.minVoters =
+                    (int)
+                            check(
+                                    "minVoters",
+                                    count,
+                                    SettingsBlock.MIN_VOTERS_MIN,
+                                    SettingsBlock.MIN_VOTERS_MAX);
             return this;
         }
 
@@ -182,7 +212,13 @@ public final class ClusterSettings {
          * @throws IllegalArgumentException when out of range
          */
         public Builder maxGroups(int count) {
-            this.maxGroups = (int) check("maxGroups", count, SettingsBlock.MAX_GROUPS_MIN, SettingsBlock.MAX_GROUPS_MAX);
+            this.maxGroups =
+                    (int)
+                            check(
+                                    "maxGroups",
+                                    count,
+                                    SettingsBlock.MAX_GROUPS_MIN,
+                                    SettingsBlock.MAX_GROUPS_MAX);
             return this;
         }
 
@@ -197,8 +233,10 @@ public final class ClusterSettings {
 
         private static long check(String name, long value, long min, long max) {
             if (value < min || value > max) {
-                throw new IllegalArgumentException(name + " must be " + min + " to " + max + ": " + value);
+                throw new IllegalArgumentException(
+                        name + " must be " + min + " to " + max + ": " + value);
             }
+
             return value;
         }
     }

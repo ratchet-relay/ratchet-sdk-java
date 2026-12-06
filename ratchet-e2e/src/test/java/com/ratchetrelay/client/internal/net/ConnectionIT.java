@@ -11,12 +11,9 @@ import com.ratchetrelay.client.exception.TlsException;
 import com.ratchetrelay.client.internal.protocol.ServerHello;
 import com.ratchetrelay.e2e.RequiresRrd;
 import com.ratchetrelay.test.LocalRrd;
-
 import java.time.Duration;
 import java.util.concurrent.atomic.AtomicReference;
-
 import javax.net.ssl.SSLContext;
-
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -34,12 +31,24 @@ class ConnectionIT {
 
     @BeforeAll
     static void start() throws Exception {
-        rrd = LocalRrd.start(LocalRrd.settings(
-            "server", "client_keepalive_ms", "1000",
-            "transactions", "txn_timeout_ms", "4321",
-            "transactions", "txn_max_messages", "1234",
-            "transactions", "txn_max_bytes", "2MB",
-            "topic_defaults", "max_message_bytes", "512KB"));
+        rrd =
+                LocalRrd.start(
+                        LocalRrd.settings(
+                                "server",
+                                "client_keepalive_ms",
+                                "1000",
+                                "transactions",
+                                "txn_timeout_ms",
+                                "4321",
+                                "transactions",
+                                "txn_max_messages",
+                                "1234",
+                                "transactions",
+                                "txn_max_bytes",
+                                "2MB",
+                                "topic_defaults",
+                                "max_message_bytes",
+                                "512KB"));
     }
 
     @AfterAll
@@ -55,8 +64,7 @@ class ConnectionIT {
         volatile boolean closed;
 
         @Override
-        public void onFrame(Connection connection, int type, byte[] body) {
-        }
+        public void onFrame(Connection connection, int type, byte[] body) {}
 
         @Override
         public void onClosed(Connection connection, RatchetException why) {
@@ -71,7 +79,9 @@ class ConnectionIT {
 
     @Test
     void helloCarriesTheServerSettings() {
-        try (Connection c = Connection.open(rrd.address(), client(), ServerIdentity.anyNode(), TIMEOUT, new Closes())) {
+        try (Connection c =
+                Connection.open(
+                        rrd.address(), client(), ServerIdentity.anyNode(), TIMEOUT, new Closes())) {
             ServerHello h = c.serverHello();
             assertEquals(1, h.version());
             assertEquals(4321L, h.transactionTimeoutMillis());
@@ -87,31 +97,58 @@ class ConnectionIT {
     @Test
     void staysOpenThroughServerKeepalive() throws Exception {
         Closes closes = new Closes();
-        try (Connection c = Connection.open(rrd.address(), client(), ServerIdentity.anyNode(), TIMEOUT, closes)) {
+
+        try (Connection c =
+                Connection.open(
+                        rrd.address(), client(), ServerIdentity.anyNode(), TIMEOUT, closes)) {
             Thread.sleep(5000);
             assertTrue(c.isOpen(), () -> "closed: " + closes.cause.get());
             c.ping(TIMEOUT);
         }
+
         assertNull(closes.cause.get());
     }
 
     @Test
     void exactIdentityMatches() {
-        Connection.open(rrd.address(), client(), ServerIdentity.pattern(rrd.nodeId()), TIMEOUT, new Closes()).close();
+        Connection.open(
+                        rrd.address(),
+                        client(),
+                        ServerIdentity.pattern(rrd.nodeId()),
+                        TIMEOUT,
+                        new Closes())
+                .close();
     }
 
     @Test
     void otherIdentityIsRefused() {
-        TlsException e = assertThrows(TlsException.class, () -> Connection.open(rrd.address(), client(),
-            ServerIdentity.pattern("spiffe://example.org/node/10.9.9.9:1"), TIMEOUT, new Closes()));
+        TlsException e =
+                assertThrows(
+                        TlsException.class,
+                        () ->
+                                Connection.open(
+                                        rrd.address(),
+                                        client(),
+                                        ServerIdentity.pattern(
+                                                "spiffe://example.org/node/10.9.9.9:1"),
+                                        TIMEOUT,
+                                        new Closes()));
         assertTrue(e.getMessage().contains(rrd.nodeId()), e.getMessage());
     }
 
     @Test
     void untrustedClientCertificateIsRefused() {
         SSLContext stranger = TlsConfigAccess.sslContext(rrd.strangerTls());
-        TlsException e = assertThrows(TlsException.class,
-            () -> Connection.open(rrd.address(), stranger, ServerIdentity.anyNode(), TIMEOUT, new Closes()));
+        TlsException e =
+                assertThrows(
+                        TlsException.class,
+                        () ->
+                                Connection.open(
+                                        rrd.address(),
+                                        stranger,
+                                        ServerIdentity.anyNode(),
+                                        TIMEOUT,
+                                        new Closes()));
         assertTrue(e.getMessage().contains(rrd.address().toString()), e.getMessage());
     }
 }

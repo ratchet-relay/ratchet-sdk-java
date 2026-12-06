@@ -32,7 +32,6 @@ import com.ratchetrelay.client.messaging.MessageId;
 import com.ratchetrelay.client.messaging.Session;
 import com.ratchetrelay.e2e.RequiresRrd;
 import com.ratchetrelay.test.LocalRrd;
-
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -41,7 +40,6 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -56,21 +54,24 @@ import org.junit.jupiter.api.Timeout;
 @Timeout(60)
 class ExtensionIT {
 
-    private static final String ORDER_PROTO = "syntax = \"proto3\";\n"
-        + "package shop.v1;\n"
-        + "import \"money.proto\";\n"
-        + "message Order {\n"
-        + "  string id = 1;\n"
-        + "  Money total = 2;\n"
-        + "}\n";
-    private static final String MONEY_PROTO = "syntax = \"proto3\";\n"
-        + "package shop.v1;\n"
-        + "message Money {\n"
-        + "  int64 cents = 1;\n"
-        + "}\n";
+    private static final String ORDER_PROTO =
+            "syntax = \"proto3\";\n"
+                    + "package shop.v1;\n"
+                    + "import \"money.proto\";\n"
+                    + "message Order {\n"
+                    + "  string id = 1;\n"
+                    + "  Money total = 2;\n"
+                    + "}\n";
+    private static final String MONEY_PROTO =
+            "syntax = \"proto3\";\n"
+                    + "package shop.v1;\n"
+                    + "message Money {\n"
+                    + "  int64 cents = 1;\n"
+                    + "}\n";
 
     /** An Order with id "a": field 1, wire type 2, length 1. */
     private static final byte[] VALID = {0x0A, 0x01, 'a'};
+
     /** Field 1 as a varint: the wrong wire type for a string. */
     private static final byte[] INVALID = {0x08, 0x01};
 
@@ -80,9 +81,17 @@ class ExtensionIT {
     @BeforeAll
     static void start() throws Exception {
         rrd = LocalRrd.start(LocalRrd.withProtobuf());
-        client = RatchetClient.builder().node(rrd.address().toString()).tls(rrd.clientTls()).build();
-        client.admin().acls().change(AclChange.from(client.admin().acls().list())
-            .grant(LocalRrd.CLIENT_ID, "sdk-ext.*", AclAction.PUBLISH, AclAction.CONSUME));
+        client =
+                RatchetClient.builder().node(rrd.address().toString()).tls(rrd.clientTls()).build();
+        client.admin()
+                .acls()
+                .change(
+                        AclChange.from(client.admin().acls().list())
+                                .grant(
+                                        LocalRrd.CLIENT_ID,
+                                        "sdk-ext.*",
+                                        AclAction.PUBLISH,
+                                        AclAction.CONSUME));
     }
 
     @AfterAll
@@ -90,6 +99,7 @@ class ExtensionIT {
         if (client != null) {
             client.close();
         }
+
         if (rrd != null) {
             rrd.close();
         }
@@ -116,12 +126,19 @@ class ExtensionIT {
 
     @Test
     void alterPreviewsAndAppliesAReduction() {
-        TopicInfo t = topic("alter", TopicOptions.builder().retention(Retention.of(Duration.ofDays(1))).build());
-        TopicChange change = TopicChange.from(t).retention(Retention.of(Duration.ofHours(1)))
-            .maxMessageBytes(t.maxMessageBytes() / 2);
+        TopicInfo t =
+                topic(
+                        "alter",
+                        TopicOptions.builder().retention(Retention.of(Duration.ofDays(1))).build());
+        TopicChange change =
+                TopicChange.from(t)
+                        .retention(Retention.of(Duration.ofHours(1)))
+                        .maxMessageBytes(t.maxMessageBytes() / 2);
 
         AlterImpact preview = client.admin().topics().previewAlter(change);
-        assertEquals(EnumSet.of(TopicSetting.RETENTION, TopicSetting.MAX_MESSAGE_BYTES), preview.changed());
+        assertEquals(
+                EnumSet.of(TopicSetting.RETENTION, TopicSetting.MAX_MESSAGE_BYTES),
+                preview.changed());
         assertEquals(preview.changed(), preview.reductions());
         assertEquals(Optional.of(Duration.ofDays(1)), preview.oldRetention().duration());
         assertEquals(Optional.of(Duration.ofHours(1)), preview.newRetention().duration());
@@ -139,7 +156,10 @@ class ExtensionIT {
         // The same change again was built from the old snapshot.
         assertThrows(StaleVersionException.class, () -> client.admin().topics().alter(change));
 
-        AlterImpact forever = client.admin().topics().alter(TopicChange.from(after).retention(Retention.forever()));
+        AlterImpact forever =
+                client.admin()
+                        .topics()
+                        .alter(TopicChange.from(after).retention(Retention.forever()));
         assertTrue(forever.newRetention().isForever());
         assertTrue(forever.reductions().isEmpty());
         assertTrue(client.admin().topics().get(t.name()).get().retention().isForever());
@@ -163,11 +183,15 @@ class ExtensionIT {
         assertFalse(small.value().isPresent());
         assertEquals(5L, small.valueSize());
         assertEquals(m.messageId(), small.messageId());
-        ServerException tooSmall = assertThrows(ServerException.class, () -> client.admin().topics().sample(t.name(), 1));
+        ServerException tooSmall =
+                assertThrows(
+                        ServerException.class, () -> client.admin().topics().sample(t.name(), 1));
         assertEquals(ErrorCode.LIMIT, tooSmall.errorCode());
 
-        ServerException unknown = assertThrows(ServerException.class,
-            () -> client.admin().topics().sample("sdk-ext.none"));
+        ServerException unknown =
+                assertThrows(
+                        ServerException.class,
+                        () -> client.admin().topics().sample("sdk-ext.none"));
         assertEquals(ErrorCode.UNKNOWN_TOPIC, unknown.errorCode());
     }
 
@@ -184,18 +208,23 @@ class ExtensionIT {
         ExtensionChange enable = ExtensionChange.from(t).enable("rr_protobuf");
         ExtensionImpact preview = client.admin().topics().previewExtensions(enable);
         assertEquals(1L, preview.added());
-        assertEquals(Collections.<String>emptyList(), client.admin().topics().get(name).get().extensions());
+        assertEquals(
+                Collections.<String>emptyList(),
+                client.admin().topics().get(name).get().extensions());
         ExtensionImpact impact = client.admin().topics().changeExtensions(enable);
         assertEquals(1L, impact.added());
         assertEquals(1L, impact.enabledCount());
         TopicInfo enabled = client.admin().topics().get(name).get();
         assertEquals(Collections.singletonList("rr_protobuf"), enabled.extensions());
         assertEquals(impact.extensionVersion(), enabled.extensionVersion());
-        assertThrows(StaleVersionException.class, () -> client.admin().topics().changeExtensions(enable));
+        assertThrows(
+                StaleVersionException.class,
+                () -> client.admin().topics().changeExtensions(enable));
 
         assertEquals(Collections.<SchemaVersion>emptyList(), pb.list(name));
         assertFalse(pb.show(name).isPresent());
-        RejectedException noSchema = assertThrows(RejectedException.class, () -> publish(name, VALID));
+        RejectedException noSchema =
+                assertThrows(RejectedException.class, () -> publish(name, VALID));
         assertEquals("rr_protobuf", noSchema.extension());
 
         long v1 = pb.register(name, "shop.v1.Order", files());
@@ -208,12 +237,19 @@ class ExtensionIT {
 
         publish(name, VALID);
         assertEquals(v1, client.admin().topics().sample(name).get().schemaVersion());
-        RejectedException rejected = assertThrows(RejectedException.class, () -> publish(name, INVALID));
+        RejectedException rejected =
+                assertThrows(RejectedException.class, () -> publish(name, INVALID));
         assertEquals("rr_protobuf", rejected.extension());
         assertTrue(rejected.code() > 0);
 
-        ExtensionCommandException broken = assertThrows(ExtensionCommandException.class,
-            () -> pb.register(name, "shop.v1.Order", Collections.singletonMap("order.proto", "message {")));
+        ExtensionCommandException broken =
+                assertThrows(
+                        ExtensionCommandException.class,
+                        () ->
+                                pb.register(
+                                        name,
+                                        "shop.v1.Order",
+                                        Collections.singletonMap("order.proto", "message {")));
         assertEquals(ProtobufSchemas.CODE_REFUSED, broken.code());
         assertFalse(broken.isRetryable());
 
@@ -226,24 +262,34 @@ class ExtensionIT {
         assertEquals(SchemaState.ACTIVE, versions.get(1).state());
         assertEquals(v2, pb.show(name).get().version());
 
-        ExtensionCommandException notRetired = assertThrows(ExtensionCommandException.class, () -> pb.purge(name, v1));
+        ExtensionCommandException notRetired =
+                assertThrows(ExtensionCommandException.class, () -> pb.purge(name, v1));
         assertEquals(ProtobufSchemas.CODE_REFUSED, notRetired.code());
         pb.retire(name, v1);
-        ExtensionCommandException restore = assertThrows(ExtensionCommandException.class, () -> pb.deprecate(name, v1));
+        ExtensionCommandException restore =
+                assertThrows(ExtensionCommandException.class, () -> pb.deprecate(name, v1));
         assertEquals(ProtobufSchemas.CODE_REFUSED, restore.code());
         pb.purge(name, v1);
         assertFalse(pb.show(name, v1).isPresent());
         assertEquals(SchemaState.RETIRED, pb.list(name).get(0).state());
-        ExtensionCommandException none = assertThrows(ExtensionCommandException.class, () -> pb.retire(name, 99));
+        ExtensionCommandException none =
+                assertThrows(ExtensionCommandException.class, () -> pb.retire(name, 99));
         assertEquals(ProtobufSchemas.CODE_NO_VERSION, none.code());
 
         // The generic call answers with the code instead of throwing.
-        ExtensionReply reply = client.admin().extensions().call("rr_protobuf", "show", name, new byte[] {99, 0, 0, 0});
+        ExtensionReply reply =
+                client.admin()
+                        .extensions()
+                        .call("rr_protobuf", "show", name, new byte[] {99, 0, 0, 0});
         assertEquals(ProtobufSchemas.CODE_NO_VERSION, reply.code());
         assertFalse(reply.text().isEmpty());
 
-        ExtensionImpact off = client.admin().topics().changeExtensions(
-            ExtensionChange.from(client.admin().topics().get(name).get()).disable("rr_protobuf"));
+        ExtensionImpact off =
+                client.admin()
+                        .topics()
+                        .changeExtensions(
+                                ExtensionChange.from(client.admin().topics().get(name).get())
+                                        .disable("rr_protobuf"));
         assertEquals(1L, off.removed());
         assertEquals(0L, off.enabledCount());
         publish(name, INVALID);

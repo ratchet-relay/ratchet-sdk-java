@@ -25,16 +25,22 @@ public interface ProtobufSchemas {
 
     /** The request did not decode. */
     long CODE_BAD_REQUEST = 1;
+
     /** No such version. */
     long CODE_NO_VERSION = 2;
+
     /** The schema does not compile or breaks a compatibility rule, or the state forbids the change. */
     long CODE_REFUSED = 3;
+
     /** Another change came first: retryable. */
     long CODE_CONFLICT = 4;
+
     /** Over a limit: at most 16 versions that are not retired, 32 files and 256 KiB of text a version. */
     long CODE_LIMIT = 5;
+
     /** The server failed. */
     long CODE_INTERNAL = 6;
+
     /** The node lost the leadership during the call: retryable. */
     long CODE_NOT_LEADER = 7;
 

@@ -9,7 +9,6 @@ import com.ratchetrelay.client.messaging.Session;
 import com.ratchetrelay.client.messaging.SubscribeOptions;
 import com.ratchetrelay.client.messaging.Subscription;
 import com.ratchetrelay.client.messaging.TransactionId;
-
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -171,8 +170,7 @@ public interface RatchetClient extends AutoCloseable {
         private Duration requestTimeout = DEFAULT_REQUEST_TIMEOUT;
         private int maxRedirects = DEFAULT_MAX_REDIRECTS;
 
-        private Builder() {
-        }
+        private Builder() {}
 
         /**
          * Adds a node to connect to. Any node can answer: redirects find the right one. More than one
@@ -268,8 +266,10 @@ public interface RatchetClient extends AutoCloseable {
          */
         public Builder maxRedirects(int maxRedirects) {
             if (maxRedirects < 0) {
-                throw new IllegalArgumentException("maxRedirects must be 0 or more: " + maxRedirects);
+                throw new IllegalArgumentException(
+                        "maxRedirects must be 0 or more: " + maxRedirects);
             }
+
             this.maxRedirects = maxRedirects;
             return this;
         }
@@ -288,18 +288,28 @@ public interface RatchetClient extends AutoCloseable {
             if (nodes.isEmpty()) {
                 throw new IllegalStateException("no node: call node(\"host:port\") at least once");
             }
+
             if (tls == null) {
                 throw new IllegalStateException("no TLS configuration: call tls(TlsConfig)");
             }
-            return ClientImpl.connect(new ArrayList<>(nodes), tls.sslContext(), serverIdentity, addressResolver,
-                connectTimeout, requestTimeout, maxRedirects);
+
+            return ClientImpl.connect(
+                    new ArrayList<>(nodes),
+                    tls.sslContext(),
+                    serverIdentity,
+                    addressResolver,
+                    connectTimeout,
+                    requestTimeout,
+                    maxRedirects);
         }
 
         private static Duration positive(Duration d, String name) {
             Objects.requireNonNull(d, name);
+
             if (d.isNegative() || d.isZero()) {
                 throw new IllegalArgumentException(name + " must be positive: " + d);
             }
+
             return d;
         }
     }

@@ -30,15 +30,14 @@ import com.ratchetrelay.client.internal.net.TestTls;
 import com.ratchetrelay.client.internal.protocol.ErrorFrame;
 import com.ratchetrelay.client.internal.protocol.ExtCommand;
 import com.ratchetrelay.client.internal.protocol.FrameType;
-import com.ratchetrelay.client.internal.protocol.Protocol;
 import com.ratchetrelay.client.internal.protocol.ProtobufBodies;
+import com.ratchetrelay.client.internal.protocol.Protocol;
 import com.ratchetrelay.client.internal.protocol.Sample;
 import com.ratchetrelay.client.internal.protocol.ServerHello;
 import com.ratchetrelay.client.internal.protocol.TopicAlter;
 import com.ratchetrelay.client.internal.protocol.TopicExt;
 import com.ratchetrelay.client.internal.protocol.WireErrorCodes;
 import com.ratchetrelay.client.messaging.MessageId;
-
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -53,7 +52,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
@@ -64,7 +62,8 @@ import org.junit.jupiter.api.io.TempDir;
 @Timeout(30)
 class ExtensionAdminTest {
 
-    private static final ServerHello HELLO = new ServerHello(1, 0, 9L, 1048576L, 8454144L, 0xFFFFFFFFL, 1000L, 30000L);
+    private static final ServerHello HELLO =
+            new ServerHello(1, 0, 9L, 1048576L, 8454144L, 0xFFFFFFFFL, 1000L, 30000L);
     private static final TopicInfo ORDERS = TestValues.topic("orders", 4, 2);
 
     private static FakeServer server(FakeServer.Script script) throws IOException {
@@ -72,9 +71,14 @@ class ExtensionAdminTest {
     }
 
     private static RatchetClient client(FakeServer server) {
-        return RatchetClient.builder().node(server.address().toString())
-            .tls(TlsConfig.fromPem(TestTls.file("client.pem"), TestTls.file("client.key"), TestTls.file("nodes-ca.pem")))
-            .build();
+        return RatchetClient.builder()
+                .node(server.address().toString())
+                .tls(
+                        TlsConfig.fromPem(
+                                TestTls.file("client.pem"),
+                                TestTls.file("client.key"),
+                                TestTls.file("nodes-ca.pem")))
+                .build();
     }
 
     private static void hello(FakeServer.Peer p) throws IOException {
@@ -97,8 +101,9 @@ class ExtensionAdminTest {
     }
 
     /** Answers one rr_protobuf op, checking its name and body. */
-    private static void op(FakeServer.Peer p, String op, byte[] body, long code, String text, byte[] reply)
-        throws IOException {
+    private static void op(
+            FakeServer.Peer p, String op, byte[] body, long code, String text, byte[] reply)
+            throws IOException {
         ExtCommand.Request r = ExtCommand.decodeRequest(expect(p, FrameType.EXT_COMMAND).body);
         assertEquals("rr_protobuf", r.extension());
         assertEquals(op, r.op());
@@ -109,42 +114,111 @@ class ExtensionAdminTest {
 
     @Test
     void alterSendsTheChangeAndReadsTheImpact() throws Exception {
-        try (FakeServer server = server(p -> {
-                 hello(p);
-                 FakeServer.Peer.Frame f = expect(p, FrameType.TOPIC_ALTER);
-                 ByteBuffer b = le(f.body);
-                 assertEquals(2, b.getShort(4)); // CONFIRM_REDUCTION, no dry run
-                 assertEquals(TopicAlter.RETENTION | TopicAlter.SEGMENT, b.getInt(8));
-                 assertEquals(4, b.getInt(12));
-                 assertEquals(0, b.getInt(16));
-                 assertEquals(1L << 20, b.getLong(20));
-                 assertEquals(Duration.ofHours(1).toMillis(), b.getLong(28));
-                 assertEquals("orders", new String(f.body, 36, f.body.length - 36, StandardCharsets.US_ASCII));
-                 p.send(FrameType.TOPIC_ALTER_OK, new TopicAlter(Protocol.requestId(f.body), false, 9, 3, 5,
-                     TopicAlter.RETENTION | TopicAlter.SEGMENT, TopicAlter.RETENTION | TopicAlter.SEGMENT, 0,
-                     Duration.ofHours(1).toMillis(), 1048576, 1048576, 64L << 20, 1L << 20, 2, 4096, 77).encode());
+        try (FakeServer server =
+                        server(p -> {
+                            hello(p);
+                            FakeServer.Peer.Frame f = expect(p, FrameType.TOPIC_ALTER);
+                            ByteBuffer b = le(f.body);
+                            assertEquals(2, b.getShort(4)); // CONFIRM_REDUCTION, no dry run
+                            assertEquals(TopicAlter.RETENTION | TopicAlter.SEGMENT, b.getInt(8));
+                            assertEquals(4, b.getInt(12));
+                            assertEquals(0, b.getInt(16));
+                            assertEquals(1L << 20, b.getLong(20));
+                            assertEquals(Duration.ofHours(1).toMillis(), b.getLong(28));
+                            assertEquals(
+                                    "orders",
+                                    new String(
+                                            f.body,
+                                            36,
+                                            f.body.length - 36,
+                                            StandardCharsets.US_ASCII));
+                            p.send(
+                                    FrameType.TOPIC_ALTER_OK,
+                                    new TopicAlter(
+                                                    Protocol.requestId(f.body),
+                                                    false,
+                                                    9,
+                                                    3,
+                                                    5,
+                                                    TopicAlter.RETENTION | TopicAlter.SEGMENT,
+                                                    TopicAlter.RETENTION | TopicAlter.SEGMENT,
+                                                    0,
+                                                    Duration.ofHours(1).toMillis(),
+                                                    1048576,
+                                                    1048576,
+                                                    64L << 20,
+                                                    1L << 20,
+                                                    2,
+                                                    4096,
+                                                    77)
+                                            .encode());
 
-                 FakeServer.Peer.Frame dry = expect(p, FrameType.TOPIC_ALTER);
-                 assertEquals(3, le(dry.body).getShort(4)); // DRY_RUN | CONFIRM_REDUCTION
-                 assertEquals(0L, le(dry.body).getLong(28)); // for ever
-                 p.send(FrameType.TOPIC_ALTER_OK, new TopicAlter(Protocol.requestId(dry.body), true, 0, 3, 4, 0, 0, 0,
-                     0, 1048576, 1048576, 64L << 20, 64L << 20, 0, 0, 0).encode());
+                            FakeServer.Peer.Frame dry = expect(p, FrameType.TOPIC_ALTER);
+                            assertEquals(
+                                    3, le(dry.body).getShort(4)); // DRY_RUN | CONFIRM_REDUCTION
+                            assertEquals(0L, le(dry.body).getLong(28)); // for ever
+                            p.send(
+                                    FrameType.TOPIC_ALTER_OK,
+                                    new TopicAlter(
+                                                    Protocol.requestId(dry.body),
+                                                    true,
+                                                    0,
+                                                    3,
+                                                    4,
+                                                    0,
+                                                    0,
+                                                    0,
+                                                    0,
+                                                    1048576,
+                                                    1048576,
+                                                    64L << 20,
+                                                    64L << 20,
+                                                    0,
+                                                    0,
+                                                    0)
+                                            .encode());
 
-                 p.send(FrameType.ERROR, error(Protocol.requestId(expect(p, FrameType.TOPIC_ALTER).body),
-                     ErrorCode.TOPIC_VERSION));
+                            p.send(
+                                    FrameType.ERROR,
+                                    error(
+                                            Protocol.requestId(
+                                                    expect(p, FrameType.TOPIC_ALTER).body),
+                                            ErrorCode.TOPIC_VERSION));
 
-                 // A dry-run reply to a real change is a protocol error.
-                 FakeServer.Peer.Frame wrong = expect(p, FrameType.TOPIC_ALTER);
-                 p.send(FrameType.TOPIC_ALTER_OK, new TopicAlter(Protocol.requestId(wrong.body), true, 0, 3, 4, 0, 0, 0,
-                     0, 1, 1, 1, 1, 0, 0, 0).encode());
-             });
-             RatchetClient client = client(server)) {
-            TopicChange change = TopicChange.from(ORDERS).retention(Retention.of(Duration.ofHours(1)))
-                .segmentBytes(1L << 20);
+                            // A dry-run reply to a real change is a protocol error.
+                            FakeServer.Peer.Frame wrong = expect(p, FrameType.TOPIC_ALTER);
+                            p.send(
+                                    FrameType.TOPIC_ALTER_OK,
+                                    new TopicAlter(
+                                                    Protocol.requestId(wrong.body),
+                                                    true,
+                                                    0,
+                                                    3,
+                                                    4,
+                                                    0,
+                                                    0,
+                                                    0,
+                                                    0,
+                                                    1,
+                                                    1,
+                                                    1,
+                                                    1,
+                                                    0,
+                                                    0,
+                                                    0)
+                                            .encode());
+                        });
+                RatchetClient client = client(server)) {
+            TopicChange change =
+                    TopicChange.from(ORDERS)
+                            .retention(Retention.of(Duration.ofHours(1)))
+                            .segmentBytes(1L << 20);
             AlterImpact impact = client.admin().topics().alter(change);
             assertEquals(3L, impact.topicId());
             assertEquals(5L, impact.settingsVersion());
-            assertEquals(EnumSet.of(TopicSetting.RETENTION, TopicSetting.SEGMENT_BYTES), impact.changed());
+            assertEquals(
+                    EnumSet.of(TopicSetting.RETENTION, TopicSetting.SEGMENT_BYTES),
+                    impact.changed());
             assertEquals(impact.changed(), impact.reductions());
             assertTrue(impact.oldRetention().isForever());
             assertEquals(Optional.of(Duration.ofHours(1)), impact.newRetention().duration());
@@ -154,38 +228,75 @@ class ExtensionAdminTest {
             assertEquals(4096L, impact.removedBytes());
             assertEquals(77L, impact.removedMessages());
 
-            AlterImpact preview = client.admin().topics().previewAlter(TopicChange.from(ORDERS).retention(Retention.forever()));
+            AlterImpact preview =
+                    client.admin()
+                            .topics()
+                            .previewAlter(TopicChange.from(ORDERS).retention(Retention.forever()));
             assertTrue(preview.changed().isEmpty());
 
             assertThrows(StaleVersionException.class, () -> client.admin().topics().alter(change));
             assertThrows(ConnectionException.class, () -> client.admin().topics().alter(change));
-            assertThrows(IllegalArgumentException.class, () -> client.admin().topics().alter(TopicChange.from(ORDERS)));
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> client.admin().topics().alter(TopicChange.from(ORDERS)));
         }
     }
 
     @Test
     void extensionChangeSendsTheNamesAndReadsTheImpact() throws Exception {
-        try (FakeServer server = server(p -> {
-                 hello(p);
-                 FakeServer.Peer.Frame f = expect(p, FrameType.TOPIC_EXT);
-                 ByteBuffer b = le(f.body);
-                 assertEquals(0, b.getShort(4));
-                 assertEquals(2, b.getInt(8));
-                 assertEquals(1, f.body[12]);
-                 assertEquals(1, f.body[13]);
-                 assertEquals("orders\u000brr_protobuf\u0003old",
-                     new String(f.body, 16, f.body.length - 16, StandardCharsets.US_ASCII));
-                 p.send(FrameType.TOPIC_EXT_OK, new TopicExt(Protocol.requestId(f.body), false, 12, 3, 3, 1, 1, 1).encode());
+        try (FakeServer server =
+                        server(p -> {
+                            hello(p);
+                            FakeServer.Peer.Frame f = expect(p, FrameType.TOPIC_EXT);
+                            ByteBuffer b = le(f.body);
+                            assertEquals(0, b.getShort(4));
+                            assertEquals(2, b.getInt(8));
+                            assertEquals(1, f.body[12]);
+                            assertEquals(1, f.body[13]);
+                            assertEquals(
+                                    "orders\u000brr_protobuf\u0003old",
+                                    new String(
+                                            f.body,
+                                            16,
+                                            f.body.length - 16,
+                                            StandardCharsets.US_ASCII));
+                            p.send(
+                                    FrameType.TOPIC_EXT_OK,
+                                    new TopicExt(
+                                                    Protocol.requestId(f.body),
+                                                    false,
+                                                    12,
+                                                    3,
+                                                    3,
+                                                    1,
+                                                    1,
+                                                    1)
+                                            .encode());
 
-                 FakeServer.Peer.Frame dry = expect(p, FrameType.TOPIC_EXT);
-                 assertEquals(1, le(dry.body).getShort(4));
-                 p.send(FrameType.TOPIC_EXT_OK, new TopicExt(Protocol.requestId(dry.body), true, 0, 3, 2, 0, 0, 1).encode());
+                            FakeServer.Peer.Frame dry = expect(p, FrameType.TOPIC_EXT);
+                            assertEquals(1, le(dry.body).getShort(4));
+                            p.send(
+                                    FrameType.TOPIC_EXT_OK,
+                                    new TopicExt(
+                                                    Protocol.requestId(dry.body),
+                                                    true,
+                                                    0,
+                                                    3,
+                                                    2,
+                                                    0,
+                                                    0,
+                                                    1)
+                                            .encode());
 
-                 p.send(FrameType.ERROR, error(Protocol.requestId(expect(p, FrameType.TOPIC_EXT).body),
-                     ErrorCode.EXT_MISSING));
-             });
-             RatchetClient client = client(server)) {
-            ExtensionChange change = ExtensionChange.from(ORDERS).enable("rr_protobuf").disable("old");
+                            p.send(
+                                    FrameType.ERROR,
+                                    error(
+                                            Protocol.requestId(expect(p, FrameType.TOPIC_EXT).body),
+                                            ErrorCode.EXT_MISSING));
+                        });
+                RatchetClient client = client(server)) {
+            ExtensionChange change =
+                    ExtensionChange.from(ORDERS).enable("rr_protobuf").disable("old");
             ExtensionImpact impact = client.admin().topics().changeExtensions(change);
             assertEquals(3L, impact.topicId());
             assertEquals(3L, impact.extensionVersion());
@@ -196,38 +307,85 @@ class ExtensionAdminTest {
             ExtensionImpact preview = client.admin().topics().previewExtensions(change);
             assertEquals(2L, preview.extensionVersion());
 
-            ServerException missing = assertThrows(ServerException.class,
-                () -> client.admin().topics().changeExtensions(change));
+            ServerException missing =
+                    assertThrows(
+                            ServerException.class,
+                            () -> client.admin().topics().changeExtensions(change));
             assertEquals(ErrorCode.EXT_MISSING, missing.errorCode());
-            assertThrows(IllegalArgumentException.class,
-                () -> client.admin().topics().changeExtensions(ExtensionChange.from(ORDERS)));
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> client.admin().topics().changeExtensions(ExtensionChange.from(ORDERS)));
         }
     }
 
     @Test
     void sampleReadsAMessageAnOmittedValueAndNoMessage() throws Exception {
         byte[] id = MessageId.random().toBytes();
-        try (FakeServer server = server(p -> {
-                 hello(p);
-                 FakeServer.Peer.Frame f = expect(p, FrameType.SAMPLE);
-                 assertEquals(0, le(f.body).getInt(8));
-                 p.send(FrameType.SAMPLE_OK, new Sample(Protocol.requestId(f.body), false, 41, 1733400000123456L, 3, 2, id,
-                     new byte[] {1, 2, 3}).encode());
 
-                 FakeServer.Peer.Frame budget = expect(p, FrameType.SAMPLE);
-                 assertEquals(100, le(budget.body).getInt(8));
-                 p.send(FrameType.SAMPLE_OK, new Sample(Protocol.requestId(budget.body), true, 42, 5, 70000, 0, id,
-                     new byte[0]).encode());
+        try (FakeServer server =
+                        server(p -> {
+                            hello(p);
+                            FakeServer.Peer.Frame f = expect(p, FrameType.SAMPLE);
+                            assertEquals(0, le(f.body).getInt(8));
+                            p.send(
+                                    FrameType.SAMPLE_OK,
+                                    new Sample(
+                                                    Protocol.requestId(f.body),
+                                                    false,
+                                                    41,
+                                                    1733400000123456L,
+                                                    3,
+                                                    2,
+                                                    id,
+                                                    new byte[] {1, 2, 3})
+                                            .encode());
 
-                 FakeServer.Peer.Frame none = expect(p, FrameType.SAMPLE);
-                 p.send(FrameType.SAMPLE_OK, new Sample(Protocol.requestId(none.body), false, 0, 0, 0, 0, null, null).encode());
+                            FakeServer.Peer.Frame budget = expect(p, FrameType.SAMPLE);
+                            assertEquals(100, le(budget.body).getInt(8));
+                            p.send(
+                                    FrameType.SAMPLE_OK,
+                                    new Sample(
+                                                    Protocol.requestId(budget.body),
+                                                    true,
+                                                    42,
+                                                    5,
+                                                    70000,
+                                                    0,
+                                                    id,
+                                                    new byte[0])
+                                            .encode());
 
-                 FakeServer.Peer.Frame zero = expect(p, FrameType.SAMPLE);
-                 p.send(FrameType.SAMPLE_OK, new Sample(Protocol.requestId(zero.body), false, 1, 1, 0, 0, new byte[16],
-                     new byte[0]).encode());
-             });
-             RatchetClient client = client(server)) {
-            SampledMessage m = client.admin().topics().sample("orders").orElseThrow(AssertionError::new);
+                            FakeServer.Peer.Frame none = expect(p, FrameType.SAMPLE);
+                            p.send(
+                                    FrameType.SAMPLE_OK,
+                                    new Sample(
+                                                    Protocol.requestId(none.body),
+                                                    false,
+                                                    0,
+                                                    0,
+                                                    0,
+                                                    0,
+                                                    null,
+                                                    null)
+                                            .encode());
+
+                            FakeServer.Peer.Frame zero = expect(p, FrameType.SAMPLE);
+                            p.send(
+                                    FrameType.SAMPLE_OK,
+                                    new Sample(
+                                                    Protocol.requestId(zero.body),
+                                                    false,
+                                                    1,
+                                                    1,
+                                                    0,
+                                                    0,
+                                                    new byte[16],
+                                                    new byte[0])
+                                            .encode());
+                        });
+                RatchetClient client = client(server)) {
+            SampledMessage m =
+                    client.admin().topics().sample("orders").orElseThrow(AssertionError::new);
             assertEquals(41L, m.sequence());
             assertEquals(Instant.parse("2024-12-05T12:00:00.123456Z"), m.commitTime());
             assertEquals(MessageId.fromBytes(id), m.messageId());
@@ -235,55 +393,88 @@ class ExtensionAdminTest {
             assertEquals(3L, m.valueSize());
             assertEquals(2L, m.schemaVersion());
 
-            SampledMessage omitted = client.admin().topics().sample("orders", 100).orElseThrow(AssertionError::new);
+            SampledMessage omitted =
+                    client.admin().topics().sample("orders", 100).orElseThrow(AssertionError::new);
             assertFalse(omitted.value().isPresent());
             assertEquals(70000L, omitted.valueSize());
 
             assertFalse(client.admin().topics().sample("orders").isPresent());
             // An all-zero id is not a valid message id: a protocol error.
             assertThrows(ConnectionException.class, () -> client.admin().topics().sample("orders"));
-            assertThrows(IllegalArgumentException.class, () -> client.admin().topics().sample("orders", 0));
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> client.admin().topics().sample("orders", 0));
         }
     }
 
     @Test
     void genericCallsReturnTheCodeAndRefusalsThrow() throws Exception {
-        try (FakeServer server = server(p -> {
-                 hello(p);
-                 ExtCommand.Request r = ExtCommand.decodeRequest(expect(p, FrameType.EXT_COMMAND).body);
-                 assertEquals("audit", r.extension());
-                 assertEquals("stats", r.op());
-                 assertEquals("orders", r.topic());
-                 assertArrayEquals(new byte[] {9}, r.body());
-                 p.send(FrameType.EXT_COMMAND_OK, new ExtCommand(r.requestId(), 0, "", new byte[] {7, 7}).encode());
+        try (FakeServer server =
+                        server(p -> {
+                            hello(p);
+                            ExtCommand.Request r =
+                                    ExtCommand.decodeRequest(expect(p, FrameType.EXT_COMMAND).body);
+                            assertEquals("audit", r.extension());
+                            assertEquals("stats", r.op());
+                            assertEquals("orders", r.topic());
+                            assertArrayEquals(new byte[] {9}, r.body());
+                            p.send(
+                                    FrameType.EXT_COMMAND_OK,
+                                    new ExtCommand(r.requestId(), 0, "", new byte[] {7, 7})
+                                            .encode());
 
-                 ExtCommand.Request g = ExtCommand.decodeRequest(expect(p, FrameType.EXT_COMMAND).body);
-                 assertEquals("", g.topic());
-                 p.send(FrameType.EXT_COMMAND_OK, new ExtCommand(g.requestId(), 0x80000001L, "busy", new byte[0]).encode());
+                            ExtCommand.Request g =
+                                    ExtCommand.decodeRequest(expect(p, FrameType.EXT_COMMAND).body);
+                            assertEquals("", g.topic());
+                            p.send(
+                                    FrameType.EXT_COMMAND_OK,
+                                    new ExtCommand(g.requestId(), 0x80000001L, "busy", new byte[0])
+                                            .encode());
 
-                 p.send(FrameType.ERROR, error(Protocol.requestId(expect(p, FrameType.EXT_COMMAND).body),
-                     ErrorCode.EXT_UNKNOWN_OP));
-             });
-             RatchetClient client = client(server)) {
-            ExtensionReply ok = client.admin().extensions().call("audit", "stats", "orders", new byte[] {9});
+                            p.send(
+                                    FrameType.ERROR,
+                                    error(
+                                            Protocol.requestId(
+                                                    expect(p, FrameType.EXT_COMMAND).body),
+                                            ErrorCode.EXT_UNKNOWN_OP));
+                        });
+                RatchetClient client = client(server)) {
+            ExtensionReply ok =
+                    client.admin().extensions().call("audit", "stats", "orders", new byte[] {9});
             assertEquals(0L, ok.code());
             assertArrayEquals(new byte[] {7, 7}, ok.body());
 
-            ExtensionReply failed = client.admin().extensions().callGlobal("audit", "stats", new byte[0]);
+            ExtensionReply failed =
+                    client.admin().extensions().callGlobal("audit", "stats", new byte[0]);
             assertEquals(0x80000001L, failed.code());
             assertEquals("busy", failed.text());
             assertEquals(0, failed.body().length);
 
-            ServerException unknown = assertThrows(ServerException.class,
-                () -> client.admin().extensions().call("audit", "nope", "orders", new byte[0]));
+            ServerException unknown =
+                    assertThrows(
+                            ServerException.class,
+                            () ->
+                                    client.admin()
+                                            .extensions()
+                                            .call("audit", "nope", "orders", new byte[0]));
             assertEquals(ErrorCode.EXT_UNKNOWN_OP, unknown.errorCode());
 
-            assertThrows(IllegalArgumentException.class,
-                () -> client.admin().extensions().call("Audit", "stats", "orders", new byte[0]));
-            assertThrows(IllegalArgumentException.class,
-                () -> client.admin().extensions().callGlobal("audit", "st-ats", new byte[0]));
-            assertThrows(IllegalArgumentException.class,
-                () -> client.admin().extensions().callGlobal("audit", "stats", new byte[ExtCommand.BODY_MAX + 1]));
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () ->
+                            client.admin()
+                                    .extensions()
+                                    .call("Audit", "stats", "orders", new byte[0]));
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> client.admin().extensions().callGlobal("audit", "st-ats", new byte[0]));
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () ->
+                            client.admin()
+                                    .extensions()
+                                    .callGlobal(
+                                            "audit", "stats", new byte[ExtCommand.BODY_MAX + 1]));
         }
     }
 
@@ -292,31 +483,67 @@ class ExtensionAdminTest {
         Map<String, String> files = new LinkedHashMap<>();
         files.put("order.proto", "syntax = \"proto3\";\n");
         files.put("money.proto", "syntax = \"proto3\";\n");
-        Files.write(dir.resolve("order.proto"), files.get("order.proto").getBytes(StandardCharsets.UTF_8));
-        Files.write(dir.resolve("money.proto"), files.get("money.proto").getBytes(StandardCharsets.UTF_8));
+        Files.write(
+                dir.resolve("order.proto"),
+                files.get("order.proto").getBytes(StandardCharsets.UTF_8));
+        Files.write(
+                dir.resolve("money.proto"),
+                files.get("money.proto").getBytes(StandardCharsets.UTF_8));
         byte[] bundle = ProtobufBodies.bundle("shop.v1.Order", files);
         byte[] show = new byte[8 + bundle.length];
         show[0] = 3;
         show[4] = 1;
         System.arraycopy(bundle, 0, show, 8, bundle.length);
-        try (FakeServer server = server(p -> {
-                 hello(p);
-                 op(p, "register", bundle, 0, "", new byte[] {3, 0, 0, 0});
-                 op(p, "register", bundle, 0, "", new byte[] {4, 0, 0, 0});
-                 op(p, "list", new byte[0], 0, "", new byte[] {2, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0, 1, 0, 0, 0});
-                 op(p, "show", new byte[] {0, 0, 0, 0}, 0, "", show);
-                 op(p, "show", new byte[] {9, 0, 0, 0}, ProtobufSchemas.CODE_NO_VERSION, "no such version", new byte[0]);
-                 op(p, "deprecate", new byte[] {3, 0, 0, 0}, 0, "", new byte[0]);
-                 op(p, "retire", new byte[] {3, 0, 0, 0}, ProtobufSchemas.CODE_CONFLICT, "retry", new byte[0]);
-                 op(p, "purge", new byte[] {3, 0, 0, 0}, ProtobufSchemas.CODE_REFUSED, "only a retired version", new byte[0]);
-                 op(p, "show", new byte[] {3, 0, 0, 0}, 0, "", show);
-                 op(p, "list", new byte[0], 0, "", new byte[] {1, 0, 0, 0});
-             });
-             RatchetClient client = client(server)) {
+
+        try (FakeServer server =
+                        server(p -> {
+                            hello(p);
+                            op(p, "register", bundle, 0, "", new byte[] {3, 0, 0, 0});
+                            op(p, "register", bundle, 0, "", new byte[] {4, 0, 0, 0});
+                            op(
+                                    p,
+                                    "list",
+                                    new byte[0],
+                                    0,
+                                    "",
+                                    new byte[] {
+                                        2, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0, 1, 0, 0, 0
+                                    });
+                            op(p, "show", new byte[] {0, 0, 0, 0}, 0, "", show);
+                            op(
+                                    p,
+                                    "show",
+                                    new byte[] {9, 0, 0, 0},
+                                    ProtobufSchemas.CODE_NO_VERSION,
+                                    "no such version",
+                                    new byte[0]);
+                            op(p, "deprecate", new byte[] {3, 0, 0, 0}, 0, "", new byte[0]);
+                            op(
+                                    p,
+                                    "retire",
+                                    new byte[] {3, 0, 0, 0},
+                                    ProtobufSchemas.CODE_CONFLICT,
+                                    "retry",
+                                    new byte[0]);
+                            op(
+                                    p,
+                                    "purge",
+                                    new byte[] {3, 0, 0, 0},
+                                    ProtobufSchemas.CODE_REFUSED,
+                                    "only a retired version",
+                                    new byte[0]);
+                            op(p, "show", new byte[] {3, 0, 0, 0}, 0, "", show);
+                            op(p, "list", new byte[0], 0, "", new byte[] {1, 0, 0, 0});
+                        });
+                RatchetClient client = client(server)) {
             ProtobufSchemas pb = client.admin().extensions().protobuf();
             assertEquals(3L, pb.register("orders", "shop.v1.Order", files));
-            assertEquals(4L, pb.register("orders", "shop.v1.Order",
-                Arrays.asList(dir.resolve("order.proto"), dir.resolve("money.proto"))));
+            assertEquals(
+                    4L,
+                    pb.register(
+                            "orders",
+                            "shop.v1.Order",
+                            Arrays.asList(dir.resolve("order.proto"), dir.resolve("money.proto"))));
             List<SchemaVersion> versions = pb.list("orders");
             assertEquals(2, versions.size());
             assertEquals(1L, versions.get(0).version());
@@ -331,27 +558,44 @@ class ExtensionAdminTest {
             assertFalse(pb.show("orders", 9).isPresent());
 
             pb.deprecate("orders", 3);
-            ExtensionCommandException conflict = assertThrows(ExtensionCommandException.class, () -> pb.retire("orders", 3));
+            ExtensionCommandException conflict =
+                    assertThrows(ExtensionCommandException.class, () -> pb.retire("orders", 3));
             assertEquals(ProtobufSchemas.CODE_CONFLICT, conflict.code());
             assertEquals("retire", conflict.op());
             assertEquals("rr_protobuf", conflict.extension());
             assertTrue(conflict.isRetryable());
-            ExtensionCommandException refused = assertThrows(ExtensionCommandException.class, () -> pb.purge("orders", 3));
+            ExtensionCommandException refused =
+                    assertThrows(ExtensionCommandException.class, () -> pb.purge("orders", 3));
             assertFalse(refused.isRetryable());
-            assertTrue(refused.getMessage().contains("only a retired version"), refused.getMessage());
+            assertTrue(
+                    refused.getMessage().contains("only a retired version"), refused.getMessage());
 
-            // show of version 3 answered as version 3, then a list whose count does not match its bytes.
+            // show of version 3 answered as version 3, then a list whose count does not match its
+            // bytes.
             assertTrue(pb.show("orders", 3).isPresent());
             assertThrows(ConnectionException.class, () -> pb.list("orders"));
 
             assertThrows(IllegalArgumentException.class, () -> pb.show("orders", 0));
-            assertThrows(IllegalArgumentException.class, () -> pb.deprecate("orders", 0x100000000L));
+            assertThrows(
+                    IllegalArgumentException.class, () -> pb.deprecate("orders", 0x100000000L));
             assertThrows(IllegalArgumentException.class, () -> pb.register("orders", "", files));
-            assertThrows(IllegalArgumentException.class, () -> pb.register("orders", "a.B", new LinkedHashMap<String, String>()));
-            assertThrows(IllegalArgumentException.class, () -> pb.register("orders", "a.B",
-                Arrays.asList(dir.resolve("order.proto"), dir.resolve("order.proto"))));
-            assertThrows(java.io.UncheckedIOException.class, () -> pb.register("orders", "a.B",
-                Arrays.asList(dir.resolve("missing.proto"))));
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> pb.register("orders", "a.B", new LinkedHashMap<String, String>()));
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () ->
+                            pb.register(
+                                    "orders",
+                                    "a.B",
+                                    Arrays.asList(
+                                            dir.resolve("order.proto"),
+                                            dir.resolve("order.proto"))));
+            assertThrows(
+                    java.io.UncheckedIOException.class,
+                    () ->
+                            pb.register(
+                                    "orders", "a.B", Arrays.asList(dir.resolve("missing.proto"))));
         }
     }
 }

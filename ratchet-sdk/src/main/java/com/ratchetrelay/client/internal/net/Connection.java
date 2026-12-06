@@ -14,11 +14,9 @@ import com.ratchetrelay.client.internal.protocol.Ping;
 import com.ratchetrelay.client.internal.protocol.Protocol;
 import com.ratchetrelay.client.internal.protocol.ServerHello;
 import com.ratchetrelay.client.internal.protocol.WireErrorCodes;
-
 import java.io.DataInputStream;
 import java.io.EOFException;
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.net.Socket;
@@ -36,7 +34,6 @@ import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.ReentrantLock;
-
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLException;
 import javax.net.ssl.SSLSocket;
@@ -51,6 +48,7 @@ public final class Connection implements AutoCloseable {
 
     private static final System.Logger LOG = System.getLogger("com.ratchetrelay.client");
     private static final String TLS_13 = "TLSv1.3";
+
     /** How long to look for a TLS alert after the server closed during the hello. */
     private static final int ALERT_WAIT_MS = 500;
 
@@ -66,8 +64,13 @@ public final class Connection implements AutoCloseable {
     private final Map<Long, CompletableFuture<Void>> pings = new ConcurrentHashMap<>();
     private final Thread reader;
 
-    private Connection(NodeAddress address, SSLSocket socket, DataInputStream in, OutputStream out,
-                       ServerHello serverHello, FrameHandler handler) {
+    private Connection(
+            NodeAddress address,
+            SSLSocket socket,
+            DataInputStream in,
+            OutputStream out,
+            ServerHello serverHello,
+            FrameHandler handler) {
         this.address = address;
         this.socket = socket;
         this.in = in;
@@ -91,34 +94,50 @@ public final class Connection implements AutoCloseable {
      * @throws TlsException        when the handshake fails or the server identity does not match
      * @throws ServerException     when the server answers the hello with an error
      */
-    public static Connection open(NodeAddress address, SSLContext context, ServerIdentity identity,
-                                  Duration connectTimeout, FrameHandler handler) {
+    public static Connection open(
+            NodeAddress address,
+            SSLContext context,
+            ServerIdentity identity,
+            Duration connectTimeout,
+            FrameHandler handler) {
         long deadline = System.nanoTime() + connectTimeout.toNanos();
         Socket tcp = new Socket();
         SSLSocket ssl = null;
+
         try {
             InetSocketAddress target = new InetSocketAddress(address.host(), address.port());
+
             if (target.isUnresolved()) {
                 throw new ConnectionException("cannot resolve the host of " + address);
             }
+
             tcp.setTcpNoDelay(true);
             tcp.connect(target, remainingMillis(deadline, address));
-            ssl = (SSLSocket) context.getSocketFactory().createSocket(tcp, address.host(), address.port(), true);
+            ssl =
+                    (SSLSocket)
+                            context.getSocketFactory()
+                                    .createSocket(tcp, address.host(), address.port(), true);
             ssl.setUseClientMode(true);
+
             try {
                 ssl.setEnabledProtocols(new String[] {TLS_13});
             } catch (IllegalArgumentException e) {
                 throw new TlsException("the TLS context does not support TLS 1.3", e);
             }
+
             ssl.setSoTimeout(remainingMillis(deadline, address));
             DataInputStream in = new DataInputStream(ssl.getInputStream());
             OutputStream out = ssl.getOutputStream();
             ServerHello hello;
+
             try {
                 ssl.startHandshake();
                 Certificate[] peer = ssl.getSession().getPeerCertificates();
                 identity.check((X509Certificate) peer[0], address);
-                out.write(FrameCodec.encode(FrameType.CLIENT_HELLO, ClientHello.encode(Protocol.CLIENT_VERSION, 0)));
+                out.write(
+                        FrameCodec.encode(
+                                FrameType.CLIENT_HELLO,
+                                ClientHello.encode(Protocol.CLIENT_VERSION, 0)));
                 out.flush();
                 hello = readHello(ssl, in, out, deadline, address);
             } catch (SSLException | SocketTimeoutException e) {
@@ -126,20 +145,35 @@ public final class Connection implements AutoCloseable {
             } catch (IOException e) {
                 throw closedDuringHandshake(ssl, in, address, e);
             }
+
             ssl.setSoTimeout(0);
 
             Connection c = new Connection(address, ssl, in, out, hello, handler);
             c.reader.start();
-            LOG.log(System.Logger.Level.DEBUG, "connected to {0}, session {1}", address,
-                Long.toUnsignedString(hello.sessionId()));
+            LOG.log(
+                    System.Logger.Level.DEBUG,
+                    "connected to {0}, session {1}",
+                    address,
+                    Long.toUnsignedString(hello.sessionId()));
             return c;
         } catch (SocketTimeoutException e) {
             closeQuietly(ssl != null ? ssl : tcp);
-            throw new ConnectionException("connecting to " + address + " timed out after " + connectTimeout.toMillis() + " ms", e);
+            throw new ConnectionException(
+                    "connecting to "
+                            + address
+                            + " timed out after "
+                            + connectTimeout.toMillis()
+                            + " ms",
+                    e);
         } catch (SSLException e) {
             closeQuietly(ssl != null ? ssl : tcp);
-            throw new TlsException("TLS with " + address + " failed: " + e.getMessage()
-                + " (is the client certificate signed by a CA the server trusts?)", e);
+            throw new TlsException(
+                    "TLS with "
+                            + address
+                            + " failed: "
+                            + e.getMessage()
+                            + " (is the client certificate signed by a CA the server trusts?)",
+                    e);
         } catch (IOException e) {
             closeQuietly(ssl != null ? ssl : tcp);
             throw new ConnectionException("cannot connect to " + address + ": " + e, e);
@@ -149,9 +183,10 @@ public final class Connection implements AutoCloseable {
         }
     }
 
-    private static ServerHello readHello(SSLSocket ssl, DataInputStream in, OutputStream out, long deadline,
-                                         NodeAddress address) throws IOException {
-        for (;;) {
+    private static ServerHello readHello(
+            SSLSocket ssl, DataInputStream in, OutputStream out, long deadline, NodeAddress address)
+            throws IOException {
+        for (; ; ) {
             ssl.setSoTimeout(remainingMillis(deadline, address));
             byte[] header = new byte[Protocol.HEADER_BYTES];
             in.readFully(header);
@@ -159,18 +194,28 @@ public final class Connection implements AutoCloseable {
             byte[] body = new byte[h.bodyLength()];
             in.readFully(body);
             FrameCodec.checkCrc(header, h, body);
+
             switch (h.type()) {
                 case FrameType.SERVER_HELLO:
                     ServerHello hello = ServerHello.decode(body);
+
                     if (hello.version() != Protocol.CLIENT_VERSION) {
-                        throw new ConnectionException("server " + address + " speaks client protocol "
-                            + hello.version() + ", this client " + Protocol.CLIENT_VERSION);
+                        throw new ConnectionException(
+                                "server "
+                                        + address
+                                        + " speaks client protocol "
+                                        + hello.version()
+                                        + ", this client "
+                                        + Protocol.CLIENT_VERSION);
                     }
+
                     return hello;
                 case FrameType.ERROR:
                     ErrorFrame e = ErrorFrame.decode(body);
-                    throw new ServerException(WireErrorCodes.fromWire(e.code()), e.code(),
-                        "server " + address + " refused the connection");
+                    throw new ServerException(
+                            WireErrorCodes.fromWire(e.code()),
+                            e.code(),
+                            "server " + address + " refused the connection");
                 case FrameType.PING:
                     out.write(FrameCodec.encode(FrameType.PONG, Ping.encode(Ping.decode(body))));
                     out.flush();
@@ -178,8 +223,12 @@ public final class Connection implements AutoCloseable {
                 case FrameType.PONG:
                     break;
                 default:
-                    throw new ConnectionException("protocol error: " + FrameType.name(h.type())
-                        + " from " + address + " before SERVER_HELLO");
+                    throw new ConnectionException(
+                            "protocol error: "
+                                    + FrameType.name(h.type())
+                                    + " from "
+                                    + address
+                                    + " before SERVER_HELLO");
             }
         }
     }
@@ -191,20 +240,31 @@ public final class Connection implements AutoCloseable {
      * that flight or on the first frame. The server sends an {@code ERROR} for the refusals it can
      * explain, so a silent close is taken as a refused certificate.
      */
-    private static TlsException closedDuringHandshake(SSLSocket ssl, DataInputStream in, NodeAddress address,
-                                                     IOException failure) {
+    private static TlsException closedDuringHandshake(
+            SSLSocket ssl, DataInputStream in, NodeAddress address, IOException failure) {
         try {
             ssl.setSoTimeout(ALERT_WAIT_MS);
             in.read();
         } catch (SSLException alert) {
-            return new TlsException("server " + address + " refused the TLS connection: " + alert.getMessage()
-                + " (is the client certificate signed by a CA the server trusts?)", alert);
+            return new TlsException(
+                    "server "
+                            + address
+                            + " refused the TLS connection: "
+                            + alert.getMessage()
+                            + " (is the client certificate signed by a CA the server trusts?)",
+                    alert);
         } catch (IOException | RuntimeException e) {
             failure.addSuppressed(e);
         }
-        return new TlsException("server " + address + " closed the connection during the TLS handshake ("
-            + failure.getMessage() + "): it most likely refused the client certificate"
-            + " (is it signed by a CA the server trusts?)", failure);
+
+        return new TlsException(
+                "server "
+                        + address
+                        + " closed the connection during the TLS handshake ("
+                        + failure.getMessage()
+                        + "): it most likely refused the client certificate"
+                        + " (is it signed by a CA the server trusts?)",
+                failure);
     }
 
     /**
@@ -244,14 +304,17 @@ public final class Connection implements AutoCloseable {
     public void send(int type, byte[] body) {
         byte[] frame = FrameCodec.encode(type, body);
         writeLock.lock();
+
         try {
             if (closed.get()) {
                 throw new ConnectionException("connection to " + address + " is closed");
             }
+
             out.write(frame);
             out.flush();
         } catch (IOException e) {
-            ConnectionException failure = new ConnectionException("write to " + address + " failed: " + e, e);
+            ConnectionException failure =
+                    new ConnectionException("write to " + address + " failed: " + e, e);
             fail(failure);
             throw failure;
         } finally {
@@ -271,21 +334,26 @@ public final class Connection implements AutoCloseable {
         CompletableFuture<Void> pong = new CompletableFuture<>();
         pings.put(token, pong);
         long start = System.nanoTime();
+
         try {
             send(FrameType.PING, Ping.encode(token));
             pong.get(timeout.toNanos(), TimeUnit.NANOSECONDS);
             return Duration.ofNanos(System.nanoTime() - start);
         } catch (TimeoutException e) {
-            throw new ConnectionException("no PONG from " + address + " in " + timeout.toMillis() + " ms", e);
+            throw new ConnectionException(
+                    "no PONG from " + address + " in " + timeout.toMillis() + " ms", e);
         } catch (ExecutionException e) {
             Throwable cause = e.getCause();
+
             if (cause instanceof RatchetException) {
                 throw (RatchetException) cause;
             }
+
             throw new ConnectionException("ping to " + address + " failed: " + cause, cause);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new ConnectionException("interrupted while waiting for a PONG from " + address, e);
+            throw new ConnectionException(
+                    "interrupted while waiting for a PONG from " + address, e);
         } finally {
             pings.remove(token);
         }
@@ -308,13 +376,20 @@ public final class Connection implements AutoCloseable {
     private void readLoop() {
         try {
             byte[] header = new byte[Protocol.HEADER_BYTES];
-            for (;;) {
+
+            for (; ; ) {
                 in.readFully(header);
                 FrameHeader h = FrameCodec.decodeHeader(header);
+
                 if (h.bodyLength() > serverHello.maxFrameBytes()) {
-                    throw new ConnectionException("protocol error: " + h + " is above the frame size of "
-                        + serverHello.maxFrameBytes() + " from SERVER_HELLO");
+                    throw new ConnectionException(
+                            "protocol error: "
+                                    + h
+                                    + " is above the frame size of "
+                                    + serverHello.maxFrameBytes()
+                                    + " from SERVER_HELLO");
                 }
+
                 byte[] body = new byte[h.bodyLength()];
                 in.readFully(body);
                 FrameCodec.checkCrc(header, h, body);
@@ -337,6 +412,7 @@ public final class Connection implements AutoCloseable {
             send(FrameType.PONG, Ping.encode(Ping.decode(body)));
         } else if (type == FrameType.PONG) {
             CompletableFuture<Void> pong = pings.get(Ping.decode(body));
+
             if (pong != null) {
                 pong.complete(null);
             }
@@ -350,7 +426,11 @@ public final class Connection implements AutoCloseable {
         if (closed.compareAndSet(false, true)) {
             closeQuietly(socket);
             failPings(cause);
-            LOG.log(System.Logger.Level.WARNING, "lost the connection to {0}: {1}", address, cause.getMessage());
+            LOG.log(
+                    System.Logger.Level.WARNING,
+                    "lost the connection to {0}: {1}",
+                    address,
+                    cause.getMessage());
             handler.onClosed(this, cause);
         }
     }
@@ -361,11 +441,14 @@ public final class Connection implements AutoCloseable {
         }
     }
 
-    private static int remainingMillis(long deadline, NodeAddress address) throws SocketTimeoutException {
+    private static int remainingMillis(long deadline, NodeAddress address)
+            throws SocketTimeoutException {
         long left = TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime());
+
         if (left <= 0) {
             throw new SocketTimeoutException("connect timeout to " + address);
         }
+
         return (int) Math.min(left, Integer.MAX_VALUE);
     }
 

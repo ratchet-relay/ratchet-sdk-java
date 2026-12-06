@@ -1,7 +1,6 @@
 package com.ratchetrelay.client.internal.routing;
 
 import com.ratchetrelay.client.internal.net.Connection;
-
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -19,6 +18,7 @@ final class ResendBuffer {
 
     /** Most publishes kept. */
     static final int MAX_ENTRIES = 4096;
+
     /** Most value bytes kept. The values are the caller's arrays, not copies. */
     static final long MAX_BYTES = 16L * 1024 * 1024;
 
@@ -32,7 +32,13 @@ final class ResendBuffer {
         final int redirects;
         final long sentNanos;
 
-        Entry(String topic, String what, IntFunction<byte[]> body, long bytes, Connection connection, int redirects) {
+        Entry(
+                String topic,
+                String what,
+                IntFunction<byte[]> body,
+                long bytes,
+                Connection connection,
+                int redirects) {
             this.topic = topic;
             this.what = what;
             this.body = body;
@@ -58,18 +64,23 @@ final class ResendBuffer {
 
     void add(int requestId, Entry e) {
         lock.lock();
+
         try {
             long now = System.nanoTime();
             Iterator<Entry> it = entries.values().iterator();
+
             while (it.hasNext()) {
                 Entry oldest = it.next();
                 boolean full = entries.size() >= MAX_ENTRIES || bytes + e.bytes > MAX_BYTES;
+
                 if (!full && now - oldest.sentNanos <= maxAgeNanos) {
                     break;
                 }
+
                 bytes -= oldest.bytes;
                 it.remove();
             }
+
             entries.put(requestId, e);
             bytes += e.bytes;
         } finally {
@@ -84,11 +95,14 @@ final class ResendBuffer {
      */
     Entry take(int requestId, Connection from) {
         lock.lock();
+
         try {
             Entry e = entries.get(requestId);
+
             if (e == null || e.connection != from) {
                 return null;
             }
+
             entries.remove(requestId);
             bytes -= e.bytes;
             return e;
@@ -99,8 +113,10 @@ final class ResendBuffer {
 
     void remove(int requestId) {
         lock.lock();
+
         try {
             Entry e = entries.remove(requestId);
+
             if (e != null) {
                 bytes -= e.bytes;
             }
@@ -111,6 +127,7 @@ final class ResendBuffer {
 
     int size() {
         lock.lock();
+
         try {
             return entries.size();
         } finally {

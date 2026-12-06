@@ -2,7 +2,6 @@ package com.ratchetrelay.client.internal.impl;
 
 import com.ratchetrelay.client.admin.AclAction;
 import com.ratchetrelay.client.internal.protocol.Protocol;
-
 import java.util.Collection;
 import java.util.Collections;
 import java.util.EnumSet;
@@ -13,8 +12,7 @@ import java.util.Set;
  */
 public final class AclBits {
 
-    private AclBits() {
-    }
+    private AclBits() {}
 
     /**
      * The bits of some actions.
@@ -24,9 +22,11 @@ public final class AclBits {
      */
     public static int toBits(Collection<AclAction> actions) {
         int bits = 0;
+
         for (AclAction a : actions) {
             bits |= bit(a);
         }
+
         return bits;
     }
 
@@ -38,11 +38,13 @@ public final class AclBits {
      */
     public static Set<AclAction> fromBits(int bits) {
         EnumSet<AclAction> out = EnumSet.noneOf(AclAction.class);
+
         for (AclAction a : AclAction.values()) {
             if ((bits & bit(a)) != 0) {
                 out.add(a);
             }
         }
+
         return Collections.unmodifiableSet(out);
     }
 

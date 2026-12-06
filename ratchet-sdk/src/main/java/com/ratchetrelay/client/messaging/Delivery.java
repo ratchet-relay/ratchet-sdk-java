@@ -1,7 +1,6 @@
 package com.ratchetrelay.client.messaging;
 
 import com.ratchetrelay.client.internal.impl.Values;
-
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.Objects;
@@ -24,8 +23,15 @@ public final class Delivery {
     private final boolean transactionStart;
     private final boolean transactionEnd;
 
-    private Delivery(long sequence, Instant commitTime, MessageId messageId, byte[] value, long schemaVersion,
-                     boolean redelivered, boolean transactionStart, boolean transactionEnd) {
+    private Delivery(
+            long sequence,
+            Instant commitTime,
+            MessageId messageId,
+            byte[] value,
+            long schemaVersion,
+            boolean redelivered,
+            boolean transactionStart,
+            boolean transactionEnd) {
         this.sequence = sequence;
         this.commitTime = commitTime;
         this.messageId = messageId;
@@ -124,27 +130,51 @@ public final class Delivery {
         if (this == o) {
             return true;
         }
+
         if (!(o instanceof Delivery)) {
             return false;
         }
+
         Delivery other = (Delivery) o;
-        return sequence == other.sequence && schemaVersion == other.schemaVersion && redelivered == other.redelivered
-            && transactionStart == other.transactionStart
-            && transactionEnd == other.transactionEnd && commitTime.equals(other.commitTime)
-            && messageId.equals(other.messageId) && Arrays.equals(value, other.value);
+        return sequence == other.sequence
+                && schemaVersion == other.schemaVersion
+                && redelivered == other.redelivered
+                && transactionStart == other.transactionStart
+                && transactionEnd == other.transactionEnd
+                && commitTime.equals(other.commitTime)
+                && messageId.equals(other.messageId)
+                && Arrays.equals(value, other.value);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(sequence, commitTime, messageId, schemaVersion, redelivered, transactionStart,
-            transactionEnd) * 31 + Arrays.hashCode(value);
+        return Objects.hash(
+                                sequence,
+                                commitTime,
+                                messageId,
+                                schemaVersion,
+                                redelivered,
+                                transactionStart,
+                                transactionEnd)
+                        * 31
+                + Arrays.hashCode(value);
     }
 
     @Override
     public String toString() {
-        return "Delivery{sequence=" + sequence + ", commitTime=" + commitTime + ", messageId=" + messageId + ", "
-            + value.length + " bytes" + (schemaVersion != 0 ? ", schemaVersion=" + schemaVersion : "")
-            + (redelivered ? ", redelivered" : "") + (transactionStart ? ", txnStart" : "")
-            + (transactionEnd ? ", txnEnd" : "") + "}";
+        return "Delivery{sequence="
+                + sequence
+                + ", commitTime="
+                + commitTime
+                + ", messageId="
+                + messageId
+                + ", "
+                + value.length
+                + " bytes"
+                + (schemaVersion != 0 ? ", schemaVersion=" + schemaVersion : "")
+                + (redelivered ? ", redelivered" : "")
+                + (transactionStart ? ", txnStart" : "")
+                + (transactionEnd ? ", txnEnd" : "")
+                + "}";
     }
 }

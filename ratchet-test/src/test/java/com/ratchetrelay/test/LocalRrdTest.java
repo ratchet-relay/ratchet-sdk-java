@@ -10,7 +10,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Map;
-
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -35,8 +34,10 @@ class LocalRrdTest {
         assertFalse(LocalRrd.isAvailable());
         assertFalse(LocalRrd.isProtobufAvailable());
         IllegalStateException e = assertThrows(IllegalStateException.class, LocalRrd::start);
-        assertTrue(e.getMessage().contains("-Dratchet.rrd") && e.getMessage().contains("-Dratchet.server"),
-            e.getMessage());
+        assertTrue(
+                e.getMessage().contains("-Dratchet.rrd")
+                        && e.getMessage().contains("-Dratchet.server"),
+                e.getMessage());
         IllegalStateException p = assertThrows(IllegalStateException.class, LocalRrd::withProtobuf);
         assertTrue(p.getMessage().contains("-Dratchet.protobuf"), p.getMessage());
         assertThrows(IllegalStateException.class, () -> LocalCluster.startForming(3));
@@ -54,7 +55,9 @@ class LocalRrdTest {
         Files.createDirectories(so.getParent());
         Files.createFile(so);
         assertTrue(LocalRrd.isProtobufAvailable());
-        assertEquals(Map.of("extensions", Map.of("extension", so.toAbsolutePath().toString())), LocalRrd.withProtobuf());
+        assertEquals(
+                Map.of("extensions", Map.of("extension", so.toAbsolutePath().toString())),
+                LocalRrd.withProtobuf());
     }
 
     @Test
@@ -65,7 +68,8 @@ class LocalRrdTest {
         System.setProperty("ratchet.rrd", dir.resolve("elsewhere/rrd").toString());
         assertFalse(LocalRrd.isAvailable(), "ratchet.rrd names a file that is not there");
         IllegalStateException e = assertThrows(IllegalStateException.class, LocalRrd::start);
-        assertTrue(e.getMessage().contains(dir.resolve("elsewhere/rrd").toString()), e.getMessage());
+        assertTrue(
+                e.getMessage().contains(dir.resolve("elsewhere/rrd").toString()), e.getMessage());
 
         executable(dir.resolve("elsewhere/rrd"));
         assertTrue(LocalRrd.isAvailable());
@@ -73,8 +77,9 @@ class LocalRrdTest {
 
     @Test
     void settingsAreTriples() {
-        assertEquals(Map.of("a", Map.of("k", "v", "k2", "v2"), "b", Map.of("x", "y")),
-            LocalRrd.settings("a", "k", "v", "a", "k2", "v2", "b", "x", "y"));
+        assertEquals(
+                Map.of("a", Map.of("k", "v", "k2", "v2"), "b", Map.of("x", "y")),
+                LocalRrd.settings("a", "k", "v", "a", "k2", "v2", "b", "x", "y"));
     }
 
     private static void executable(Path file) throws IOException {

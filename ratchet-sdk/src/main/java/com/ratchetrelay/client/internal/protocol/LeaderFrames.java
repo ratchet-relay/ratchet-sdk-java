@@ -12,8 +12,7 @@ public final class LeaderFrames {
     private static final int FIXED = 8;
     private static final int OK_BYTES = 16;
 
-    private LeaderFrames() {
-    }
+    private LeaderFrames() {}
 
     /**
      * Encodes a {@code LEADER_TRANSFER}. The caller checked the group name and the host.
@@ -50,10 +49,14 @@ public final class LeaderFrames {
         if (body.length != OK_BYTES) {
             throw FrameCodec.corrupt("LEADER_TRANSFER_OK of " + body.length + " bytes");
         }
+
         int id = LittleEndian.getInt(body, 4);
+
         if (id <= 0) {
-            throw FrameCodec.corrupt("LEADER_TRANSFER_OK with node id " + Integer.toUnsignedString(id));
+            throw FrameCodec.corrupt(
+                    "LEADER_TRANSFER_OK with node id " + Integer.toUnsignedString(id));
         }
+
         return new Started(LittleEndian.getInt(body, 0), id, LittleEndian.getLong(body, 8));
     }
 

@@ -14,10 +14,13 @@ public final class TopicAlter {
 
     /** Mask bit: retention. */
     public static final int RETENTION = 1;
+
     /** Mask bit: max message bytes. */
     public static final int MAX_MESSAGE = 2;
+
     /** Mask bit: segment bytes. */
     public static final int SEGMENT = 4;
+
     /** Every mask bit. */
     public static final int MASK_ALL = RETENTION | MAX_MESSAGE | SEGMENT;
 
@@ -44,10 +47,23 @@ public final class TopicAlter {
     private final long removedMessages;
 
     /** Makes a {@code TOPIC_ALTER_OK}. Tests use it to play a server. */
-    public TopicAlter(int requestId, boolean dryRun, long logIndex, long topicId, long settingsVersion, int changed,
-                      int reductions, long oldRetentionMs, long newRetentionMs, long oldMaxMessageBytes,
-                      long newMaxMessageBytes, long oldSegmentBytes, long newSegmentBytes, long removedFiles,
-                      long removedBytes, long removedMessages) {
+    public TopicAlter(
+            int requestId,
+            boolean dryRun,
+            long logIndex,
+            long topicId,
+            long settingsVersion,
+            int changed,
+            int reductions,
+            long oldRetentionMs,
+            long newRetentionMs,
+            long oldMaxMessageBytes,
+            long newMaxMessageBytes,
+            long oldSegmentBytes,
+            long newSegmentBytes,
+            long removedFiles,
+            long removedBytes,
+            long removedMessages) {
         this.requestId = requestId;
         this.dryRun = dryRun;
         this.logIndex = logIndex;
@@ -79,14 +95,24 @@ public final class TopicAlter {
      * @param retentionMs     the new retention, 0 for ever (or without {@link #RETENTION})
      * @return the body
      */
-    public static byte[] encodeRequest(int requestId, String name, boolean dryRun, int mask, long expectedVersion,
-                                       long maxMessageBytes, long segmentBytes, long retentionMs) {
-        if (mask == 0 || (mask & ~MASK_ALL) != 0
-            || ((mask & MAX_MESSAGE) == 0 && maxMessageBytes != 0)
-            || ((mask & SEGMENT) == 0 && segmentBytes != 0)
-            || ((mask & RETENTION) == 0 && retentionMs != 0)) {
-            throw new IllegalArgumentException("TOPIC_ALTER with mask " + mask + " and values that do not match it");
+    public static byte[] encodeRequest(
+            int requestId,
+            String name,
+            boolean dryRun,
+            int mask,
+            long expectedVersion,
+            long maxMessageBytes,
+            long segmentBytes,
+            long retentionMs) {
+        if (mask == 0
+                || (mask & ~MASK_ALL) != 0
+                || ((mask & MAX_MESSAGE) == 0 && maxMessageBytes != 0)
+                || ((mask & SEGMENT) == 0 && segmentBytes != 0)
+                || ((mask & RETENTION) == 0 && retentionMs != 0)) {
+            throw new IllegalArgumentException(
+                    "TOPIC_ALTER with mask " + mask + " and values that do not match it");
         }
+
         byte[] n = Names.bytes(name);
         byte[] out = new byte[FIXED + n.length];
         LittleEndian.putInt(out, 0, requestId);
@@ -109,29 +135,35 @@ public final class TopicAlter {
      * @throws com.ratchetrelay.client.exception.ConnectionException for a body the C decoder refuses
      */
     public static TopicAlter decode(byte[] body) {
-        if (body.length != OK_BYTES || LittleEndian.getShort(body, 6) != 0 || LittleEndian.getInt(body, 76) != 0
-            || (LittleEndian.getShort(body, 4) & ~DRY_RUN) != 0
-            || (LittleEndian.getInt(body, 24) & ~MASK_ALL) != 0
-            || (LittleEndian.getInt(body, 28) & ~MASK_ALL) != 0) {
-            throw FrameCodec.corrupt("TOPIC_ALTER_OK of " + body.length + " bytes, or with unknown bits or reserved bytes set");
+        if (body.length != OK_BYTES
+                || LittleEndian.getShort(body, 6) != 0
+                || LittleEndian.getInt(body, 76) != 0
+                || (LittleEndian.getShort(body, 4) & ~DRY_RUN) != 0
+                || (LittleEndian.getInt(body, 24) & ~MASK_ALL) != 0
+                || (LittleEndian.getInt(body, 28) & ~MASK_ALL) != 0) {
+            throw FrameCodec.corrupt(
+                    "TOPIC_ALTER_OK of "
+                            + body.length
+                            + " bytes, or with unknown bits or reserved bytes set");
         }
+
         return new TopicAlter(
-            LittleEndian.getInt(body, 0),
-            (LittleEndian.getShort(body, 4) & DRY_RUN) != 0,
-            LittleEndian.getLong(body, 8),
-            LittleEndian.getUnsignedInt(body, 16),
-            LittleEndian.getUnsignedInt(body, 20),
-            LittleEndian.getInt(body, 24),
-            LittleEndian.getInt(body, 28),
-            LittleEndian.getLong(body, 32),
-            LittleEndian.getLong(body, 40),
-            LittleEndian.getUnsignedInt(body, 48),
-            LittleEndian.getUnsignedInt(body, 52),
-            LittleEndian.getLong(body, 56),
-            LittleEndian.getLong(body, 64),
-            LittleEndian.getUnsignedInt(body, 72),
-            LittleEndian.getLong(body, 80),
-            LittleEndian.getLong(body, 88));
+                LittleEndian.getInt(body, 0),
+                (LittleEndian.getShort(body, 4) & DRY_RUN) != 0,
+                LittleEndian.getLong(body, 8),
+                LittleEndian.getUnsignedInt(body, 16),
+                LittleEndian.getUnsignedInt(body, 20),
+                LittleEndian.getInt(body, 24),
+                LittleEndian.getInt(body, 28),
+                LittleEndian.getLong(body, 32),
+                LittleEndian.getLong(body, 40),
+                LittleEndian.getUnsignedInt(body, 48),
+                LittleEndian.getUnsignedInt(body, 52),
+                LittleEndian.getLong(body, 56),
+                LittleEndian.getLong(body, 64),
+                LittleEndian.getUnsignedInt(body, 72),
+                LittleEndian.getLong(body, 80),
+                LittleEndian.getLong(body, 88));
     }
 
     /** Encodes the {@code TOPIC_ALTER_OK}. Tests use it to play a server. */

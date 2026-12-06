@@ -14,10 +14,13 @@ public final class ConsumeFrames {
 
     /** Seek kind: the next message sent has this sequence. */
     public static final int SEEK_SEQUENCE = 0;
+
     /** Seek kind: the first message left. */
     public static final int SEEK_EARLIEST = 1;
+
     /** Seek kind: after the last message. */
     public static final int SEEK_LATEST = 2;
+
     /** Seek kind: the first message committed at or after a time. */
     public static final int SEEK_TIME = 3;
 
@@ -25,8 +28,7 @@ public final class ConsumeFrames {
     private static final int SEEK_BYTES = 20;
     private static final int SEEK_OK_BYTES = 16;
 
-    private ConsumeFrames() {
-    }
+    private ConsumeFrames() {}
 
     /**
      * Encodes an {@code ACK}.
@@ -75,6 +77,7 @@ public final class ConsumeFrames {
         if (body.length != SEEK_OK_BYTES) {
             throw FrameCodec.corrupt("SEEK_OK of " + body.length + " bytes");
         }
+
         return LittleEndian.getUnsignedInt(body, 4);
     }
 

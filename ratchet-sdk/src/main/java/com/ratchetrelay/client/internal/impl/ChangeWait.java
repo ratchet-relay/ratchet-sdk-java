@@ -6,7 +6,6 @@ import com.ratchetrelay.client.exception.RatchetException;
 import com.ratchetrelay.client.internal.protocol.FrameType;
 import com.ratchetrelay.client.internal.protocol.NodeListing;
 import com.ratchetrelay.client.internal.routing.Router;
-
 import java.time.Duration;
 import java.util.Objects;
 
@@ -21,6 +20,7 @@ final class ChangeWait {
 
     /** The wait of a change called without a timeout (owner, 2026-12-05: as {@code rr_cluster --healthy-wait}). */
     static final Duration DEFAULT = Duration.ofSeconds(60);
+
     static final long POLL_MILLIS = 50;
 
     /** What a node list still lacks. */
@@ -54,8 +54,7 @@ final class ChangeWait {
         }
     }
 
-    private ChangeWait() {
-    }
+    private ChangeWait() {}
 
     /**
      * Checks a timeout argument.
@@ -67,9 +66,11 @@ final class ChangeWait {
      */
     static Duration checkTimeout(Duration timeout) {
         Objects.requireNonNull(timeout, "timeout");
+
         if (timeout.isNegative() || timeout.isZero()) {
             throw new IllegalArgumentException("timeout must be positive: " + timeout);
         }
+
         return timeout;
     }
 
@@ -88,21 +89,34 @@ final class ChangeWait {
      * @throws ChangePendingException when no list shows it in time, or the thread is interrupted
      *                                (its flag is set again)
      */
-    static View await(Router router, NodeAddress leader, Duration timeout, String change, Check check) {
+    static View await(
+            Router router, NodeAddress leader, Duration timeout, String change, Check check) {
         long deadline = System.nanoTime() + timeout.toNanos();
         String what = "list the nodes after the change (" + change + ")";
-        for (;;) {
+
+        for (; ; ) {
             String missing;
             View atLeader = null;
+
             try {
-                Router.Reply r = router.callNode(leader, what, FrameType.NODE_LIST, NodeListing::encodeRequest,
-                    FrameType.NODE_LIST_OK);
+                Router.Reply r =
+                        router.callNode(
+                                leader,
+                                what,
+                                FrameType.NODE_LIST,
+                                NodeListing::encodeRequest,
+                                FrameType.NODE_LIST_OK);
                 atLeader = new View(r.node(), NodeListing.decode(r.body()));
             } catch (RatchetException e) {
-                LOG.log(System.Logger.Level.DEBUG, "{0} gave no node list, asking any node: {1}", leader,
-                    e.getMessage());
+                LOG.log(
+                        System.Logger.Level.DEBUG,
+                        "{0} gave no node list, asking any node: {1}",
+                        leader,
+                        e.getMessage());
             }
+
             String atLeaderMissing = atLeader == null ? null : check.missing(atLeader);
+
             if (atLeaderMissing != null) {
                 missing = "the leader " + atLeaderMissing;
             } else {
@@ -110,30 +124,54 @@ final class ChangeWait {
                     Router.Reply r = NodesImpl.request(router, what);
                     View read = new View(r.node(), NodeListing.decode(r.body()));
                     String readMissing = check.missing(read);
+
                     if (readMissing == null) {
                         return atLeader != null ? atLeader : read;
                     }
-                    missing = "node " + read.node() + ", which this client reads from, " + readMissing;
+
+                    missing =
+                            "node "
+                                    + read.node()
+                                    + ", which this client reads from, "
+                                    + readMissing;
                 } catch (RatchetException e) {
                     if (atLeader != null) {
-                        // The leader shows it; the node this client reads from gives no list at all.
+                        // The leader shows it; the node this client reads from gives no list at
+                        // all.
                         return atLeader;
                     }
-                    LOG.log(System.Logger.Level.DEBUG, "no node list this round: {0}", e.getMessage());
+
+                    LOG.log(
+                            System.Logger.Level.DEBUG,
+                            "no node list this round: {0}",
+                            e.getMessage());
                     missing = "no node gave a node list (last: " + e.getMessage() + ")";
                 }
             }
+
             long left = deadline - System.nanoTime();
+
             if (left <= 0) {
-                throw new ChangePendingException("the leader accepted the change (" + change + "), but after "
-                    + timeout + " " + missing + "; it may still finish: read the node list");
+                throw new ChangePendingException(
+                        "the leader accepted the change ("
+                                + change
+                                + "), but after "
+                                + timeout
+                                + " "
+                                + missing
+                                + "; it may still finish: read the node list");
             }
+
             try {
                 Thread.sleep(Math.min(POLL_MILLIS, Math.max(1, left / 1_000_000)));
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
-                throw new ChangePendingException("interrupted while waiting for the change (" + change + "): "
-                    + missing + "; it may still finish: read the node list");
+                throw new ChangePendingException(
+                        "interrupted while waiting for the change ("
+                                + change
+                                + "): "
+                                + missing
+                                + "; it may still finish: read the node list");
             }
         }
     }

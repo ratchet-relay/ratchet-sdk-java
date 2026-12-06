@@ -16,8 +16,7 @@ public final class MemberFrames {
     private static final int CHANGE_FIXED = 7;
     private static final int OK_BYTES = 8;
 
-    private MemberFrames() {
-    }
+    private MemberFrames() {}
 
     /**
      * Encodes a {@code MEMBER_ADD}. The caller checked the host with {@link Names#memberHost}.
@@ -71,10 +70,13 @@ public final class MemberFrames {
         if (body.length != OK_BYTES) {
             throw FrameCodec.corrupt("MEMBER_OK of " + body.length + " bytes");
         }
+
         int id = LittleEndian.getInt(body, 4);
+
         if (id <= 0) {
             throw FrameCodec.corrupt("MEMBER_OK with node id " + Integer.toUnsignedString(id));
         }
+
         return id;
     }
 
@@ -98,8 +100,11 @@ public final class MemberFrames {
         boolean add = type == FrameType.MEMBER_ADD;
         int fixed = add ? ADD_FIXED : CHANGE_FIXED;
         int length = body[fixed - 1] & 0xFF;
-        return new Request(LittleEndian.getInt(body, 0), Names.text(body, fixed, length),
-            LittleEndian.getShort(body, 4), add && (body[6] & READ_ONLY) != 0);
+        return new Request(
+                LittleEndian.getInt(body, 0),
+                Names.text(body, fixed, length),
+                LittleEndian.getShort(body, 4),
+                add && (body[6] & READ_ONLY) != 0);
     }
 
     /** A membership request as a server reads it. */

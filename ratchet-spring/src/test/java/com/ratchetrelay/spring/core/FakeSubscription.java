@@ -43,22 +43,34 @@ public final class FakeSubscription implements Subscription {
 
     /** A delivery with a UTF-8 value and a stable message id. */
     public static Delivery delivery(long sequence, String value) {
-        return TestValues.delivery(sequence, Instant.ofEpochSecond(1_700_000_000L, sequence * 1000),
-            MessageId.from("fake", Long.toString(sequence)), value.getBytes(StandardCharsets.UTF_8), 0, false, true, true);
+        return TestValues.delivery(
+                sequence,
+                Instant.ofEpochSecond(1_700_000_000L, sequence * 1000),
+                MessageId.from("fake", Long.toString(sequence)),
+                value.getBytes(StandardCharsets.UTF_8),
+                0,
+                false,
+                true,
+                true);
     }
 
     /** Queues a batch of UTF-8 values with sequences from {@code first}. */
     public Batch push(long first, String... values) {
         List<Delivery> deliveries = new ArrayList<>();
+
         for (int i = 0; i < values.length; i++) {
             deliveries.add(delivery(first + i, values[i]));
         }
+
         long last = first + values.length - 1;
-        Batch batch = TestValues.batch(Collections.unmodifiableList(deliveries), () -> {
-            if (!closed) {
-                acks.add(last);
-            }
-        });
+        Batch batch =
+                TestValues.batch(
+                        Collections.unmodifiableList(deliveries),
+                        () -> {
+                            if (!closed) {
+                                acks.add(last);
+                            }
+                        });
         queue.add(batch);
         return batch;
     }
@@ -99,10 +111,12 @@ public final class FakeSubscription implements Subscription {
             queue.add(CLOSED);
             throw new SubscriptionEndedException("closed", null);
         }
+
         if (next == ENDED) {
             queue.add(ENDED);
             throw new SubscriptionEndedException("the topic was dropped", null);
         }
+
         return (Batch) next;
     }
 
@@ -129,6 +143,12 @@ public final class FakeSubscription implements Subscription {
 
     @Override
     public String toString() {
-        return "FakeSubscription{" + topic + "/" + name + ", acks " + Arrays.toString(acks.toArray()) + "}";
+        return "FakeSubscription{"
+                + topic
+                + "/"
+                + name
+                + ", acks "
+                + Arrays.toString(acks.toArray())
+                + "}";
     }
 }

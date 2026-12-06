@@ -1,7 +1,6 @@
 package com.ratchetrelay.client.exception;
 
 import com.ratchetrelay.client.cluster.NodeInfo;
-
 import java.util.Objects;
 import java.util.Optional;
 
@@ -15,6 +14,7 @@ public final class LeaderTransferFailedException extends RatchetException {
     private static final long serialVersionUID = 1L;
 
     private final String group;
+
     /** Not serialized: {@link NodeInfo} is not serializable. */
     private final transient NodeInfo leader;
 

@@ -14,8 +14,7 @@ public final class TopicCreate {
     private static final int OK_BYTES = 16;
     private static final int FLAG_NEW_GROUP = 4;
 
-    private TopicCreate() {
-    }
+    private TopicCreate() {}
 
     /**
      * Encodes a request. The names must have passed {@link Names}. A zero partitions, segment or max
@@ -34,12 +33,21 @@ public final class TopicCreate {
      * @param extensions      the extensions to enable, at most {@link Protocol#EXTS_MAX}
      * @return the body
      */
-    public static byte[] encode(int requestId, String name, int partitions, long segmentBytes, long maxMessageBytes,
-                                long retentionMs, int encryption, String group, boolean newGroup,
-                                List<String> extensions) {
+    public static byte[] encode(
+            int requestId,
+            String name,
+            int partitions,
+            long segmentBytes,
+            long maxMessageBytes,
+            long retentionMs,
+            int encryption,
+            String group,
+            boolean newGroup,
+            List<String> extensions) {
         if (newGroup && group.isEmpty()) {
             throw new IllegalArgumentException("a new group needs a name");
         }
+
         byte[] n = Names.bytes(name);
         byte[] g = Names.bytes(group);
         byte[] out = new byte[FIXED + n.length + g.length + ExtensionNames.size(extensions)];
@@ -72,6 +80,7 @@ public final class TopicCreate {
         if (body.length != OK_BYTES) {
             throw FrameCodec.corrupt("TOPIC_CREATE_OK of " + body.length + " bytes");
         }
+
         return LittleEndian.getUnsignedInt(body, 4);
     }
 

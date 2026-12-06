@@ -30,8 +30,7 @@ public class MethodRatchetListenerEndpoint implements RatchetListenerEndpoint {
     private MessageHandlerMethodFactory messageHandlerMethodFactory;
 
     /** An endpoint with nothing set. */
-    public MethodRatchetListenerEndpoint() {
-    }
+    public MethodRatchetListenerEndpoint() {}
 
     @Override
     public String getId() {
@@ -209,7 +208,8 @@ public class MethodRatchetListenerEndpoint implements RatchetListenerEndpoint {
      *
      * @param messageHandlerMethodFactory the factory
      */
-    public void setMessageHandlerMethodFactory(MessageHandlerMethodFactory messageHandlerMethodFactory) {
+    public void setMessageHandlerMethodFactory(
+            MessageHandlerMethodFactory messageHandlerMethodFactory) {
         this.messageHandlerMethodFactory = messageHandlerMethodFactory;
     }
 
@@ -220,25 +220,44 @@ public class MethodRatchetListenerEndpoint implements RatchetListenerEndpoint {
      *                               method has a parameter the container cannot supply
      */
     @Override
-    public void setupListenerContainer(RatchetListenerContainer container, RatchetMessageConverter converter) {
+    public void setupListenerContainer(
+            RatchetListenerContainer container, RatchetMessageConverter converter) {
         if (bean == null || method == null) {
             throw new IllegalStateException("Endpoint " + this + " has no bean or method");
         }
+
         if (messageHandlerMethodFactory == null) {
-            throw new IllegalStateException("Endpoint " + this + " has no MessageHandlerMethodFactory");
+            throw new IllegalStateException(
+                    "Endpoint " + this + " has no MessageHandlerMethodFactory");
         }
-        InvocableHandlerMethod handler = messageHandlerMethodFactory.createInvocableHandlerMethod(bean, method);
-        AckMode mode = container instanceof DefaultRatchetListenerContainer
-            ? ((DefaultRatchetListenerContainer) container).getContainerProperties().getAckMode()
-            : AckMode.BATCH;
-        RatchetMessageConverter messages = converter != null ? converter : new MessagingRatchetMessageConverter();
-        container.setupMessageListener(MessagingListenerAdapter.create(handler, Boolean.TRUE.equals(batchListener), mode,
-            messages, container.getTopic(), container.getSubscription()));
+
+        InvocableHandlerMethod handler =
+                messageHandlerMethodFactory.createInvocableHandlerMethod(bean, method);
+        AckMode mode =
+                container instanceof DefaultRatchetListenerContainer
+                        ? ((DefaultRatchetListenerContainer) container)
+                                .getContainerProperties()
+                                .getAckMode()
+                        : AckMode.BATCH;
+        RatchetMessageConverter messages =
+                converter != null ? converter : new MessagingRatchetMessageConverter();
+        container.setupMessageListener(
+                MessagingListenerAdapter.create(
+                        handler,
+                        Boolean.TRUE.equals(batchListener),
+                        mode,
+                        messages,
+                        container.getTopic(),
+                        container.getSubscription()));
     }
 
     @Override
     public String toString() {
-        return "MethodRatchetListenerEndpoint{" + (id != null ? id : topic + "/" + subscription)
-            + (method != null ? ", " + method.getDeclaringClass().getSimpleName() + "." + method.getName() : "") + "}";
+        return "MethodRatchetListenerEndpoint{"
+                + (id != null ? id : topic + "/" + subscription)
+                + (method != null
+                        ? ", " + method.getDeclaringClass().getSimpleName() + "." + method.getName()
+                        : "")
+                + "}";
     }
 }

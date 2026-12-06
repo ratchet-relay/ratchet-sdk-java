@@ -1,7 +1,6 @@
 package com.ratchetrelay.client.internal.net;
 
 import com.ratchetrelay.client.exception.TlsException;
-
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
@@ -29,8 +28,7 @@ public final class Pem {
     /** Key algorithms tried in order: rr_certgen makes EC keys. */
     private static final String[] KEY_ALGORITHMS = {"EC", "RSA", "Ed25519"};
 
-    private Pem() {
-    }
+    private Pem() {}
 
     /**
      * Reads every certificate in a PEM file.
@@ -43,14 +41,18 @@ public final class Pem {
     public static List<X509Certificate> certificates(byte[] pem, String name) {
         try {
             CertificateFactory cf = CertificateFactory.getInstance("X.509");
-            Collection<? extends Certificate> all = cf.generateCertificates(new ByteArrayInputStream(pem));
+            Collection<? extends Certificate> all =
+                    cf.generateCertificates(new ByteArrayInputStream(pem));
             List<X509Certificate> out = new ArrayList<>();
+
             for (Certificate c : all) {
                 out.add((X509Certificate) c);
             }
+
             if (out.isEmpty()) {
                 throw new TlsException(name + " holds no certificate");
             }
+
             return out;
         } catch (CertificateException e) {
             throw new TlsException(name + " is not a PEM certificate file: " + e.getMessage(), e);
@@ -69,23 +71,33 @@ public final class Pem {
         String text = new String(pem, StandardCharsets.US_ASCII);
         int begin = text.indexOf(KEY_BEGIN);
         int end = text.indexOf(KEY_END);
+
         if (begin < 0 || end < begin) {
             String hint = "";
+
             if (text.contains("ENCRYPTED PRIVATE KEY")) {
                 hint = ": the key is encrypted";
             } else if (text.contains("EC PRIVATE KEY") || text.contains("RSA PRIVATE KEY")) {
                 hint = ": the key is not PKCS#8";
             }
-            throw new TlsException(name + " holds no unencrypted PKCS#8 key (BEGIN PRIVATE KEY)" + hint
-                + ". Convert it with: openssl pkcs8 -topk8 -nocrypt -in OLD -out NEW");
+
+            throw new TlsException(
+                    name
+                            + " holds no unencrypted PKCS#8 key (BEGIN PRIVATE KEY)"
+                            + hint
+                            + ". Convert it with: openssl pkcs8 -topk8 -nocrypt -in OLD -out NEW");
         }
+
         byte[] der;
+
         try {
             der = Base64.getMimeDecoder().decode(text.substring(begin + KEY_BEGIN.length(), end));
         } catch (IllegalArgumentException e) {
             throw new TlsException(name + ": the key is not valid base64", e);
         }
+
         PKCS8EncodedKeySpec spec = new PKCS8EncodedKeySpec(der);
+
         for (String algorithm : KEY_ALGORITHMS) {
             try {
                 return KeyFactory.getInstance(algorithm).generatePrivate(spec);
@@ -93,6 +105,7 @@ public final class Pem {
                 // Try the next algorithm.
             }
         }
+
         throw new TlsException(name + ": the key is not an EC, RSA or Ed25519 PKCS#8 key");
     }
 
@@ -105,8 +118,10 @@ public final class Pem {
      * @param certName the certificate file name, for messages
      * @throws TlsException when they do not belong together
      */
-    public static void checkPair(PrivateKey key, X509Certificate cert, String keyName, String certName) {
+    public static void checkPair(
+            PrivateKey key, X509Certificate cert, String keyName, String certName) {
         String algorithm;
+
         switch (key.getAlgorithm()) {
             case "EC":
                 algorithm = "SHA256withECDSA";
@@ -118,8 +133,10 @@ public final class Pem {
                 algorithm = key.getAlgorithm();
                 break;
         }
+
         byte[] text = "ratchet key check".getBytes(StandardCharsets.US_ASCII);
         boolean match;
+
         try {
             Signature signer = Signature.getInstance(algorithm);
             signer.initSign(key);
@@ -132,8 +149,10 @@ public final class Pem {
         } catch (GeneralSecurityException e) {
             match = false;
         }
+
         if (!match) {
-            throw new TlsException("the key " + keyName + " does not belong to the certificate " + certName);
+            throw new TlsException(
+                    "the key " + keyName + " does not belong to the certificate " + certName);
         }
     }
 }

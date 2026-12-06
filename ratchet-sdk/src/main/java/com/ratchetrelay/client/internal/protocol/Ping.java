@@ -6,8 +6,7 @@ package com.ratchetrelay.client.internal.protocol;
  */
 public final class Ping {
 
-    private Ping() {
-    }
+    private Ping() {}
 
     /**
      * Encodes a body.
@@ -32,6 +31,7 @@ public final class Ping {
         if (body.length != Protocol.PING_BYTES) {
             throw FrameCodec.corrupt("PING or PONG of " + body.length + " bytes");
         }
+
         return LittleEndian.getLong(body, 0);
     }
 }

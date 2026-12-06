@@ -8,11 +8,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.ratchetrelay.client.exception.ConnectionException;
 import com.ratchetrelay.client.exception.ErrorCode;
-
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
-
 import org.junit.jupiter.api.Test;
 
 /**
@@ -45,20 +43,58 @@ class AdminFramesTest {
         assertEquals("node2.example.org", r.host());
         sameFrame("redirect", FrameType.REDIRECT, r.encode());
         byte[] b = body("redirect");
-        assertThrows(ConnectionException.class, () -> Redirect.decode(Arrays.copyOf(b, b.length - 1)));
+        assertThrows(
+                ConnectionException.class, () -> Redirect.decode(Arrays.copyOf(b, b.length - 1)));
         assertThrows(ConnectionException.class, () -> Redirect.decode(new byte[14]));
     }
 
     @Test
     void topicCreate() {
-        sameFrame("topic_create_full", FrameType.TOPIC_CREATE, TopicCreate.encode(7, "orders.v1", 3, 67108864L,
-            1048576L, 604800000L, Protocol.ENC_ON, "orders", false, Arrays.asList("rr_protobuf", "audit")));
-        sameFrame("topic_create_new_group", FrameType.TOPIC_CREATE, TopicCreate.encode(8, "t", 0, 0, 0,
-            Protocol.CREATE_RETENTION_FOREVER, Protocol.ENC_OFF, "g1", true, Collections.emptyList()));
-        sameFrame("topic_create_defaults", FrameType.TOPIC_CREATE, TopicCreate.encode(9, "t", 0, 0, 0,
-            Protocol.CREATE_RETENTION_DEFAULT, Protocol.ENC_DEFAULT, "", false, Collections.emptyList()));
-        assertThrows(IllegalArgumentException.class, () -> TopicCreate.encode(1, "t", 0, 0, 0, 0, 0, "", true,
-            Collections.emptyList()));
+        sameFrame(
+                "topic_create_full",
+                FrameType.TOPIC_CREATE,
+                TopicCreate.encode(
+                        7,
+                        "orders.v1",
+                        3,
+                        67108864L,
+                        1048576L,
+                        604800000L,
+                        Protocol.ENC_ON,
+                        "orders",
+                        false,
+                        Arrays.asList("rr_protobuf", "audit")));
+        sameFrame(
+                "topic_create_new_group",
+                FrameType.TOPIC_CREATE,
+                TopicCreate.encode(
+                        8,
+                        "t",
+                        0,
+                        0,
+                        0,
+                        Protocol.CREATE_RETENTION_FOREVER,
+                        Protocol.ENC_OFF,
+                        "g1",
+                        true,
+                        Collections.emptyList()));
+        sameFrame(
+                "topic_create_defaults",
+                FrameType.TOPIC_CREATE,
+                TopicCreate.encode(
+                        9,
+                        "t",
+                        0,
+                        0,
+                        0,
+                        Protocol.CREATE_RETENTION_DEFAULT,
+                        Protocol.ENC_DEFAULT,
+                        "",
+                        false,
+                        Collections.emptyList()));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> TopicCreate.encode(1, "t", 0, 0, 0, 0, 0, "", true, Collections.emptyList()));
     }
 
     @Test
@@ -66,13 +102,17 @@ class AdminFramesTest {
         byte[] b = body("topic_create_ok");
         assertEquals(7, Protocol.requestId(b));
         assertEquals(0x80000001L, TopicCreate.decodeOkTopicId(b));
-        sameFrame("topic_create_ok", FrameType.TOPIC_CREATE_OK, TopicCreate.encodeOk(7, 0x80000001L, 42));
+        sameFrame(
+                "topic_create_ok",
+                FrameType.TOPIC_CREATE_OK,
+                TopicCreate.encodeOk(7, 0x80000001L, 42));
         assertThrows(ConnectionException.class, () -> TopicCreate.decodeOkTopicId(new byte[15]));
     }
 
     @Test
     void topicList() {
-        sameFrame("topic_list", FrameType.TOPIC_LIST, TopicListing.encodeRequest(10, 2, "orders.*"));
+        sameFrame(
+                "topic_list", FrameType.TOPIC_LIST, TopicListing.encodeRequest(10, 2, "orders.*"));
         sameFrame("topic_list_all", FrameType.TOPIC_LIST, TopicListing.encodeRequest(11, 0, ""));
     }
 
@@ -110,37 +150,61 @@ class AdminFramesTest {
         byte[] encrypted2 = good.clone();
         encrypted2[48] = 2;
         assertThrows(ConnectionException.class, () -> TopicListing.decode(encrypted2));
-        assertThrows(ConnectionException.class, () -> TopicListing.decode(Arrays.copyOf(good, good.length + 1)));
-        assertThrows(ConnectionException.class, () -> TopicListing.decode(Arrays.copyOf(good, good.length - 1)));
+        assertThrows(
+                ConnectionException.class,
+                () -> TopicListing.decode(Arrays.copyOf(good, good.length + 1)));
+        assertThrows(
+                ConnectionException.class,
+                () -> TopicListing.decode(Arrays.copyOf(good, good.length - 1)));
         byte[] badName = good.clone();
-        badName[good.length - 1] = (byte) 'X'; // "audit" becomes "audiX": an uppercase byte in an extension name
+        badName[good.length - 1] =
+                (byte) 'X'; // "audit" becomes "audiX": an uppercase byte in an extension name
         assertThrows(ConnectionException.class, () -> TopicListing.decode(badName));
         byte[] nineExts = good.clone();
         nineExts[49] = 9;
         assertThrows(ConnectionException.class, () -> TopicListing.decode(nineExts));
 
         List<FrameVectors.CheckVector> cs = VECTORS.checks("topic_info");
+
         for (FrameVectors.CheckVector c : cs) {
             if (c.cAccepts) {
                 TopicListing.decode(c.body);
             } else {
-                assertThrows(ConnectionException.class, () -> TopicListing.decode(c.body), c.toString());
+                assertThrows(
+                        ConnectionException.class, () -> TopicListing.decode(c.body), c.toString());
             }
         }
+
         for (String n : new String[] {"group_256", "group_past_end", "old_layout"}) {
             assertTrue(cs.stream().anyMatch(c -> c.name.equals(n) && !c.cAccepts), n);
         }
+
         for (String n : new String[] {"valid", "group_255", "group_empty"}) {
             assertTrue(cs.stream().anyMatch(c -> c.name.equals(n) && c.cAccepts), n);
         }
-        assertEquals(255, TopicListing.decode(cs.stream().filter(c -> c.name.equals("group_255")).findFirst()
-            .orElseThrow(AssertionError::new).body).group().length());
+
+        assertEquals(
+                255,
+                TopicListing.decode(
+                                cs.stream()
+                                        .filter(c -> c.name.equals("group_255"))
+                                        .findFirst()
+                                        .orElseThrow(AssertionError::new)
+                                        .body)
+                        .group()
+                        .length());
     }
 
     @Test
     void topicDrop() {
-        sameFrame("topic_drop", FrameType.TOPIC_DROP, TopicDrop.encodeRequest(12, "orders.v1", false));
-        sameFrame("topic_drop_dry", FrameType.TOPIC_DROP, TopicDrop.encodeRequest(13, "orders.v1", true));
+        sameFrame(
+                "topic_drop",
+                FrameType.TOPIC_DROP,
+                TopicDrop.encodeRequest(12, "orders.v1", false));
+        sameFrame(
+                "topic_drop_dry",
+                FrameType.TOPIC_DROP,
+                TopicDrop.encodeRequest(13, "orders.v1", true));
     }
 
     @Test
@@ -178,15 +242,30 @@ class AdminFramesTest {
 
     @Test
     void aclChange() {
-        List<AclFrames.Row> rows = Arrays.asList(
-            new AclFrames.Row(Protocol.ACL_OP_ADD, Protocol.ACL_PUBLISH | Protocol.ACL_CONSUME,
-                "spiffe://example.org/app/*", "orders.*"),
-            new AclFrames.Row(Protocol.ACL_OP_REMOVE, Protocol.ACL_ADMIN | Protocol.ACL_MONITOR,
-                "spiffe://example.org/ops", "*"),
-            new AclFrames.Row(Protocol.ACL_OP_REMOVE_PRINCIPAL, 0, "spiffe://example.org/old", ""));
-        sameFrame("acl_change", FrameType.ACL_CHANGE, AclFrames.encodeChange(14, 0x0102030405060708L, rows));
-        assertThrows(IllegalArgumentException.class,
-            () -> AclFrames.encodeChange(1, 0, Collections.<AclFrames.Row>emptyList()));
+        List<AclFrames.Row> rows =
+                Arrays.asList(
+                        new AclFrames.Row(
+                                Protocol.ACL_OP_ADD,
+                                Protocol.ACL_PUBLISH | Protocol.ACL_CONSUME,
+                                "spiffe://example.org/app/*",
+                                "orders.*"),
+                        new AclFrames.Row(
+                                Protocol.ACL_OP_REMOVE,
+                                Protocol.ACL_ADMIN | Protocol.ACL_MONITOR,
+                                "spiffe://example.org/ops",
+                                "*"),
+                        new AclFrames.Row(
+                                Protocol.ACL_OP_REMOVE_PRINCIPAL,
+                                0,
+                                "spiffe://example.org/old",
+                                ""));
+        sameFrame(
+                "acl_change",
+                FrameType.ACL_CHANGE,
+                AclFrames.encodeChange(14, 0x0102030405060708L, rows));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> AclFrames.encodeChange(1, 0, Collections.<AclFrames.Row>emptyList()));
     }
 
     @Test
@@ -199,7 +278,10 @@ class AdminFramesTest {
 
     @Test
     void aclList() {
-        sameFrame("acl_list", FrameType.ACL_LIST, AclFrames.encodeList(15, 1, "spiffe://example.org/ops"));
+        sameFrame(
+                "acl_list",
+                FrameType.ACL_LIST,
+                AclFrames.encodeList(15, 1, "spiffe://example.org/ops"));
         sameFrame("acl_list_all", FrameType.ACL_LIST, AclFrames.encodeList(16, 0, ""));
     }
 
@@ -232,24 +314,32 @@ class AdminFramesTest {
                 assertEquals(c, WireErrorCodes.fromWire(WireErrorCodes.toWire(c)));
             }
         }
-        assertEquals(VECTORS.errorCodes.get("BUSY").intValue(), WireErrorCodes.toWire(ErrorCode.BUSY));
+
+        assertEquals(
+                VECTORS.errorCodes.get("BUSY").intValue(), WireErrorCodes.toWire(ErrorCode.BUSY));
     }
 
     @Test
     void namesFollowTheServerRules() {
         Names.topicName("t", "Orders.v1_x-2");
         Names.topicName("t", "a" + "b".repeat(254));
+
         for (String bad : new String[] {"", ".x", "__x", "a b", "a*", "é", "a".repeat(256)}) {
             assertThrows(IllegalArgumentException.class, () -> Names.topicName("t", bad), bad);
         }
+
         Names.topicPattern("orders.*");
         Names.topicPattern("*");
         Names.principalPattern("spiffe://example.org/app/*");
+
         for (String bad : new String[] {"", "a*b", "a b", "a\tb", "x".repeat(257)}) {
             assertThrows(IllegalArgumentException.class, () -> Names.topicPattern(bad), bad);
         }
-        assertThrows(IllegalArgumentException.class, () -> Names.principalPattern("x".repeat(2049)));
+
+        assertThrows(
+                IllegalArgumentException.class, () -> Names.principalPattern("x".repeat(2049)));
         Names.extensionName("rr_protobuf2");
+
         for (String bad : new String[] {"", "Rr", "rr-x", "x".repeat(64)}) {
             assertThrows(IllegalArgumentException.class, () -> Names.extensionName(bad), bad);
         }

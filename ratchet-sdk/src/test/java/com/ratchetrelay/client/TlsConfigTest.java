@@ -8,9 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.ratchetrelay.client.exception.TlsException;
 import com.ratchetrelay.client.internal.net.TestTls;
-
 import java.nio.file.Path;
-
 import org.junit.jupiter.api.Test;
 
 class TlsConfigTest {
@@ -28,29 +26,50 @@ class TlsConfigTest {
 
     @Test
     void refusesOtherKeyFormatsWithAHint() {
-        TlsException sec1 = assertThrows(TlsException.class,
-            () -> TlsConfig.fromPem(f("client.pem"), f("client-sec1.key"), f("nodes-ca.pem")));
+        TlsException sec1 =
+                assertThrows(
+                        TlsException.class,
+                        () ->
+                                TlsConfig.fromPem(
+                                        f("client.pem"), f("client-sec1.key"), f("nodes-ca.pem")));
         assertTrue(sec1.getMessage().contains("not PKCS#8"), sec1.getMessage());
         assertTrue(sec1.getMessage().contains("openssl pkcs8 -topk8 -nocrypt"), sec1.getMessage());
         assertFalse(sec1.isRetryable());
 
-        TlsException encrypted = assertThrows(TlsException.class,
-            () -> TlsConfig.fromPem(f("client.pem"), f("client-encrypted.key"), f("nodes-ca.pem")));
+        TlsException encrypted =
+                assertThrows(
+                        TlsException.class,
+                        () ->
+                                TlsConfig.fromPem(
+                                        f("client.pem"),
+                                        f("client-encrypted.key"),
+                                        f("nodes-ca.pem")));
         assertTrue(encrypted.getMessage().contains("encrypted"), encrypted.getMessage());
     }
 
     @Test
     void refusesAKeyOfAnotherCertificate() {
-        TlsException e = assertThrows(TlsException.class,
-            () -> TlsConfig.fromPem(f("client.pem"), f("node.key"), f("nodes-ca.pem")));
+        TlsException e =
+                assertThrows(
+                        TlsException.class,
+                        () -> TlsConfig.fromPem(f("client.pem"), f("node.key"), f("nodes-ca.pem")));
         assertTrue(e.getMessage().contains("does not belong"), e.getMessage());
     }
 
     @Test
     void refusesMissingAndWrongFiles() {
-        assertThrows(TlsException.class,
-            () -> TlsConfig.fromPem(f("client.pem"), f("client.key"), f("client.pem").resolveSibling("missing.pem")));
-        assertThrows(TlsException.class, () -> TlsConfig.fromPem(f("client.key"), f("client.key"), f("nodes-ca.pem")));
-        assertThrows(TlsException.class, () -> TlsConfig.fromPem(f("client.pem"), f("client.pem"), f("nodes-ca.pem")));
+        assertThrows(
+                TlsException.class,
+                () ->
+                        TlsConfig.fromPem(
+                                f("client.pem"),
+                                f("client.key"),
+                                f("client.pem").resolveSibling("missing.pem")));
+        assertThrows(
+                TlsException.class,
+                () -> TlsConfig.fromPem(f("client.key"), f("client.key"), f("nodes-ca.pem")));
+        assertThrows(
+                TlsException.class,
+                () -> TlsConfig.fromPem(f("client.pem"), f("client.pem"), f("nodes-ca.pem")));
     }
 }

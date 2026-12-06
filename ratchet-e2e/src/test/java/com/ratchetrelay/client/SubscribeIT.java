@@ -23,7 +23,6 @@ import com.ratchetrelay.client.messaging.SubscribeOptions;
 import com.ratchetrelay.client.messaging.Subscription;
 import com.ratchetrelay.e2e.RequiresRrd;
 import com.ratchetrelay.test.LocalRrd;
-
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -31,7 +30,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
-
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -56,9 +54,17 @@ class SubscribeIT {
     @BeforeAll
     static void start() throws Exception {
         rrd = LocalRrd.start();
-        client = RatchetClient.builder().node(rrd.address().toString()).tls(rrd.clientTls()).build();
-        client.admin().acls().change(AclChange.from(client.admin().acls().list())
-            .grant(LocalRrd.CLIENT_ID, "sdk-sub.*", AclAction.PUBLISH, AclAction.CONSUME));
+        client =
+                RatchetClient.builder().node(rrd.address().toString()).tls(rrd.clientTls()).build();
+        client.admin()
+                .acls()
+                .change(
+                        AclChange.from(client.admin().acls().list())
+                                .grant(
+                                        LocalRrd.CLIENT_ID,
+                                        "sdk-sub.*",
+                                        AclAction.PUBLISH,
+                                        AclAction.CONSUME));
     }
 
     @AfterAll
@@ -66,6 +72,7 @@ class SubscribeIT {
         if (client != null) {
             client.close();
         }
+
         if (rrd != null) {
             rrd.close();
         }
@@ -95,12 +102,14 @@ class SubscribeIT {
     /** Takes batches until it has {@code n} messages; fails when one does not come in time. */
     private static List<Delivery> take(Subscription sub, int n, List<Batch> batches) {
         List<Delivery> out = new ArrayList<>();
+
         while (out.size() < n) {
             Optional<Batch> b = sub.take(WAIT);
             assertTrue(b.isPresent(), "got " + out.size() + " of " + n + " messages");
             batches.add(b.get());
             out.addAll(b.get().deliveries());
         }
+
         assertEquals(n, out.size(), "a batch brought more messages than expected");
         return out;
     }
@@ -111,9 +120,11 @@ class SubscribeIT {
 
     private static List<String> values(List<Delivery> ds) {
         List<String> out = new ArrayList<>();
+
         for (Delivery d : ds) {
             out.add(new String(d.value(), StandardCharsets.UTF_8));
         }
+
         return out;
     }
 
@@ -129,12 +140,16 @@ class SubscribeIT {
         publish(t, "a", "b", "c");
         Instant before = Instant.now();
         List<Batch> batches = new ArrayList<>();
+
         try (Subscription sub = client.subscribe(t, "billing")) {
             long start = System.nanoTime();
             List<Delivery> ds = take(sub, 3, batches);
-            System.out.println("SubscribeIT: the first batch came " + Duration.ofNanos(System.nanoTime() - start)
-                .toMillis() + " ms after SUBSCRIBE_OK");
+            System.out.println(
+                    "SubscribeIT: the first batch came "
+                            + Duration.ofNanos(System.nanoTime() - start).toMillis()
+                            + " ms after SUBSCRIBE_OK");
             assertEquals(Arrays.asList("a", "b", "c"), values(ds));
+
             for (int i = 0; i < 3; i++) {
                 Delivery d = ds.get(i);
                 assertEquals(i + 1, d.sequence());
@@ -144,20 +159,27 @@ class SubscribeIT {
                 assertTrue(d.isTransactionEnd(), "each message is a transaction of its own");
                 assertEquals(0, d.schemaVersion());
                 assertFalse(d.commitTime().isAfter(before), "committed before the subscribe");
-                assertTrue(d.commitTime().isAfter(before.minusSeconds(60)), d.commitTime().toString());
+                assertTrue(
+                        d.commitTime().isAfter(before.minusSeconds(60)), d.commitTime().toString());
             }
+
             assertTrue(ds.get(0).commitTime().isBefore(ds.get(2).commitTime()));
             ackAll(batches);
         }
+
         publish(t, "d", "e");
+
         try (Subscription sub = client.subscribe(t, "billing")) {
             List<Delivery> ds = take(sub, 2);
             assertEquals(Arrays.asList("d", "e"), values(ds), "resumes after the ack");
             assertEquals(4, ds.get(0).sequence());
         }
+
         try (Subscription sub = client.subscribe(t, "audit")) {
-            assertEquals(Arrays.asList("a", "b", "c", "d", "e"), values(take(sub, 5)),
-                "a new name starts at the first message");
+            assertEquals(
+                    Arrays.asList("a", "b", "c", "d", "e"),
+                    values(take(sub, 5)),
+                    "a new name starts at the first message");
         }
     }
 
@@ -165,10 +187,12 @@ class SubscribeIT {
     void unackedMessagesComeAgainMarkedRedelivered() {
         String t = topic("redeliver");
         publish(t, "a", "b");
+
         try (Subscription sub = client.subscribe(t, "billing")) {
             List<Delivery> ds = take(sub, 2);
             assertFalse(ds.get(0).redelivered());
         }
+
         try (Subscription sub = client.subscribe(t, "billing")) {
             List<Delivery> ds = take(sub, 2);
             assertEquals(Arrays.asList("a", "b"), values(ds));
@@ -180,9 +204,13 @@ class SubscribeIT {
     void batchesFollowTheOptions() {
         String t = topic("options");
         publish(t, "a", "b", "c", "d", "e");
-        try (Subscription sub = client.subscribe(t, "billing", SubscribeOptions.builder().batchMaxMessages(2).build())) {
+
+        try (Subscription sub =
+                client.subscribe(
+                        t, "billing", SubscribeOptions.builder().batchMaxMessages(2).build())) {
             List<Batch> batches = new ArrayList<>();
             assertEquals(Arrays.asList("a", "b", "c", "d", "e"), values(take(sub, 5, batches)));
+
             for (Batch b : batches) {
                 assertTrue(b.deliveries().size() <= 2, b.toString());
             }
@@ -193,6 +221,7 @@ class SubscribeIT {
     void seekMovesTheSubscription() {
         String t = topic("seek");
         publish(t, "a", "b", "c", "d", "e");
+
         try (Subscription sub = client.subscribe(t, "billing")) {
             List<Delivery> all = take(sub, 5);
 
@@ -219,6 +248,7 @@ class SubscribeIT {
         String t = topic("seek-ack");
         publish(t, "a", "b", "c");
         List<Batch> batches = new ArrayList<>();
+
         try (Subscription sub = client.subscribe(t, "billing")) {
             take(sub, 3, batches);
             sub.seek(SeekPosition.sequence(2));
@@ -226,8 +256,12 @@ class SubscribeIT {
             List<Delivery> again = take(sub, 2);
             assertEquals(Arrays.asList("b", "c"), values(again));
         }
+
         try (Subscription sub = client.subscribe(t, "billing")) {
-            assertEquals(Arrays.asList("b", "c"), values(take(sub, 2)), "the seek stored the cursor at 1");
+            assertEquals(
+                    Arrays.asList("b", "c"),
+                    values(take(sub, 2)),
+                    "the seek stored the cursor at 1");
         }
     }
 
@@ -235,14 +269,19 @@ class SubscribeIT {
     void aSecondConsumerWaitsAsAStandbyAndTakesOver() {
         String t = topic("standby");
         publish(t, "a", "b");
+
         try (Subscription active = client.subscribe(t, "billing")) {
             take(active, 2);
+
             try (Subscription standby = client.subscribe(t, "billing")) {
                 assertEquals(Optional.empty(), standby.take(Duration.ofMillis(500)));
-                ServerException e = assertThrows(ServerException.class, () -> standby.seek(SeekPosition.earliest()));
+                ServerException e =
+                        assertThrows(
+                                ServerException.class, () -> standby.seek(SeekPosition.earliest()));
                 assertEquals(ErrorCode.BAD_REQUEST, e.errorCode());
                 active.close();
-                assertEquals(Arrays.asList("a", "b"), values(take(standby, 2)), "nothing was acked");
+                assertEquals(
+                        Arrays.asList("a", "b"), values(take(standby, 2)), "nothing was acked");
             }
         }
     }
@@ -251,11 +290,13 @@ class SubscribeIT {
     void aDroppedTopicEndsTheSubscription() {
         String t = topic("drop");
         publish(t, "a");
+
         try (Subscription sub = client.subscribe(t, "billing")) {
             take(sub, 1);
             client.admin().topics().drop(t);
             long deadline = System.nanoTime() + WAIT.toNanos();
             SubscriptionEndedException e = null;
+
             while (e == null && System.nanoTime() < deadline) {
                 try {
                     sub.take(Duration.ofMillis(200));
@@ -263,22 +304,28 @@ class SubscribeIT {
                     e = ended;
                 }
             }
+
             assertTrue(e != null, "the subscription did not end");
             ServerException cause = assertInstanceOf(ServerException.class, e.getCause());
-            assertTrue(cause.errorCode() == ErrorCode.TOPIC_DELETED || cause.errorCode() == ErrorCode.UNKNOWN_TOPIC,
-                cause.errorCode().toString());
+            assertTrue(
+                    cause.errorCode() == ErrorCode.TOPIC_DELETED
+                            || cause.errorCode() == ErrorCode.UNKNOWN_TOPIC,
+                    cause.errorCode().toString());
         }
     }
 
     @Test
     void refusals() {
-        ServerException unknown = assertThrows(ServerException.class,
-            () -> client.subscribe("sdk-sub.missing", "billing"));
+        ServerException unknown =
+                assertThrows(
+                        ServerException.class,
+                        () -> client.subscribe("sdk-sub.missing", "billing"));
         assertEquals(ErrorCode.UNKNOWN_TOPIC, unknown.errorCode());
 
         String other = "sdk-other.denied";
         client.admin().topics().create(other, TopicOptions.defaults());
-        ServerException denied = assertThrows(ServerException.class, () -> client.subscribe(other, "billing"));
+        ServerException denied =
+                assertThrows(ServerException.class, () -> client.subscribe(other, "billing"));
         assertEquals(ErrorCode.DENIED, denied.errorCode());
     }
 
@@ -286,15 +333,21 @@ class SubscribeIT {
     void valuesArriveUnchanged() {
         String t = topic("bytes");
         byte[] big = new byte[100_000];
+
         for (int i = 0; i < big.length; i++) {
             big[i] = (byte) (i * 31);
         }
+
         try (Session s = client.openSession()) {
             s.begin();
-            s.publish(t, Arrays.asList(Message.of(MessageId.from("empty"), new byte[0]),
-                Message.of(MessageId.from("big"), big)));
+            s.publish(
+                    t,
+                    Arrays.asList(
+                            Message.of(MessageId.from("empty"), new byte[0]),
+                            Message.of(MessageId.from("big"), big)));
             s.commit();
         }
+
         try (Subscription sub = client.subscribe(t, "billing")) {
             List<Delivery> ds = take(sub, 2);
             assertEquals(0, ds.get(0).value().length);

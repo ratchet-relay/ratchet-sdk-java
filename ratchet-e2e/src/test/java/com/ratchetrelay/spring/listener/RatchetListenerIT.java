@@ -52,9 +52,18 @@ class RatchetListenerIT {
     @BeforeAll
     static void start() throws Exception {
         rrd = LocalRrd.start();
-        client = RatchetClient.builder().node(rrd.address().toString()).tls(rrd.clientTls()).build();
-        client.admin().acls().change(AclChange.from(client.admin().acls().list())
-            .grant(LocalRrd.CLIENT_ID, "it-*", AclAction.PUBLISH, AclAction.CONSUME));
+        client =
+                RatchetClient.builder().node(rrd.address().toString()).tls(rrd.clientTls()).build();
+        client.admin()
+                .acls()
+                .change(
+                        AclChange.from(client.admin().acls().list())
+                                .grant(
+                                        LocalRrd.CLIENT_ID,
+                                        "it-*",
+                                        AclAction.PUBLISH,
+                                        AclAction.CONSUME));
+
         for (String topic : List.of("it-orders", "it-stops", "it-dead", "it-dead.dlt", "it-wide")) {
             client.admin().topics().create(topic, TopicOptions.defaults());
         }
@@ -65,6 +74,7 @@ class RatchetListenerIT {
         if (client != null) {
             client.close();
         }
+
         if (rrd != null) {
             rrd.close();
         }
@@ -73,9 +83,15 @@ class RatchetListenerIT {
     private static void publish(String topic, String... values) {
         try (Session session = client.openSession()) {
             session.begin();
+
             for (String value : values) {
-                session.publish(topic, Message.of(MessageId.from(topic, value), value.getBytes(StandardCharsets.UTF_8)));
+                session.publish(
+                        topic,
+                        Message.of(
+                                MessageId.from(topic, value),
+                                value.getBytes(StandardCharsets.UTF_8)));
             }
+
             session.commit();
         }
     }
@@ -89,8 +105,10 @@ class RatchetListenerIT {
         return context;
     }
 
-    private static void withContext(Class<?> listeners, Consumer<AnnotationConfigApplicationContext> body) {
+    private static void withContext(
+            Class<?> listeners, Consumer<AnnotationConfigApplicationContext> body) {
         AnnotationConfigApplicationContext context = context(listeners);
+
         try {
             body.accept(context);
         } finally {
@@ -105,7 +123,9 @@ class RatchetListenerIT {
         RatchetListenerContainerFactory ratchetListenerContainerFactory() {
             RatchetListenerContainerFactory factory = new RatchetListenerContainerFactory();
             factory.setClient(client);
-            factory.setErrorHandler(new DefaultRatchetErrorHandler(DeliveryRecoverers.STOP, new FixedBackOff(0, 1)));
+            factory.setErrorHandler(
+                    new DefaultRatchetErrorHandler(
+                            DeliveryRecoverers.STOP, new FixedBackOff(0, 1)));
             factory.getContainerProperties().setShutdownTimeout(Duration.ofSeconds(5));
             return factory;
         }
@@ -121,21 +141,26 @@ class RatchetListenerIT {
     @Test
     void receivesAndAcksSoARestartResumesAfterTheLastAck() {
         publish("it-orders", "o1", "o2", "o3");
-        withContext(Orders.class, context -> {
-            Wait.until(() -> SEEN.size() == 3, "three orders");
-            assertThat(SEEN).containsExactly("o1", "o2", "o3");
-        });
+        withContext(
+                Orders.class,
+                context -> {
+                    Wait.until(() -> SEEN.size() == 3, "three orders");
+                    assertThat(SEEN).containsExactly("o1", "o2", "o3");
+                });
         publish("it-orders", "o4", "o5");
-        withContext(Orders.class, context -> {
-            Wait.until(() -> SEEN.size() == 2, "two more orders");
-            assertThat(SEEN).containsExactly("o4", "o5");
-        });
+        withContext(
+                Orders.class,
+                context -> {
+                    Wait.until(() -> SEEN.size() == 2, "two more orders");
+                    assertThat(SEEN).containsExactly("o4", "o5");
+                });
     }
 
     static class Stops {
         @RatchetListener(topic = "it-stops", subscription = "s")
         void onValue(String value, @Header(RatchetHeaders.REDELIVERED) boolean redelivered) {
             SEEN.add(value + (redelivered ? " again" : ""));
+
             if (failing) {
                 throw new IllegalStateException("cannot handle " + value);
             }
@@ -146,20 +171,26 @@ class RatchetListenerIT {
     void aStoppedContainerGetsTheUnackedBatchAgain() {
         publish("it-stops", "s1");
         failing = true;
-        withContext(Stops.class, context -> {
-            RatchetListenerContainer container = context.getBean(RatchetListenerEndpointRegistry.class)
-                .getListenerContainer("it-stops/s").orElseThrow();
-            Wait.until(() -> !container.isRunning(), "stop on the error");
-            assertThat(container.getStopCause()).get().isInstanceOf(IllegalStateException.class);
-            assertThat(SEEN).containsExactly("s1", "s1");
+        withContext(
+                Stops.class,
+                context -> {
+                    RatchetListenerContainer container =
+                            context.getBean(RatchetListenerEndpointRegistry.class)
+                                    .getListenerContainer("it-stops/s")
+                                    .orElseThrow();
+                    Wait.until(() -> !container.isRunning(), "stop on the error");
+                    assertThat(container.getStopCause())
+                            .get()
+                            .isInstanceOf(IllegalStateException.class);
+                    assertThat(SEEN).containsExactly("s1", "s1");
 
-            failing = false;
-            SEEN.clear();
-            container.start();
-            Wait.until(() -> SEEN.size() == 1, "the same message again");
-            assertThat(SEEN.get(0)).startsWith("s1");
-            assertThat(container.getStopCause()).isEmpty();
-        });
+                    failing = false;
+                    SEEN.clear();
+                    container.start();
+                    Wait.until(() -> SEEN.size() == 1, "the same message again");
+                    assertThat(SEEN.get(0)).startsWith("s1");
+                    assertThat(container.getStopCause()).isEmpty();
+                });
     }
 
     @Configuration
@@ -168,14 +199,19 @@ class RatchetListenerIT {
         RatchetListenerContainerFactory deadLetterFactory() {
             RatchetListenerContainerFactory factory = new RatchetListenerContainerFactory();
             factory.setClient(client);
-            factory.setErrorHandler(new DefaultRatchetErrorHandler(new DeadLetterPublishingRecoverer(client),
-                new FixedBackOff(0, 1)));
+            factory.setErrorHandler(
+                    new DefaultRatchetErrorHandler(
+                            new DeadLetterPublishingRecoverer(client), new FixedBackOff(0, 1)));
             return factory;
         }
 
-        @RatchetListener(topic = "it-dead", subscription = "d", containerFactory = "deadLetterFactory")
+        @RatchetListener(
+                topic = "it-dead",
+                subscription = "d",
+                containerFactory = "deadLetterFactory")
         void onValue(String value) {
             SEEN.add(value);
+
             if (value.startsWith("bad")) {
                 throw new IllegalStateException("cannot handle " + value);
             }
@@ -185,23 +221,31 @@ class RatchetListenerIT {
     @Test
     void aFailedDeliveryLandsInTheDeadLetterTopicWithItsId() {
         publish("it-dead", "good1", "bad1", "good2");
+
         try (AnnotationConfigApplicationContext context = context(DeadLetters.class);
-             Subscription dlt = client.subscribe("it-dead.dlt", "check")) {
+                Subscription dlt = client.subscribe("it-dead.dlt", "check")) {
             Wait.until(() -> SEEN.contains("good2"), "the batch handled");
             Optional<Batch> batch = dlt.take(Duration.ofSeconds(30));
             assertThat(batch).isPresent();
             Delivery dead = batch.get().deliveries().get(0);
             assertThat(new String(dead.value(), StandardCharsets.UTF_8)).isEqualTo("bad1");
             assertThat(dead.messageId()).isEqualTo(MessageId.from("it-dead", "bad1"));
-            assertThat(context.getBean(RatchetListenerEndpointRegistry.class).getListenerContainer("it-dead/d")
-                .orElseThrow().isRunning()).isTrue();
+            assertThat(
+                            context.getBean(RatchetListenerEndpointRegistry.class)
+                                    .getListenerContainer("it-dead/d")
+                                    .orElseThrow()
+                                    .isRunning())
+                    .isTrue();
         }
+
         // Acked: a new start gets nothing more.
-        withContext(DeadLetters.class, context -> {
-            publish("it-dead", "good3");
-            Wait.until(() -> SEEN.contains("good3"), "the next one");
-            assertThat(SEEN).containsExactly("good3");
-        });
+        withContext(
+                DeadLetters.class,
+                context -> {
+                    publish("it-dead", "good3");
+                    Wait.until(() -> SEEN.contains("good3"), "the next one");
+                    assertThat(SEEN).containsExactly("good3");
+                });
     }
 
     static class Wide {
@@ -216,19 +260,25 @@ class RatchetListenerIT {
     @Test
     void deliveryConcurrencyHandlesABatchOnSeveralThreadsAndAcksOnce() {
         String[] values = new String[20];
+
         for (int i = 0; i < values.length; i++) {
             values[i] = "w" + i;
         }
+
         publish("it-wide", values);
-        withContext(Wide.class, context -> {
-            Wait.until(() -> SEEN.size() == 20, "twenty values");
-            assertThat(SEEN).containsExactlyInAnyOrder(values);
-            assertThat(THREADS.size()).isGreaterThan(1);
-        });
+        withContext(
+                Wide.class,
+                context -> {
+                    Wait.until(() -> SEEN.size() == 20, "twenty values");
+                    assertThat(SEEN).containsExactlyInAnyOrder(values);
+                    assertThat(THREADS.size()).isGreaterThan(1);
+                });
         publish("it-wide", "w20");
-        withContext(Wide.class, context -> {
-            Wait.until(() -> SEEN.contains("w20"), "the next one");
-            assertThat(SEEN).containsExactly("w20");
-        });
+        withContext(
+                Wide.class,
+                context -> {
+                    Wait.until(() -> SEEN.contains("w20"), "the next one");
+                    assertThat(SEEN).containsExactly("w20");
+                });
     }
 }

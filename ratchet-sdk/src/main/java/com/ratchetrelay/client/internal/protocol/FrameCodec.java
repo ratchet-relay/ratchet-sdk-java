@@ -1,7 +1,6 @@
 package com.ratchetrelay.client.internal.protocol;
 
 import com.ratchetrelay.client.exception.ConnectionException;
-
 import java.util.zip.CRC32C;
 
 /**
@@ -14,8 +13,7 @@ import java.util.zip.CRC32C;
  */
 public final class FrameCodec {
 
-    private FrameCodec() {
-    }
+    private FrameCodec() {}
 
     /**
      * Builds a whole frame: header and body.
@@ -28,10 +26,12 @@ public final class FrameCodec {
         if (!FrameType.isClient(type)) {
             throw new IllegalArgumentException("not a client frame type: " + type);
         }
+
         if (body.length > Protocol.CLIENT_BODY_MAX) {
-            throw new IllegalArgumentException("frame body of " + body.length + " bytes is above "
-                + Protocol.CLIENT_BODY_MAX);
+            throw new IllegalArgumentException(
+                    "frame body of " + body.length + " bytes is above " + Protocol.CLIENT_BODY_MAX);
         }
+
         byte[] out = new byte[Protocol.HEADER_BYTES + body.length];
         out[0] = (byte) Protocol.FRAME_VERSION;
         out[1] = (byte) type;
@@ -55,25 +55,37 @@ public final class FrameCodec {
         if (header.length != Protocol.HEADER_BYTES) {
             throw new IllegalArgumentException("a header has 16 bytes, not " + header.length);
         }
+
         int version = header[0] & 0xFF;
         int type = header[1] & 0xFF;
+
         if (version != Protocol.FRAME_VERSION) {
             throw corrupt("frame version " + version);
         }
+
         if (LittleEndian.getShort(header, 2) != 0) {
             throw corrupt("reserved header bytes are not zero");
         }
+
         if (!FrameType.isClient(type)) {
             throw corrupt("frame type " + type + " is not a client frame type");
         }
+
         if (LittleEndian.getInt(header, 4) != 0) {
             throw corrupt(FrameType.name(type) + " frame with a group id");
         }
+
         long bodyLength = LittleEndian.getUnsignedInt(header, 8);
+
         if (bodyLength > Protocol.CLIENT_BODY_MAX) {
-            throw corrupt(FrameType.name(type) + " body of " + bodyLength + " bytes is above "
-                + Protocol.CLIENT_BODY_MAX);
+            throw corrupt(
+                    FrameType.name(type)
+                            + " body of "
+                            + bodyLength
+                            + " bytes is above "
+                            + Protocol.CLIENT_BODY_MAX);
         }
+
         return new FrameHeader(type, (int) bodyLength, LittleEndian.getInt(header, 12));
     }
 
@@ -87,12 +99,14 @@ public final class FrameCodec {
      */
     public static void checkCrc(byte[] header, FrameHeader h, byte[] body) {
         int actual = crc(header, 0, body, 0, body.length);
+
         if (actual != h.crc()) {
             throw corrupt(FrameType.name(h.type()) + " frame with a bad CRC");
         }
     }
 
-    private static int crc(byte[] header, int headerOffset, byte[] body, int bodyOffset, int bodyLength) {
+    private static int crc(
+            byte[] header, int headerOffset, byte[] body, int bodyOffset, int bodyLength) {
         CRC32C crc = new CRC32C();
         crc.update(header, headerOffset, Protocol.HEADER_CRC_COVERED);
         crc.update(body, bodyOffset, bodyLength);

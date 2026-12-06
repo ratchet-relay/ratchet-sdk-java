@@ -92,24 +92,30 @@ public class RatchetAdmin implements ApplicationContextAware, SmartInitializingS
      */
     public final boolean initialize() {
         Collection<RatchetTopic> topics = declaredTopics();
+
         if (topics.isEmpty()) {
             return true;
         }
+
         Topics admin = client.admin().topics();
         RatchetException first = null;
+
         for (RatchetTopic topic : topics) {
             try {
                 createOrCheck(admin, topic);
             } catch (RatchetException e) {
                 LOG.error(e, () -> "Could not create or read the topic " + topic.name());
+
                 if (first == null) {
                     first = e;
                 }
             }
         }
+
         if (first != null && failFast) {
             throw first;
         }
+
         return first == null;
     }
 
@@ -123,12 +129,15 @@ public class RatchetAdmin implements ApplicationContextAware, SmartInitializingS
     public Map<String, TopicInfo> describeTopics(String... names) {
         Topics admin = client.admin().topics();
         Map<String, TopicInfo> found = new LinkedHashMap<>();
+
         for (String name : names) {
             Optional<TopicInfo> info = admin.get(name);
+
             if (info.isPresent()) {
                 found.put(name, info.get());
             }
         }
+
         return found;
     }
 
@@ -136,23 +145,35 @@ public class RatchetAdmin implements ApplicationContextAware, SmartInitializingS
         if (applicationContext == null) {
             return List.of();
         }
+
         Map<String, RatchetTopic> byName = new LinkedHashMap<>();
-        for (RatchetTopic topic : applicationContext.getBeansOfType(RatchetTopic.class, false, false).values()) {
+
+        for (RatchetTopic topic :
+                applicationContext.getBeansOfType(RatchetTopic.class, false, false).values()) {
             RatchetTopic before = byName.putIfAbsent(topic.name(), topic);
+
             if (before != null && !before.equals(topic)) {
-                throw new IllegalStateException("two RatchetTopic beans declare the topic " + topic.name()
-                    + " with other options: " + before + " and " + topic);
+                throw new IllegalStateException(
+                        "two RatchetTopic beans declare the topic "
+                                + topic.name()
+                                + " with other options: "
+                                + before
+                                + " and "
+                                + topic);
             }
         }
+
         return byName.values();
     }
 
     private void createOrCheck(Topics admin, RatchetTopic topic) {
         Optional<TopicInfo> existing = admin.get(topic.name());
+
         if (existing.isPresent()) {
             check(topic, existing.get());
             return;
         }
+
         try {
             admin.create(topic.name(), topic.options());
             LOG.info(() -> "Created the topic " + topic.name());
@@ -160,7 +181,9 @@ public class RatchetAdmin implements ApplicationContextAware, SmartInitializingS
             if (e.errorCode() != ErrorCode.TOPIC_EXISTS) {
                 throw e;
             }
+
             Optional<TopicInfo> raced = admin.get(topic.name());
+
             if (raced.isPresent()) {
                 check(topic, raced.get());
             }
@@ -170,34 +193,56 @@ public class RatchetAdmin implements ApplicationContextAware, SmartInitializingS
     /** Logs the settings in which an existing topic differs from its bean. */
     private static void check(RatchetTopic topic, TopicInfo info) {
         List<String> differences = differences(topic.options(), info);
+
         if (!differences.isEmpty()) {
-            LOG.warn(() -> "The topic " + topic.name() + " exists with other settings than its RatchetTopic bean"
-                + " (RatchetAdmin never alters a topic): " + String.join(", ", differences));
+            LOG.warn(() ->
+                    "The topic "
+                            + topic.name()
+                            + " exists with other settings than its RatchetTopic bean"
+                            + " (RatchetAdmin never alters a topic): "
+                            + String.join(", ", differences));
         }
     }
 
     static List<String> differences(TopicOptions wanted, TopicInfo info) {
         List<String> out = new ArrayList<>();
+
         if (wanted.partitions() != 0 && wanted.partitions() != info.partitions()) {
             out.add("partitions " + info.partitions() + " (bean " + wanted.partitions() + ")");
         }
+
         if (wanted.maxMessageBytes() != 0 && wanted.maxMessageBytes() != info.maxMessageBytes()) {
-            out.add("maxMessageBytes " + info.maxMessageBytes() + " (bean " + wanted.maxMessageBytes() + ")");
+            out.add(
+                    "maxMessageBytes "
+                            + info.maxMessageBytes()
+                            + " (bean "
+                            + wanted.maxMessageBytes()
+                            + ")");
         }
+
         if (wanted.segmentBytes() != 0 && wanted.segmentBytes() != info.segmentBytes()) {
-            out.add("segmentBytes " + info.segmentBytes() + " (bean " + wanted.segmentBytes() + ")");
+            out.add(
+                    "segmentBytes "
+                            + info.segmentBytes()
+                            + " (bean "
+                            + wanted.segmentBytes()
+                            + ")");
         }
+
         if (!wanted.retention().isServerDefault() && !wanted.retention().equals(info.retention())) {
             out.add("retention " + info.retention() + " (bean " + wanted.retention() + ")");
         }
+
         if (wanted.encryption() != Encryption.SERVER_DEFAULT
-            && (wanted.encryption() == Encryption.ON) != info.encrypted()) {
+                && (wanted.encryption() == Encryption.ON) != info.encrypted()) {
             out.add("encrypted " + info.encrypted() + " (bean " + wanted.encryption() + ")");
         }
+
         if (!wanted.extensions().isEmpty()
-            && !new HashSet<>(wanted.extensions()).equals(new HashSet<>(info.extensions()))) {
+                && !new HashSet<>(wanted.extensions()).equals(new HashSet<>(info.extensions()))) {
             out.add("extensions " + info.extensions() + " (bean " + wanted.extensions() + ")");
         }
+
         return out;
     }
 }

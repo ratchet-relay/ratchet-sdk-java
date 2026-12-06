@@ -3,7 +3,6 @@ package com.ratchetrelay.test;
 import com.ratchetrelay.client.RatchetClient;
 import com.ratchetrelay.client.TlsConfig;
 import com.ratchetrelay.client.cluster.ClusterFounder;
-
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -61,12 +60,14 @@ public final class LocalCluster implements AutoCloseable {
      * @throws InterruptedException  when interrupted while waiting for a node
      */
     public static LocalCluster startForming(int count, Map<String, Map<String, String>> settings)
-        throws IOException, InterruptedException {
+            throws IOException, InterruptedException {
         LocalRrd.binary("ratchet.rrd", "build/rrd");
         Path root = Files.createTempDirectory("ratchet-cluster-it-");
         LocalCluster c = new LocalCluster(root, settings);
+
         try {
             LocalRrd.prepareShared(root);
+
             for (int i = 0; i < count; i++) {
                 c.startNode();
             }
@@ -74,6 +75,7 @@ public final class LocalCluster implements AutoCloseable {
             c.close();
             throw e;
         }
+
         return c;
     }
 
@@ -117,8 +119,10 @@ public final class LocalCluster implements AutoCloseable {
      * @return the TLS configuration
      */
     public TlsConfig clientTls() {
-        return TlsConfig.fromPem(root.resolve("client/client.crt"), root.resolve("client/client.key"),
-            root.resolve("client/server-ca.crt"));
+        return TlsConfig.fromPem(
+                root.resolve("client/client.crt"),
+                root.resolve("client/client.key"),
+                root.resolve("client/server-ca.crt"));
     }
 
     /**
@@ -127,8 +131,10 @@ public final class LocalCluster implements AutoCloseable {
      * @return the TLS configuration
      */
     public TlsConfig strangerTls() {
-        return TlsConfig.fromPem(root.resolve("client/stranger.crt"), root.resolve("client/stranger.key"),
-            root.resolve("client/server-ca.crt"));
+        return TlsConfig.fromPem(
+                root.resolve("client/stranger.crt"),
+                root.resolve("client/stranger.key"),
+                root.resolve("client/server-ca.crt"));
     }
 
     /**
@@ -139,9 +145,11 @@ public final class LocalCluster implements AutoCloseable {
      */
     public ClusterFounder.Builder founder() {
         ClusterFounder.Builder b = ClusterFounder.builder().tls(clientTls());
+
         for (LocalRrd n : nodes) {
             b.node(n.address().toString());
         }
+
         return b;
     }
 
@@ -152,9 +160,11 @@ public final class LocalCluster implements AutoCloseable {
      */
     public RatchetClient client() {
         RatchetClient.Builder b = RatchetClient.builder().tls(clientTls());
+
         for (LocalRrd n : nodes) {
             b.node(n.address().toString());
         }
+
         return b.build();
     }
 
@@ -165,10 +175,16 @@ public final class LocalCluster implements AutoCloseable {
      */
     public String logs() {
         StringBuilder out = new StringBuilder();
+
         for (int i = 0; i < nodes.size(); i++) {
-            out.append("--- node ").append(i).append(' ').append(nodes.get(i).address()).append('\n')
-                .append(nodes.get(i).log());
+            out.append("--- node ")
+                    .append(i)
+                    .append(' ')
+                    .append(nodes.get(i).address())
+                    .append('\n')
+                    .append(nodes.get(i).log());
         }
+
         return out.toString();
     }
 
@@ -180,6 +196,7 @@ public final class LocalCluster implements AutoCloseable {
     @Override
     public void close() throws IOException {
         IOException failed = null;
+
         for (LocalRrd n : nodes) {
             try {
                 n.close();
@@ -187,9 +204,11 @@ public final class LocalCluster implements AutoCloseable {
                 failed = e;
             }
         }
+
         try (Stream<Path> files = Files.walk(root)) {
             files.sorted(Comparator.reverseOrder()).forEach(p -> p.toFile().delete());
         }
+
         if (failed != null) {
             throw failed;
         }

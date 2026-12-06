@@ -4,7 +4,6 @@ import com.ratchetrelay.client.NodeAddress;
 import com.ratchetrelay.client.internal.protocol.FrameCodec;
 import com.ratchetrelay.client.internal.protocol.FrameHeader;
 import com.ratchetrelay.client.internal.protocol.Protocol;
-
 import java.io.DataInputStream;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -13,7 +12,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
-
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLServerSocket;
 import javax.net.ssl.SSLSocket;
@@ -71,6 +69,7 @@ public final class FakeServer implements AutoCloseable {
 
     private final SSLServerSocket server;
     private final Thread thread;
+
     /** Completes when the script ends: with its failure, if any. */
     public final CompletableFuture<Void> done = new CompletableFuture<>();
 
@@ -94,36 +93,51 @@ public final class FakeServer implements AutoCloseable {
         return all;
     }
 
-    private FakeServer(SSLContext context, String[] protocols, Script... scripts) throws IOException {
-        server = (SSLServerSocket) context.getServerSocketFactory().createServerSocket(0, 1, InetAddress.getLoopbackAddress());
+    private FakeServer(SSLContext context, String[] protocols, Script... scripts)
+            throws IOException {
+        server =
+                (SSLServerSocket)
+                        context.getServerSocketFactory()
+                                .createServerSocket(0, 1, InetAddress.getLoopbackAddress());
         server.setNeedClientAuth(true);
         server.setEnabledProtocols(protocols);
-        thread = new Thread(() -> {
-            List<CompletableFuture<Void>> runs = new ArrayList<>();
-            try {
-                for (Script script : scripts) {
-                    SSLSocket s = (SSLSocket) server.accept();
-                    CompletableFuture<Void> run = new CompletableFuture<>();
-                    runs.add(run);
-                    Thread t = new Thread(() -> {
-                        try (SSLSocket socket = s) {
-                            script.run(new Peer(socket));
-                            run.complete(null);
-                        } catch (Throwable failure) {
-                            run.completeExceptionally(failure);
-                        }
-                    }, "fake-server-" + runs.size());
-                    t.setDaemon(true);
-                    t.start();
-                }
-                CompletableFuture.allOf(runs.toArray(new CompletableFuture<?>[0])).join();
-                done.complete(null);
-            } catch (Throwable t) {
-                Throwable cause = t instanceof CompletionException && t.getCause() != null
-                    ? t.getCause() : t;
-                done.completeExceptionally(cause);
-            }
-        }, "fake-server");
+        thread =
+                new Thread(
+                        () -> {
+                            List<CompletableFuture<Void>> runs = new ArrayList<>();
+
+                            try {
+                                for (Script script : scripts) {
+                                    SSLSocket s = (SSLSocket) server.accept();
+                                    CompletableFuture<Void> run = new CompletableFuture<>();
+                                    runs.add(run);
+                                    Thread t =
+                                            new Thread(
+                                                    () -> {
+                                                        try (SSLSocket socket = s) {
+                                                            script.run(new Peer(socket));
+                                                            run.complete(null);
+                                                        } catch (Throwable failure) {
+                                                            run.completeExceptionally(failure);
+                                                        }
+                                                    },
+                                                    "fake-server-" + runs.size());
+                                    t.setDaemon(true);
+                                    t.start();
+                                }
+
+                                CompletableFuture.allOf(runs.toArray(new CompletableFuture<?>[0]))
+                                        .join();
+                                done.complete(null);
+                            } catch (Throwable t) {
+                                Throwable cause =
+                                        t instanceof CompletionException && t.getCause() != null
+                                                ? t.getCause()
+                                                : t;
+                                done.completeExceptionally(cause);
+                            }
+                        },
+                        "fake-server");
         thread.setDaemon(true);
         thread.start();
     }

@@ -10,7 +10,6 @@ import com.ratchetrelay.client.messaging.Batch;
 import com.ratchetrelay.client.messaging.Delivery;
 import com.ratchetrelay.client.messaging.MessageId;
 import com.ratchetrelay.client.messaging.SeekPosition;
-
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Collections;
@@ -19,8 +18,7 @@ import java.util.List;
 /** Lets tests make value classes that have no public constructor. */
 public final class TestValues {
 
-    private TestValues() {
-    }
+    private TestValues() {}
 
     public static AclTable aclTable(long version, List<AclRule> rules) {
         return Values.aclTable().create(version, rules);
@@ -28,8 +26,20 @@ public final class TestValues {
 
     /** A topic with settings version and extension version as given, and fixed other fields. */
     public static TopicInfo topic(String name, long settingsVersion, long extensionVersion) {
-        return Values.topicInfo().create(name, 3, 2, 1048576, 64L << 20, Retention.of(Duration.ofDays(1)), 0, false,
-            settingsVersion, extensionVersion, "default", Collections.<String>emptyList());
+        return Values.topicInfo()
+                .create(
+                        name,
+                        3,
+                        2,
+                        1048576,
+                        64L << 20,
+                        Retention.of(Duration.ofDays(1)),
+                        0,
+                        false,
+                        settingsVersion,
+                        extensionVersion,
+                        "default",
+                        Collections.<String>emptyList());
     }
 
     public static String name(TopicChange c) {
@@ -68,10 +78,25 @@ public final class TestValues {
         return Values.extensionChange().disable(c);
     }
 
-    public static Delivery delivery(long sequence, Instant commitTime, MessageId id, byte[] value, long schemaVersion,
-                                    boolean redelivered, boolean transactionStart, boolean transactionEnd) {
-        return Values.delivery().create(sequence, commitTime, id, value, schemaVersion, redelivered, transactionStart,
-            transactionEnd);
+    public static Delivery delivery(
+            long sequence,
+            Instant commitTime,
+            MessageId id,
+            byte[] value,
+            long schemaVersion,
+            boolean redelivered,
+            boolean transactionStart,
+            boolean transactionEnd) {
+        return Values.delivery()
+                .create(
+                        sequence,
+                        commitTime,
+                        id,
+                        value,
+                        schemaVersion,
+                        redelivered,
+                        transactionStart,
+                        transactionEnd);
     }
 
     public static Batch batch(List<Delivery> deliveries, Runnable ack) {

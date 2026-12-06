@@ -19,17 +19,29 @@ public final class DeliveryRecoverers {
     /**
      * Logs each delivery at ERROR (topic, subscription, sequence, message id, exception) and skips it.
      */
-    public static final DeliveryRecoverer SKIP = failure -> {
-        RatchetListenerContainer container = failure.container();
-        for (Delivery delivery : failure.deliveries()) {
-            LOG.error(failure.exception(), () -> "Skipped a delivery after " + failure.attempts()
-                + (failure.attempts() == 1 ? " attempt" : " attempts") + ": topic " + container.getTopic()
-                + ", subscription " + container.getSubscription() + ", sequence " + delivery.sequence()
-                + ", message id " + delivery.messageId());
-        }
-        return ErrorDecision.SKIP;
-    };
+    public static final DeliveryRecoverer SKIP =
+            failure -> {
+                RatchetListenerContainer container = failure.container();
 
-    private DeliveryRecoverers() {
-    }
+                for (Delivery delivery : failure.deliveries()) {
+                    LOG.error(
+                            failure.exception(),
+                            () ->
+                                    "Skipped a delivery after "
+                                            + failure.attempts()
+                                            + (failure.attempts() == 1 ? " attempt" : " attempts")
+                                            + ": topic "
+                                            + container.getTopic()
+                                            + ", subscription "
+                                            + container.getSubscription()
+                                            + ", sequence "
+                                            + delivery.sequence()
+                                            + ", message id "
+                                            + delivery.messageId());
+                }
+
+                return ErrorDecision.SKIP;
+            };
+
+    private DeliveryRecoverers() {}
 }
