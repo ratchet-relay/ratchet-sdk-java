@@ -9,6 +9,9 @@ import com.ratchetrelay.client.exception.ServerException;
 import com.ratchetrelay.client.exception.TransactionLostException;
 import com.ratchetrelay.client.messaging.MessageId;
 import com.ratchetrelay.client.messaging.PublishResult;
+import com.ratchetrelay.spring.support.micrometer.DefaultRatchetTemplateObservationConvention;
+import com.ratchetrelay.spring.support.micrometer.RatchetSenderContext;
+import io.micrometer.common.KeyValues;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
@@ -275,6 +278,79 @@ class RatchetTemplateTest {
         assertThat(fake.sessionsOpened).hasValue(2);
         assertThat(fake.calls.stream().filter("commit"::equals).count()).isEqualTo(2);
         assertThat(List.copyOf(fake.calls)).last().isEqualTo("commit");
+    }
+
+    @Test
+    void observesEachSendWhenOnAndARegistryIsSet() {
+        RecordingObservations observations = new RecordingObservations();
+        template.send("orders", "not observed: off and no registry");
+        template.setObservationEnabled(true);
+        template.send("orders", "not observed: no registry");
+        template.setObservationRegistry(observations.registry);
+        MessageId id = MessageId.random();
+        template.send("orders", id, "observed");
+        assertThat(fake.calls).hasSize(3);
+        assertThat(observations.stopped).singleElement().isInstanceOf(RatchetSenderContext.class);
+        RatchetSenderContext context = (RatchetSenderContext) observations.stopped.get(0);
+        assertThat(context.getName()).isEqualTo("ratchet.template");
+        assertThat(context.getContextualName()).isEqualTo("publish orders");
+        assertThat(context.getTopic()).isEqualTo("orders");
+        assertThat(context.getMessageId()).isEqualTo(id);
+        assertThat(context.getError()).isNull();
+        assertThat(RecordingObservations.low(context))
+                .containsExactly(
+                        Map.entry("messaging.destination.name", "orders"),
+                        Map.entry("messaging.operation", "publish"),
+                        Map.entry("messaging.system", "ratchet"));
+        assertThat(RecordingObservations.high(context))
+                .containsExactly(Map.entry("messaging.message.id", id.toString()));
+        template.setObservationEnabled(false);
+        template.send("orders", "not observed: off");
+        assertThat(observations.stopped).hasSize(1);
+    }
+
+    @Test
+    void aFailedSendIsTheObservationsErrorAndACommitIsNotObserved() {
+        RecordingObservations observations = new RecordingObservations();
+        template.setObservationEnabled(true);
+        template.setObservationRegistry(observations.registry);
+        template.executeInTransaction(t -> {
+            t.send("orders", "staged");
+            assertThat(observations.stopped).hasSize(1);
+            return null;
+        });
+        assertThat(fake.calls).contains("commit");
+        assertThat(observations.stopped).hasSize(1);
+        IllegalStateException failure = new IllegalStateException("publish failed");
+        fake.publishFailure = failure;
+        assertThatThrownBy(() ->
+                        template.executeInTransaction(t -> {
+                            t.send("orders", "refused");
+                            return null;
+                        }))
+                .isSameAs(failure);
+        assertThat(observations.stopped).hasSize(2);
+        assertThat(observations.stopped.get(1).getError()).isSameAs(failure);
+    }
+
+    @Test
+    void anApplicationConventionNamesTheObservation() {
+        RecordingObservations observations = new RecordingObservations();
+        template.setObservationEnabled(true);
+        template.setObservationRegistry(observations.registry);
+        template.setObservationConvention(
+                new DefaultRatchetTemplateObservationConvention() {
+                    @Override
+                    public KeyValues getLowCardinalityKeyValues(RatchetSenderContext context) {
+                        return super.getLowCardinalityKeyValues(context).and("team", "billing");
+                    }
+                });
+        template.send("orders", "x");
+        assertThat(observations.stopped).singleElement();
+        assertThat(observations.stopped.get(0).getName()).isEqualTo("ratchet.template");
+        assertThat(RecordingObservations.low(observations.stopped.get(0)))
+                .containsEntry("team", "billing")
+                .containsEntry("messaging.system", "ratchet");
     }
 
     /** A manager of another resource (as JDBC): it records its commit and rollback in the calls. */

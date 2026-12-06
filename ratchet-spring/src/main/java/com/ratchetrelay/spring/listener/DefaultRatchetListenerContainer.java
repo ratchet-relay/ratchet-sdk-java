@@ -7,6 +7,12 @@ import com.ratchetrelay.client.exception.SubscriptionEndedException;
 import com.ratchetrelay.client.messaging.Batch;
 import com.ratchetrelay.client.messaging.Delivery;
 import com.ratchetrelay.client.messaging.Subscription;
+import com.ratchetrelay.spring.support.micrometer.DefaultRatchetListenerObservationConvention;
+import com.ratchetrelay.spring.support.micrometer.RatchetListenerObservation;
+import com.ratchetrelay.spring.support.micrometer.RatchetListenerObservationConvention;
+import com.ratchetrelay.spring.support.micrometer.RatchetReceiverContext;
+import io.micrometer.observation.Observation;
+import io.micrometer.observation.ObservationRegistry;
 import java.lang.reflect.UndeclaredThrowableException;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -23,6 +29,7 @@ import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Supplier;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.log.LogAccessor;
 import org.springframework.core.task.AsyncTaskExecutor;
@@ -47,6 +54,12 @@ import org.springframework.core.task.SimpleAsyncTaskExecutor;
  * {@code consume} right, no such topic) and an ended subscription stop the container, which then has a
  * {@linkplain #getStopCause() stop cause} and publishes a {@link RatchetListenerStoppedEvent}. Lost
  * connections are the SDK's: it subscribes again by itself.
+ *
+ * <p>With {@linkplain ContainerProperties#setObservationEnabled(boolean) observations on} and a
+ * registry set, each delivery to a single listener is a Micrometer observation named
+ * {@code ratchet.listener} (see {@link RatchetListenerObservation}), on the thread that handles it: the
+ * listener calls and the error handler's. A delivery skipped or stopped on is the observation's error.
+ * Batch listeners are not observed.
  */
 public class DefaultRatchetListenerContainer implements RatchetListenerContainer {
 
@@ -67,6 +80,7 @@ public class DefaultRatchetListenerContainer implements RatchetListenerContainer
     private boolean autoStartup = true;
     private volatile Object listener;
     private AsyncTaskExecutor defaultExecutor;
+    private volatile ObservationRegistry observationRegistry;
 
     /** The run in progress; null when not running. */
     private volatile Run active;
@@ -119,6 +133,15 @@ public class DefaultRatchetListenerContainer implements RatchetListenerContainer
      */
     public void setApplicationEventPublisher(ApplicationEventPublisher eventPublisher) {
         this.eventPublisher = eventPublisher;
+    }
+
+    /**
+     * Sets the registry of the observations, which the container properties turn on.
+     *
+     * @param observationRegistry the registry, or {@code null} for none (no observations)
+     */
+    public void setObservationRegistry(ObservationRegistry observationRegistry) {
+        this.observationRegistry = observationRegistry;
     }
 
     /**
@@ -451,12 +474,7 @@ public class DefaultRatchetListenerContainer implements RatchetListenerContainer
             outcome = Outcome.DONE;
 
             for (Delivery delivery : deliveries) {
-                outcome =
-                        invoke(
-                                run,
-                                List.of(delivery),
-                                false,
-                                () -> deliveryListener.onDelivery(delivery));
+                outcome = invokeDelivery(run, delivery, deliveryListener);
 
                 if (outcome.isStop()) {
                     break;
@@ -470,7 +488,7 @@ public class DefaultRatchetListenerContainer implements RatchetListenerContainer
             return outcome;
         }
 
-        if (containerProperties.getAckMode() == AckMode.BATCH || outcome == Outcome.SKIPPED) {
+        if (containerProperties.getAckMode() == AckMode.BATCH || outcome.isSkipped()) {
             batch.ack();
         }
 
@@ -507,12 +525,7 @@ public class DefaultRatchetListenerContainer implements RatchetListenerContainer
                                             new IllegalStateException("worker did not finish"));
 
                             try {
-                                result =
-                                        invoke(
-                                                run,
-                                                List.of(delivery),
-                                                false,
-                                                () -> deliveryListener.onDelivery(delivery));
+                                result = invokeDelivery(run, delivery, deliveryListener);
                             } finally {
                                 // Before the release, so the consumer thread never starts one more
                                 // after a stop.
@@ -550,12 +563,37 @@ public class DefaultRatchetListenerContainer implements RatchetListenerContainer
                 return outcome;
             }
 
-            if (outcome == Outcome.SKIPPED) {
+            if (outcome.isSkipped()) {
                 result = Outcome.SKIPPED;
             }
         }
 
         return result;
+    }
+
+    /** Calls a single listener for one delivery: one observation when observations are on. */
+    private Outcome invokeDelivery(Run run, Delivery delivery, DeliveryListener deliveryListener) {
+        Supplier<Outcome> call =
+                () ->
+                        invoke(
+                                run,
+                                List.of(delivery),
+                                false,
+                                () -> deliveryListener.onDelivery(delivery));
+        ObservationRegistry registry = observationRegistry;
+
+        if (!containerProperties.isObservationEnabled() || registry == null) {
+            return call.get();
+        }
+
+        return Observed.delivery(
+                registry,
+                containerProperties.getObservationConvention(),
+                topic,
+                subscription,
+                listenerId,
+                delivery,
+                call);
     }
 
     /** Calls the listener, then the error handler on each failure, until done, skipped or stopped. */
@@ -597,7 +635,7 @@ public class DefaultRatchetListenerContainer implements RatchetListenerContainer
             }
 
             if (decision == ErrorDecision.SKIP) {
-                return Outcome.SKIPPED;
+                return Outcome.skipped(failure);
             }
 
             return Outcome.stop(failure);
@@ -723,21 +761,67 @@ public class DefaultRatchetListenerContainer implements RatchetListenerContainer
 
     /** How a listener call ended. */
     private static final class Outcome {
-        static final Outcome DONE = new Outcome(null);
-        static final Outcome SKIPPED = new Outcome(null);
+        static final Outcome DONE = new Outcome(false, null);
+        static final Outcome SKIPPED = new Outcome(true, null);
 
+        final boolean skipped;
+
+        /** The failure skipped or stopped on; null when done. */
         final Throwable cause;
 
-        private Outcome(Throwable cause) {
+        private Outcome(boolean skipped, Throwable cause) {
+            this.skipped = skipped;
             this.cause = cause;
         }
 
+        static Outcome skipped(Throwable cause) {
+            return new Outcome(true, cause);
+        }
+
         static Outcome stop(Throwable cause) {
-            return new Outcome(cause);
+            return new Outcome(false, cause);
+        }
+
+        boolean isSkipped() {
+            return skipped;
         }
 
         boolean isStop() {
-            return this != DONE && this != SKIPPED;
+            return this != DONE && !skipped;
+        }
+    }
+
+    /** The Micrometer calls, in a class of their own so that the container loads without Micrometer. */
+    private static final class Observed {
+
+        private static final DefaultRatchetListenerObservationConvention DEFAULT_CONVENTION =
+                new DefaultRatchetListenerObservationConvention();
+
+        static Outcome delivery(
+                ObservationRegistry registry,
+                RatchetListenerObservationConvention convention,
+                String topic,
+                String subscription,
+                String listenerId,
+                Delivery delivery,
+                Supplier<Outcome> call) {
+            Observation observation =
+                    RatchetListenerObservation.LISTENER_OBSERVATION.observation(
+                            convention,
+                            DEFAULT_CONVENTION,
+                            () ->
+                                    new RatchetReceiverContext(
+                                            topic, subscription, listenerId, delivery),
+                            registry);
+            return observation.observe(() -> {
+                Outcome outcome = call.get();
+
+                if (outcome.cause != null) {
+                    observation.error(outcome.cause);
+                }
+
+                return outcome;
+            });
         }
     }
 }

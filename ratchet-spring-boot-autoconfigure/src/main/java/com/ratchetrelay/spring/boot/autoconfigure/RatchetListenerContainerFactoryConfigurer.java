@@ -6,15 +6,16 @@ import com.ratchetrelay.spring.config.RatchetListenerContainerFactory;
 import com.ratchetrelay.spring.listener.ContainerProperties;
 import com.ratchetrelay.spring.listener.RatchetErrorHandler;
 import com.ratchetrelay.spring.support.RatchetMessageConverter;
+import io.micrometer.observation.ObservationRegistry;
 import org.springframework.boot.context.properties.source.InvalidConfigurationPropertyValueException;
 import org.springframework.core.task.AsyncTaskExecutor;
 import org.springframework.util.unit.DataSize;
 
 /**
  * Applies the {@code ratchet.consumer.*} and {@code ratchet.listener.*} properties, the
- * {@code RatchetMessageConverter} and {@code RatchetErrorHandler} beans and, with virtual threads on,
- * a virtual-thread executor to a {@link RatchetListenerContainerFactory}. Inject it to give a factory
- * of your own the same settings.
+ * {@code RatchetMessageConverter}, {@code RatchetErrorHandler} and {@code ObservationRegistry} beans
+ * and, with virtual threads on, a virtual-thread executor to a
+ * {@link RatchetListenerContainerFactory}. Inject it to give a factory of your own the same settings.
  */
 public class RatchetListenerContainerFactoryConfigurer {
 
@@ -22,6 +23,7 @@ public class RatchetListenerContainerFactoryConfigurer {
     private RatchetMessageConverter messageConverter;
     private RatchetErrorHandler errorHandler;
     private AsyncTaskExecutor listenerTaskExecutor;
+    private ObservationRegistry observationRegistry;
 
     RatchetListenerContainerFactoryConfigurer(RatchetProperties properties) {
         this.properties = properties;
@@ -37,6 +39,10 @@ public class RatchetListenerContainerFactoryConfigurer {
 
     void setListenerTaskExecutor(AsyncTaskExecutor listenerTaskExecutor) {
         this.listenerTaskExecutor = listenerTaskExecutor;
+    }
+
+    void setObservationRegistry(ObservationRegistry observationRegistry) {
+        this.observationRegistry = observationRegistry;
     }
 
     /**
@@ -55,6 +61,10 @@ public class RatchetListenerContainerFactoryConfigurer {
 
         if (errorHandler != null) {
             factory.setErrorHandler(errorHandler);
+        }
+
+        if (observationRegistry != null) {
+            factory.setObservationRegistry(observationRegistry);
         }
 
         RatchetProperties.Listener listener = properties.getListener();
@@ -87,6 +97,7 @@ public class RatchetListenerContainerFactoryConfigurer {
         }
 
         container.setSubscribeOptions(subscribeOptions(properties.getConsumer()));
+        container.setObservationEnabled(listener.isObservationEnabled());
 
         if (listenerTaskExecutor != null) {
             container.setListenerTaskExecutor(listenerTaskExecutor);

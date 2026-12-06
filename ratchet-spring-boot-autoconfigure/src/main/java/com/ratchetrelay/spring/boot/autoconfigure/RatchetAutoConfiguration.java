@@ -10,6 +10,7 @@ import com.ratchetrelay.spring.core.RatchetOperations;
 import com.ratchetrelay.spring.core.RatchetSessionFactory;
 import com.ratchetrelay.spring.core.RatchetTemplate;
 import com.ratchetrelay.spring.support.RatchetMessageConverter;
+import io.micrometer.observation.ObservationRegistry;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -90,9 +91,12 @@ public final class RatchetAutoConfiguration {
     RatchetTemplate ratchetTemplate(
             RatchetSessionFactory sessionFactory,
             RatchetProperties properties,
-            ObjectProvider<RatchetMessageConverter> messageConverter) {
+            ObjectProvider<RatchetMessageConverter> messageConverter,
+            ObjectProvider<ObservationRegistry> observationRegistry) {
         RatchetTemplate template = new RatchetTemplate(sessionFactory);
         template.setDefaultTopic(properties.getTemplate().getDefaultTopic());
+        template.setObservationEnabled(properties.getTemplate().isObservationEnabled());
+        template.setObservationRegistry(observationRegistry.getIfUnique());
         RatchetMessageConverter converter = messageConverter.getIfUnique();
 
         if (converter != null) {

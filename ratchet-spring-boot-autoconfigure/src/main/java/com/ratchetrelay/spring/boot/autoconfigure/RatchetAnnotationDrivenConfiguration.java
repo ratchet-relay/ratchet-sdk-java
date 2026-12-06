@@ -8,6 +8,7 @@ import com.ratchetrelay.spring.listener.DefaultRatchetErrorHandler;
 import com.ratchetrelay.spring.listener.RatchetErrorHandler;
 import com.ratchetrelay.spring.support.MessagingRatchetMessageConverter;
 import com.ratchetrelay.spring.support.RatchetMessageConverter;
+import io.micrometer.observation.ObservationRegistry;
 import java.util.ArrayList;
 import java.util.List;
 import org.springframework.beans.factory.BeanFactory;
@@ -55,11 +56,13 @@ class RatchetAnnotationDrivenConfiguration {
             RatchetProperties properties,
             ObjectProvider<RatchetMessageConverter> messageConverter,
             ObjectProvider<RatchetErrorHandler> errorHandler,
+            ObjectProvider<ObservationRegistry> observationRegistry,
             Environment environment) {
         RatchetListenerContainerFactoryConfigurer configurer =
                 new RatchetListenerContainerFactoryConfigurer(properties);
         configurer.setMessageConverter(messageConverter.getIfUnique());
         configurer.setErrorHandler(errorHandler.getIfUnique());
+        configurer.setObservationRegistry(observationRegistry.getIfUnique());
 
         if (Threading.VIRTUAL.isActive(environment)) {
             SimpleAsyncTaskExecutor executor = new SimpleAsyncTaskExecutor("ratchet-listener-");
