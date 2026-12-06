@@ -14,6 +14,7 @@ A Maven multi-module build. The root `pom.xml` is `ratchet-parent` (plugin versi
 ## Working rules
 
 - Never run `git commit` or `git push`. The owner commits. Give one commit message per batch of work.
+- One branch and one pull request per batch, squash-merged through the merge queue: the commit on `main` has a new hash. A formatting-only commit goes into `.git-blame-ignore-revs` by its hash on `main`, in a later pull request.
 - Discuss before building. A new public class, method or package, or a change to `api.md`, is agreed with the owner first. Take the agreed option for anything already decided.
 - Work in small slices that fit one session.
 
