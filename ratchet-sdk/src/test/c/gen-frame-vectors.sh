@@ -1,12 +1,13 @@
 #!/bin/sh
 # Builds frame_vectors.c against the server's codecs and writes the vectors the Java tests read.
-# Usage: src/test/c/gen-frame-vectors.sh [server repo, default: ratchet-server next to this repo]
+# Usage: src/test/c/gen-frame-vectors.sh [server repo, default: ratchet-server next to this repo] [output]
+# The output defaults to the committed vectors; CI writes elsewhere and compares.
 # The server must be built first (its build/ folder holds the libraries).
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 sdk=$(cd "$here/../../.." && pwd)
 server=$(cd "${1:-$sdk/../../ratchet-server}" && pwd)
-out="$sdk/src/test/resources/com/ratchetrelay/client/internal/protocol/frame-vectors.txt"
+out="${2:-$sdk/src/test/resources/com/ratchetrelay/client/internal/protocol/frame-vectors.txt}"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
