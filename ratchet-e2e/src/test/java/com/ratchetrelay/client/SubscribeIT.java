@@ -18,9 +18,11 @@ import com.ratchetrelay.client.messaging.Delivery;
 import com.ratchetrelay.client.messaging.Message;
 import com.ratchetrelay.client.messaging.MessageId;
 import com.ratchetrelay.client.messaging.SeekPosition;
-import com.ratchetrelay.client.messaging.SubscribeOptions;
 import com.ratchetrelay.client.messaging.Session;
+import com.ratchetrelay.client.messaging.SubscribeOptions;
 import com.ratchetrelay.client.messaging.Subscription;
+import com.ratchetrelay.e2e.RequiresRrd;
+import com.ratchetrelay.test.LocalRrd;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -43,6 +45,7 @@ import org.junit.jupiter.api.Timeout;
  */
 @Timeout(120)
 @SuppressWarnings("try") // a test closes the active consumer inside try-with-resources on purpose
+@RequiresRrd
 class SubscribeIT {
 
     private static final Duration WAIT = Duration.ofSeconds(15);

@@ -2,12 +2,13 @@ package com.ratchetrelay.spring.core;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.ratchetrelay.client.LocalRrd;
 import com.ratchetrelay.client.RatchetClient;
 import com.ratchetrelay.client.admin.Encryption;
 import com.ratchetrelay.client.admin.Retention;
 import com.ratchetrelay.client.admin.TopicInfo;
 import com.ratchetrelay.client.admin.TopicOptions;
+import com.ratchetrelay.e2e.RequiresRrd;
+import com.ratchetrelay.test.LocalRrd;
 import java.time.Duration;
 import java.util.Map;
 import org.junit.jupiter.api.AfterAll;
@@ -15,6 +16,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 
+@RequiresRrd
 class RatchetAdminIT {
 
     private static LocalRrd rrd;

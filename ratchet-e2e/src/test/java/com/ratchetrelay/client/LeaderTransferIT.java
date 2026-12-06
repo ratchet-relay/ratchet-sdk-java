@@ -12,6 +12,9 @@ import com.ratchetrelay.client.cluster.NodeInfo;
 import com.ratchetrelay.client.exception.ErrorCode;
 import com.ratchetrelay.client.exception.RatchetException;
 import com.ratchetrelay.client.exception.ServerException;
+import com.ratchetrelay.e2e.RequiresRrd;
+import com.ratchetrelay.test.LocalCluster;
+import com.ratchetrelay.test.LocalRrd;
 
 import java.time.Duration;
 import java.util.function.Supplier;
@@ -22,6 +25,7 @@ import org.junit.jupiter.api.Timeout;
 /**
  * Slice 8 end to end: {@code groups().transferLeader} against clustered {@code rrd} processes.
  */
+@RequiresRrd
 @Timeout(180)
 class LeaderTransferIT {
 

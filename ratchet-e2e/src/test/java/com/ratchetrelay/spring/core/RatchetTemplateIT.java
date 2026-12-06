@@ -3,7 +3,6 @@ package com.ratchetrelay.spring.core;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.ratchetrelay.client.LocalRrd;
 import com.ratchetrelay.client.RatchetClient;
 import com.ratchetrelay.client.admin.AclAction;
 import com.ratchetrelay.client.admin.AclChange;
@@ -13,6 +12,8 @@ import com.ratchetrelay.client.messaging.Batch;
 import com.ratchetrelay.client.messaging.Delivery;
 import com.ratchetrelay.client.messaging.MessageId;
 import com.ratchetrelay.client.messaging.Subscription;
+import com.ratchetrelay.e2e.RequiresRrd;
+import com.ratchetrelay.test.LocalRrd;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -35,6 +36,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * on tpl-*. Each test ends with a committed marker, so "nothing else arrived" is read without waiting on
  * a timeout.
  */
+@RequiresRrd
 class RatchetTemplateIT {
 
     private static final AtomicInteger TOPICS = new AtomicInteger();

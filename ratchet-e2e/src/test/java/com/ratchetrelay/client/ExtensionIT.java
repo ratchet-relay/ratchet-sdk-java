@@ -30,6 +30,8 @@ import com.ratchetrelay.client.extension.protobuf.SchemaVersion;
 import com.ratchetrelay.client.messaging.Message;
 import com.ratchetrelay.client.messaging.MessageId;
 import com.ratchetrelay.client.messaging.Session;
+import com.ratchetrelay.e2e.RequiresRrd;
+import com.ratchetrelay.test.LocalRrd;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -50,6 +52,7 @@ import org.junit.jupiter.api.Timeout;
  * extension changes, samples, extension ops and the schema calls, and a publish that the extension
  * rejects.
  */
+@RequiresRrd(protobuf = true)
 @Timeout(60)
 class ExtensionIT {
 

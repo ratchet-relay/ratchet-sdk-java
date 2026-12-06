@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <project xmlns="http://maven.apache.org/POM/4.0.0"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd"
+         child.project.url.inherit.append.path="false">
   <modelVersion>4.0.0</modelVersion>
 
   <groupId>com.ratchetrelay</groupId>
@@ -11,12 +12,46 @@
 
   <name>Ratchet Java Parent</name>
   <description>The shared build of the Ratchet Java SDK and its Spring Boot modules.</description>
+  <url>https://github.com/ratchet-relay/ratchet-sdk-java</url>
+
+  <licenses>
+    <license>
+      <name>Apache-2.0</name>
+      <url>https://www.apache.org/licenses/LICENSE-2.0.txt</url>
+      <distribution>repo</distribution>
+    </license>
+  </licenses>
+
+  <developers>
+    <developer>
+      <name>Ratchet Relay</name>
+      <organization>Ratchet Relay</organization>
+      <organizationUrl>https://ratchetrelay.com</organizationUrl>
+    </developer>
+  </developers>
+
+  <!-- The modules inherit these as they are: no module name is appended. -->
+  <scm child.scm.connection.inherit.append.path="false"
+       child.scm.developerConnection.inherit.append.path="false"
+       child.scm.url.inherit.append.path="false">
+    <connection>scm:git:https://github.com/ratchet-relay/ratchet-sdk-java.git</connection>
+    <developerConnection>scm:git:ssh://git@github.com/ratchet-relay/ratchet-sdk-java.git</developerConnection>
+    <url>https://github.com/ratchet-relay/ratchet-sdk-java</url>
+  </scm>
+
+  <issueManagement>
+    <system>GitHub</system>
+    <url>https://github.com/ratchet-relay/ratchet-sdk-java/issues</url>
+  </issueManagement>
 
   <modules>
     <module>ratchet-sdk</module>
+    <module>ratchet-test</module>
     <module>ratchet-spring</module>
     <module>ratchet-spring-boot-autoconfigure</module>
     <module>ratchet-spring-boot-starter</module>
+    <!-- The integration tests of every module; never published. -->
+    <module>ratchet-e2e</module>
   </modules>
 
   <properties>
@@ -26,11 +61,14 @@
     <!-- A fixed timestamp makes the jars reproducible. -->
     <project.build.outputTimestamp>2026-12-04T00:00:00Z</project.build.outputTimestamp>
 
-    <!-- The local server build used by the integration tests (*IT). Missing binaries skip those tests. -->
+    <!-- The local server build used by the integration tests (*IT, in ratchet-e2e). Missing binaries skip those tests. -->
     <ratchet.server>${maven.multiModuleProjectDirectory}/../ratchet-server</ratchet.server>
     <ratchet.rrd>${ratchet.server}/build/rrd</ratchet.rrd>
     <ratchet.certgen>${ratchet.server}/build/tools/rr_certgen</ratchet.certgen>
     <ratchet.protobuf>${ratchet.server}/build/src/extension/rr_protobuf/rr_protobuf.so</ratchet.protobuf>
+
+    <!-- True builds the release bundle in target/central-publishing without sending it to the Portal. -->
+    <ratchet.central.skipUpload>false</ratchet.central.skipUpload>
 
     <junit.version>5.14.5</junit.version>
     <!-- The Spring modules build against this Boot; its BOM is imported in those modules only. -->
@@ -49,6 +87,11 @@
         <artifactId>ratchet-sdk</artifactId>
         <version>${project.version}</version>
         <type>test-jar</type>
+      </dependency>
+      <dependency>
+        <groupId>com.ratchetrelay</groupId>
+        <artifactId>ratchet-test</artifactId>
+        <version>${project.version}</version>
       </dependency>
       <dependency>
         <groupId>com.ratchetrelay</groupId>
@@ -156,8 +199,43 @@
           <artifactId>maven-wrapper-plugin</artifactId>
           <version>3.3.4</version>
         </plugin>
+        <plugin>
+          <groupId>org.apache.maven.plugins</groupId>
+          <artifactId>maven-source-plugin</artifactId>
+          <version>3.4.0</version>
+        </plugin>
+        <plugin>
+          <groupId>org.apache.maven.plugins</groupId>
+          <artifactId>maven-javadoc-plugin</artifactId>
+          <version>3.12.0</version>
+        </plugin>
+        <plugin>
+          <groupId>org.apache.maven.plugins</groupId>
+          <artifactId>maven-gpg-plugin</artifactId>
+          <version>3.2.8</version>
+        </plugin>
+        <plugin>
+          <groupId>org.sonatype.central</groupId>
+          <artifactId>central-publishing-maven-plugin</artifactId>
+          <version>0.12.0</version>
+        </plugin>
       </plugins>
     </pluginManagement>
+
+    <!-- LICENSE and NOTICE of the repository go into every jar's META-INF. -->
+    <resources>
+      <resource>
+        <directory>src/main/resources</directory>
+      </resource>
+      <resource>
+        <directory>${maven.multiModuleProjectDirectory}</directory>
+        <targetPath>META-INF</targetPath>
+        <includes>
+          <include>LICENSE</include>
+          <include>NOTICE</include>
+        </includes>
+      </resource>
+    </resources>
 
     <plugins>
       <plugin>
@@ -182,12 +260,89 @@
           </execution>
         </executions>
       </plugin>
+
+      <!-- Sources and Javadoc jars in every build, so a broken comment fails the day it is written. -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-source-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>attach-sources</id>
+            <goals>
+              <goal>jar-no-fork</goal>
+            </goals>
+          </execution>
+        </executions>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-javadoc-plugin</artifactId>
+        <configuration>
+          <release>17</release>
+          <doclint>all,-missing</doclint>
+          <failOnError>true</failOnError>
+          <quiet>true</quiet>
+          <links>
+            <link>https://docs.oracle.com/en/java/javase/17/docs/api/</link>
+          </links>
+        </configuration>
+        <executions>
+          <execution>
+            <id>attach-javadocs</id>
+            <goals>
+              <goal>jar</goal>
+            </goals>
+          </execution>
+        </executions>
+      </plugin>
     </plugins>
   </build>
 
   <profiles>
     <!-- Tests the Spring modules against the older supported Boot line: mvn -Pboot-4.1 clean verify.
          The released jars are built without it, against spring-boot.version above. -->
+    <!-- Publishing to Maven Central: ./mvnw -Prelease clean deploy -Dmaven.test.skip=true (the tests
+         run before, in their own build). maven.test.skip also turns the test-jars off, so they are not
+         published, and with them the profiles of the modules that use them. Signs every artifact
+         (key and passphrase from MAVEN_GPG_KEY and MAVEN_GPG_PASSPHRASE, never in a file) and uploads
+         one bundle to the Central Portal with the user token of server "central" in settings.xml. The
+         Portal validates it and waits for a manual Publish or Drop. -->
+    <profile>
+      <id>release</id>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-gpg-plugin</artifactId>
+            <configuration>
+              <signer>bc</signer>
+            </configuration>
+            <executions>
+              <execution>
+                <id>sign</id>
+                <phase>verify</phase>
+                <goals>
+                  <goal>sign</goal>
+                </goals>
+              </execution>
+            </executions>
+          </plugin>
+          <plugin>
+            <groupId>org.sonatype.central</groupId>
+            <artifactId>central-publishing-maven-plugin</artifactId>
+            <extensions>true</extensions>
+            <configuration>
+              <publishingServerId>central</publishingServerId>
+              <autoPublish>false</autoPublish>
+              <waitUntil>validated</waitUntil>
+              <deploymentName>Ratchet Java SDK ${project.version}</deploymentName>
+              <skipUpload>${ratchet.central.skipUpload}</skipUpload>
+            </configuration>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+
     <profile>
       <id>boot-4.1</id>
       <properties>

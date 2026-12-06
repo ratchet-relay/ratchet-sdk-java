@@ -3,13 +3,13 @@ package com.ratchetrelay.spring.boot.autoconfigure;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.ratchetrelay.client.LocalRrd;
 import com.ratchetrelay.client.RatchetClient;
 import com.ratchetrelay.client.admin.AclAction;
 import com.ratchetrelay.client.admin.AclChange;
 import com.ratchetrelay.client.messaging.Message;
 import com.ratchetrelay.client.messaging.MessageId;
 import com.ratchetrelay.client.messaging.Session;
+import com.ratchetrelay.e2e.RequiresRrd;
 import com.ratchetrelay.spring.annotation.RatchetListener;
 import com.ratchetrelay.spring.boot.autoconfigure.health.RatchetHealthContributorAutoConfiguration;
 import com.ratchetrelay.spring.boot.autoconfigure.health.RatchetHealthIndicator;
@@ -22,6 +22,7 @@ import com.ratchetrelay.spring.core.RatchetTopic;
 import com.ratchetrelay.spring.core.RatchetTransactionManager;
 import com.ratchetrelay.spring.core.Wait;
 import com.ratchetrelay.spring.listener.RatchetListenerContainer;
+import com.ratchetrelay.test.LocalRrd;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -40,6 +41,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.transaction.support.TransactionTemplate;
 
+@RequiresRrd
 class RatchetAutoConfigurationIT {
 
     private LocalRrd rrd;

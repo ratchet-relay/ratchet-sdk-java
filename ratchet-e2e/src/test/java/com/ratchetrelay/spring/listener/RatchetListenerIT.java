@@ -2,7 +2,6 @@ package com.ratchetrelay.spring.listener;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.ratchetrelay.client.LocalRrd;
 import com.ratchetrelay.client.RatchetClient;
 import com.ratchetrelay.client.admin.AclAction;
 import com.ratchetrelay.client.admin.AclChange;
@@ -13,12 +12,14 @@ import com.ratchetrelay.client.messaging.Message;
 import com.ratchetrelay.client.messaging.MessageId;
 import com.ratchetrelay.client.messaging.Session;
 import com.ratchetrelay.client.messaging.Subscription;
+import com.ratchetrelay.e2e.RequiresRrd;
 import com.ratchetrelay.spring.annotation.EnableRatchet;
 import com.ratchetrelay.spring.annotation.RatchetListener;
 import com.ratchetrelay.spring.config.RatchetListenerContainerFactory;
 import com.ratchetrelay.spring.config.RatchetListenerEndpointRegistry;
 import com.ratchetrelay.spring.core.Wait;
 import com.ratchetrelay.spring.support.RatchetHeaders;
+import com.ratchetrelay.test.LocalRrd;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -38,6 +39,7 @@ import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.util.backoff.FixedBackOff;
 
 /** Listener containers against a real {@code rrd}; the client grants itself publish and consume on it-*. */
+@RequiresRrd
 class RatchetListenerIT {
 
     private static LocalRrd rrd;

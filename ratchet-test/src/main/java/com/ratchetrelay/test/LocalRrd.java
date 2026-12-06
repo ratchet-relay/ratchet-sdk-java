@@ -1,6 +1,7 @@
-package com.ratchetrelay.client;
+package com.ratchetrelay.test;
 
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
+import com.ratchetrelay.client.NodeAddress;
+import com.ratchetrelay.client.TlsConfig;
 
 import java.io.File;
 import java.io.IOException;
@@ -19,18 +20,33 @@ import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 
 /**
- * An {@code rrd} from the local server build, for integration tests. A standalone one makes its own
- * CAs (as the server install does), a node certificate and a client certificate with
- * {@code rr_certgen}, and writes an {@code rr.conf} that sets every path, so nothing of an installed
- * server is read or written. A node of a {@link LocalCluster} is clustered and shares the CAs and
- * client certificates of the cluster folder. The tests are skipped when the binaries are missing.
+ * A Ratchet server process ({@code rrd}) from a local server build, for integration tests. It is
+ * not a container: it runs the {@code rrd} and {@code rr_certgen} binaries of a server that was
+ * built on this machine, on a free port of {@code 127.0.0.1}, in a temporary folder that
+ * {@link #close()} deletes.
  *
- * <p>System properties: {@code ratchet.rrd} and {@code ratchet.certgen} (set by the pom),
- * {@code ratchet.openssl} (default {@code openssl} on the PATH).
+ * <p>A standalone server makes its own CAs (as the server install does), a node certificate and
+ * three client certificates: {@link #clientTls()} ({@link #CLIENT_ID}, the bootstrap admin),
+ * {@link #peerTls()} ({@link #PEER_ID}, trusted, with no rights until granted) and
+ * {@link #strangerTls()} (from a CA the server does not trust). It writes an {@code rr.conf} that
+ * sets every path, so nothing of an installed server is read or written. A node of a
+ * {@link LocalCluster} is clustered and shares the CAs and client certificates of the cluster folder.
+ *
+ * <p>Where the binaries are, from system properties:
+ * <ul>
+ *   <li>{@code ratchet.rrd}, {@code ratchet.certgen} and {@code ratchet.protobuf} (the
+ *       {@code rr_protobuf} extension, only for {@link #withProtobuf()}): each the path of one file.</li>
+ *   <li>{@code ratchet.server}: the folder of a built server repository. It gives each of the paths
+ *       above that is not set: {@code build/rrd}, {@code build/tools/rr_certgen} and
+ *       {@code build/src/extension/rr_protobuf/rr_protobuf.so}.</li>
+ *   <li>{@code ratchet.openssl}: the {@code openssl} program, default {@code openssl} on the PATH.</li>
+ * </ul>
+ * Without them, {@link #start()} throws {@link IllegalStateException}. A test that should be
+ * skipped instead checks {@link #isAvailable()} first.
  */
 public final class LocalRrd implements AutoCloseable {
 
-    /** The SPIFFE ID of the client certificate; also the bootstrap admin. */
+    /** The SPIFFE ID of the {@link #clientTls()} certificate; also the bootstrap admin of the server. */
     public static final String CLIENT_ID = "spiffe://example.org/sdk/test";
     /** A second trusted client, with no rights until a test grants them. */
     public static final String PEER_ID = "spiffe://example.org/sdk/peer";
@@ -48,6 +64,11 @@ public final class LocalRrd implements AutoCloseable {
     private Process process;
     private final Path log;
 
+    private static final String RRD = "ratchet.rrd";
+    private static final String CERTGEN = "ratchet.certgen";
+    private static final String PROTOBUF = "ratchet.protobuf";
+    private static final String SERVER = "ratchet.server";
+
     private LocalRrd(Map<String, Map<String, String>> settings) throws IOException, InterruptedException {
         this(null, Files.createTempDirectory("ratchet-it-"), settings);
     }
@@ -58,8 +79,8 @@ public final class LocalRrd implements AutoCloseable {
      * {@link #prepareShared(Path)} made.
      */
     LocalRrd(Path shared, Path dir, Map<String, Map<String, String>> settings) throws IOException, InterruptedException {
-        rrd = binary("ratchet.rrd", "../../ratchet-server/build/rrd");
-        certgen = binary("ratchet.certgen", "../../ratchet-server/build/tools/rr_certgen");
+        rrd = binary(RRD, "build/rrd");
+        certgen = binary(CERTGEN, "build/tools/rr_certgen");
 
         this.dir = dir;
         this.shared = shared == null ? dir : shared;
@@ -95,7 +116,11 @@ public final class LocalRrd implements AutoCloseable {
         waitReady(before);
     }
 
-    /** Stops the server with SIGTERM and keeps its folder, for {@link #restart()}. */
+    /**
+     * Stops the server with SIGTERM and keeps its folder, for {@link #restart()}.
+     *
+     * @throws InterruptedException when interrupted while waiting for the process to end
+     */
     public void stop() throws InterruptedException {
         process.destroy();
         if (!process.waitFor(15, TimeUnit.SECONDS)) {
@@ -106,6 +131,9 @@ public final class LocalRrd implements AutoCloseable {
     /**
      * Stops the server, wipes its data folder and starts it again on the same port: a clustered node
      * is forming again.
+     *
+     * @throws IOException          when the data cannot be deleted or the server does not start
+     * @throws InterruptedException when interrupted while waiting
      */
     public void wipe() throws IOException, InterruptedException {
         stop();
@@ -117,7 +145,13 @@ public final class LocalRrd implements AutoCloseable {
         launch();
     }
 
-    /** Starts a stopped server again on the same port, with the same data. */
+    /**
+     * Starts a stopped server again on the same port, with the same data.
+     *
+     * @throws IllegalStateException when the server is running
+     * @throws IOException           when the server does not start
+     * @throws InterruptedException  when interrupted while waiting for it
+     */
     public void restart() throws IOException, InterruptedException {
         if (process.isAlive()) {
             throw new IllegalStateException("the server is running");
@@ -125,11 +159,52 @@ public final class LocalRrd implements AutoCloseable {
         launch();
     }
 
-    /** The path of a binary from a system property; skips the test when it is missing. */
-    static String binary(String property, String fallback) {
-        String path = System.getProperty(property, fallback);
-        assumeTrue(new File(path).canExecute(), "no " + new File(path).getName() + " at " + path
-            + ": build the server or set -D" + property);
+    /**
+     * Whether {@code rrd} and {@code rr_certgen} are found (see the class description), so that
+     * {@link #start()} can run. The {@code openssl} program is not checked.
+     *
+     * @return whether both binaries exist and can be run
+     */
+    public static boolean isAvailable() {
+        return executable(path(RRD, "build/rrd")) && executable(path(CERTGEN, "build/tools/rr_certgen"));
+    }
+
+    /**
+     * Whether {@link #isAvailable()} and the {@code rr_protobuf} extension is found, so that
+     * {@link #withProtobuf()} can be used.
+     *
+     * @return whether the server and the extension are found
+     */
+    public static boolean isProtobufAvailable() {
+        String so = path(PROTOBUF, "build/src/extension/rr_protobuf/rr_protobuf.so");
+        return isAvailable() && so != null && new File(so).isFile();
+    }
+
+    /** The path a property names, else the file under ratchet.server, else null. */
+    private static String path(String property, String underServer) {
+        String path = System.getProperty(property, "");
+        if (!path.isEmpty()) {
+            return path;
+        }
+        String server = System.getProperty(SERVER, "");
+        return server.isEmpty() ? null : Path.of(server, underServer).toString();
+    }
+
+    private static boolean executable(String path) {
+        return path != null && new File(path).canExecute();
+    }
+
+    /** The path of a binary; throws when it is not set or not there. */
+    static String binary(String property, String underServer) {
+        String path = path(property, underServer);
+        if (path == null) {
+            throw new IllegalStateException("no " + new File(underServer).getName() + ": set -D" + property
+                + " to the file, or -D" + SERVER + " to a built server repository");
+        }
+        if (!executable(path)) {
+            throw new IllegalStateException("no " + new File(path).getName() + " at " + path
+                + ": build the server, or set -D" + property);
+        }
         return path;
     }
 
@@ -138,7 +213,7 @@ public final class LocalRrd implements AutoCloseable {
      * client/ (client certificates and the server CA).
      */
     static void prepareShared(Path root) throws IOException, InterruptedException {
-        String certgen = binary("ratchet.certgen", "../../ratchet-server/build/tools/rr_certgen");
+        String certgen = binary(CERTGEN, "build/tools/rr_certgen");
         String openssl = System.getProperty("ratchet.openssl", "openssl");
         Path ca = Files.createDirectories(root.resolve("ca"));
         Files.setPosixFilePermissions(ca, PosixFilePermissions.fromString("rwx------"));
@@ -163,60 +238,108 @@ public final class LocalRrd implements AutoCloseable {
     }
 
     /**
-     * Starts a server with the default settings.
+     * Starts a standalone server with the default settings and waits until it is ready.
      *
      * @return the running server
+     * @throws IllegalStateException when {@code rrd} or {@code rr_certgen} is not found (see
+     *                               {@link #isAvailable()})
+     * @throws IOException           when a certificate cannot be made or the server does not start
+     * @throws InterruptedException  when interrupted while waiting for it
      */
     public static LocalRrd start() throws IOException, InterruptedException {
         return start(new LinkedHashMap<>());
     }
 
     /**
-     * Starts a server.
+     * Starts a standalone server and waits until it is ready.
      *
-     * @param settings extra settings by section, which replace the defaults of this class
+     * @param settings extra {@code rr.conf} settings by section and key, which replace the defaults
+     *                 of this class (see {@link #settings(String...)})
      * @return the running server
+     * @throws IllegalStateException when {@code rrd} or {@code rr_certgen} is not found (see
+     *                               {@link #isAvailable()})
+     * @throws IOException           when a certificate cannot be made or the server does not start
+     * @throws InterruptedException  when interrupted while waiting for it
      */
     public static LocalRrd start(Map<String, Map<String, String>> settings) throws IOException, InterruptedException {
+        // Before the folder is made, so a missing binary leaves nothing behind.
+        binary(RRD, "build/rrd");
+        binary(CERTGEN, "build/tools/rr_certgen");
         return new LocalRrd(settings);
     }
 
-    /** The address clients dial. */
+    /**
+     * The address clients dial, on {@code 127.0.0.1}.
+     *
+     * @return the address
+     */
     public NodeAddress address() {
         return NodeAddress.of("127.0.0.1", port);
     }
 
-    /** The node identity in the server certificate. */
+    /**
+     * The node identity in the server certificate: {@code spiffe://example.org/node/127.0.0.1:<port>}.
+     *
+     * @return the SPIFFE ID
+     */
     public String nodeId() {
         return "spiffe://" + DOMAIN + "/node/127.0.0.1:" + port;
     }
 
-    /** A file under the folder of the CAs and client certificates: client/client.crt, client/client.key, ... */
+    /**
+     * A file under the folder of the CAs and client certificates, such as {@code client/client.crt},
+     * {@code client/client.key} or {@code client/server-ca.crt}.
+     *
+     * @param relative the path inside that folder
+     * @return the file
+     */
     public Path file(String relative) {
         return shared.resolve(relative);
     }
 
-    /** Whether the process still runs. */
+    /**
+     * Whether the server process still runs.
+     *
+     * @return whether it runs
+     */
     public boolean isAlive() {
         return process.isAlive();
     }
 
-    /** The client TLS files of the trusted client. */
+    /**
+     * The TLS files of the trusted client {@link #CLIENT_ID}, the bootstrap admin.
+     *
+     * @return the TLS configuration
+     */
     public TlsConfig clientTls() {
         return TlsConfig.fromPem(file("client/client.crt"), file("client/client.key"), file("client/server-ca.crt"));
     }
 
-    /** The client TLS files of the second trusted client ({@link #PEER_ID}). */
+    /**
+     * The TLS files of the second trusted client {@link #PEER_ID}, which has no rights until a rule
+     * grants them.
+     *
+     * @return the TLS configuration
+     */
     public TlsConfig peerTls() {
         return TlsConfig.fromPem(file("client/peer.crt"), file("client/peer.key"), file("client/server-ca.crt"));
     }
 
-    /** A client certificate from a CA the server does not trust. */
+    /**
+     * TLS files with a client certificate from a CA the server does not trust: the server refuses
+     * them.
+     *
+     * @return the TLS configuration
+     */
     public TlsConfig strangerTls() {
         return TlsConfig.fromPem(file("client/stranger.crt"), file("client/stranger.key"), file("client/server-ca.crt"));
     }
 
-    /** The server log so far. */
+    /**
+     * The server log so far, for a failure message.
+     *
+     * @return the log text, or a note when it cannot be read
+     */
     public String log() {
         try {
             return new String(Files.readAllBytes(log), StandardCharsets.UTF_8);
@@ -233,7 +356,11 @@ public final class LocalRrd implements AutoCloseable {
         }
     }
 
-    /** Stops the server with SIGTERM and deletes its folder (for a cluster node: only the node's own). */
+    /**
+     * Stops the server with SIGTERM and deletes its folder (for a cluster node: only the node's own).
+     *
+     * @throws IOException when the folder cannot be read
+     */
     @Override
     public void close() throws IOException {
         process.destroy();
@@ -349,19 +476,27 @@ public final class LocalRrd implements AutoCloseable {
     }
 
     /**
-     * The settings that load the server's {@code rr_protobuf} extension, from the absolute path in
-     * {@code -Dratchet.protobuf}. Skips the test when the file is missing.
+     * The settings that load the server's {@code rr_protobuf} extension (see the class description).
      *
      * @return settings for {@link #start(Map)}
+     * @throws IllegalStateException when the extension is not found (see {@link #isProtobufAvailable()})
      */
     public static Map<String, Map<String, String>> withProtobuf() {
-        String so = new File(System.getProperty("ratchet.protobuf",
-            "../../ratchet-server/build/src/extension/rr_protobuf/rr_protobuf.so")).getAbsolutePath();
-        assumeTrue(new File(so).isFile(), "no rr_protobuf.so at " + so + ": build the server or set -Dratchet.protobuf");
-        return settings("extensions", "extension", so);
+        String so = path(PROTOBUF, "build/src/extension/rr_protobuf/rr_protobuf.so");
+        if (so == null || !new File(so).isFile()) {
+            throw new IllegalStateException("no rr_protobuf.so" + (so == null ? "" : " at " + so)
+                + ": build the server, or set -D" + PROTOBUF + " to the file, or -D" + SERVER
+                + " to a built server repository");
+        }
+        return settings("extensions", "extension", new File(so).getAbsolutePath());
     }
 
-    /** Settings for {@link #start(Map)}: section, key, value, section, key, value, ... */
+    /**
+     * Settings for {@link #start(Map)}, as triples: section, key, value, section, key, value, ...
+     *
+     * @param sectionKeyValue the triples
+     * @return the settings by section and key
+     */
     public static Map<String, Map<String, String>> settings(String... sectionKeyValue) {
         Map<String, Map<String, String>> out = new LinkedHashMap<>();
         for (int i = 0; i + 2 < sectionKeyValue.length + 1; i += 3) {

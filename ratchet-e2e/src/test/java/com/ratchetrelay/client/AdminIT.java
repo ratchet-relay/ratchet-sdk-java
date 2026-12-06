@@ -19,6 +19,8 @@ import com.ratchetrelay.client.admin.Topics;
 import com.ratchetrelay.client.exception.ErrorCode;
 import com.ratchetrelay.client.exception.ServerException;
 import com.ratchetrelay.client.exception.StaleVersionException;
+import com.ratchetrelay.e2e.RequiresRrd;
+import com.ratchetrelay.test.LocalRrd;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -36,6 +38,7 @@ import org.junit.jupiter.api.Timeout;
  * admin; no test grants full admin ({@code admin} on {@code *}), which would end the bootstrap. A
  * second trusted client ({@link LocalRrd#PEER_ID}) checks what a client without full admin sees.
  */
+@RequiresRrd
 @Timeout(60)
 class AdminIT {
 

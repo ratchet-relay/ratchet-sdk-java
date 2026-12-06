@@ -12,6 +12,9 @@ import com.ratchetrelay.client.cluster.NodeInfo;
 import com.ratchetrelay.client.exception.ConnectionException;
 import com.ratchetrelay.client.exception.ErrorCode;
 import com.ratchetrelay.client.exception.ServerException;
+import com.ratchetrelay.e2e.RequiresRrd;
+import com.ratchetrelay.test.LocalCluster;
+import com.ratchetrelay.test.LocalRrd;
 
 import java.net.ServerSocket;
 import java.time.Duration;
@@ -26,6 +29,7 @@ import org.junit.jupiter.api.Timeout;
  * Slice 7c end to end: {@link com.ratchetrelay.client.cluster.ClusterFounder} against clustered
  * {@code rrd} processes that start forming.
  */
+@RequiresRrd
 @Timeout(120)
 class FounderIT {
 

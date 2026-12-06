@@ -64,12 +64,6 @@
       <artifactId>assertj-core</artifactId>
       <scope>test</scope>
     </dependency>
-    <dependency>
-      <groupId>com.ratchetrelay</groupId>
-      <artifactId>ratchet-sdk</artifactId>
-      <type>test-jar</type>
-      <scope>test</scope>
-    </dependency>
   </dependencies>
 
   <build>
@@ -84,7 +78,7 @@
             </manifestEntries>
           </archive>
         </configuration>
-        <!-- FakeClient, for the auto-configuration tests. -->
+        <!-- FakeClient, for the auto-configuration tests; Wait, for ratchet-e2e. Not published. -->
         <executions>
           <execution>
             <id>test-jar</id>
@@ -94,10 +88,28 @@
           </execution>
         </executions>
       </plugin>
-      <plugin>
-        <groupId>org.apache.maven.plugins</groupId>
-        <artifactId>maven-failsafe-plugin</artifactId>
-      </plugin>
     </plugins>
   </build>
+
+  <!-- The test-jar of ratchet-sdk (TestValues): for the tests only. Off with -Dmaven.test.skip=true (release builds),
+       where the test-jar is not built and nothing here is compiled. -->
+  <profiles>
+    <profile>
+      <id>test-jars</id>
+      <activation>
+        <property>
+          <name>maven.test.skip</name>
+          <value>!true</value>
+        </property>
+      </activation>
+      <dependencies>
+        <dependency>
+          <groupId>com.ratchetrelay</groupId>
+          <artifactId>ratchet-sdk</artifactId>
+          <type>test-jar</type>
+          <scope>test</scope>
+        </dependency>
+      </dependencies>
+    </profile>
+  </profiles>
 </project>

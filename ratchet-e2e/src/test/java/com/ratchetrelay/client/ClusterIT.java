@@ -12,6 +12,8 @@ import com.ratchetrelay.client.cluster.DataGroupInfo;
 import com.ratchetrelay.client.cluster.HealthState;
 import com.ratchetrelay.client.cluster.NodeHealth;
 import com.ratchetrelay.client.cluster.NodeInfo;
+import com.ratchetrelay.e2e.RequiresRrd;
+import com.ratchetrelay.test.LocalRrd;
 
 import java.time.Duration;
 import java.util.List;
@@ -26,6 +28,7 @@ import org.junit.jupiter.api.Timeout;
  * Slices 6 and 7a end to end against a real, standalone {@code rrd}: the data group list, the node
  * list, cluster and node health, and the cluster settings.
  */
+@RequiresRrd
 @Timeout(60)
 class ClusterIT {
 

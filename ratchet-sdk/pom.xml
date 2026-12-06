@@ -53,12 +53,7 @@
         </executions>
       </plugin>
 
-      <plugin>
-        <groupId>org.apache.maven.plugins</groupId>
-        <artifactId>maven-failsafe-plugin</artifactId>
-      </plugin>
-
-      <!-- The test harness (LocalRrd, LocalCluster) for the Spring modules' integration tests. -->
+      <!-- TestValues, for the Spring modules' unit tests. Not published. -->
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-jar-plugin</artifactId>

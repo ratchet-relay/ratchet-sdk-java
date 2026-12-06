@@ -16,6 +16,8 @@ import com.ratchetrelay.client.messaging.MessageId;
 import com.ratchetrelay.client.messaging.PublishResult;
 import com.ratchetrelay.client.messaging.Session;
 import com.ratchetrelay.client.messaging.TransactionId;
+import com.ratchetrelay.e2e.RequiresRrd;
+import com.ratchetrelay.test.LocalRrd;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -33,6 +35,7 @@ import org.junit.jupiter.api.Timeout;
  * The client grants itself {@code publish} on {@code sdk-msg.*}; what arrived is read from
  * {@code TopicInfo.messageCount()}. The transaction timeout is short, so one test can outlive it.
  */
+@RequiresRrd
 @Timeout(60)
 class MessagingIT {
 

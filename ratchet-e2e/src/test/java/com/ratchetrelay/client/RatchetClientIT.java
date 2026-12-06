@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.ratchetrelay.client.exception.TlsException;
+import com.ratchetrelay.e2e.RequiresRrd;
+import com.ratchetrelay.test.LocalRrd;
 
 import java.io.IOException;
 import java.net.InetAddress;
@@ -19,6 +21,7 @@ import org.junit.jupiter.api.Timeout;
 /**
  * Slice 1 end to end: {@code build()} and {@code serverLimits()} against a real {@code rrd}.
  */
+@RequiresRrd
 @Timeout(60)
 class RatchetClientIT {
 

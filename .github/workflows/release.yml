@@ -1,10 +1,19 @@
-# A tag vX.Y.Z publishes ratchet-parent and the four modules as version X.Y.Z to GitHub Packages,
-# then moves main to X.Y.(Z+1)-SNAPSHOT. A tag with a suffix (v1.0.0-rc.1) publishes and leaves
-# main alone. The tagged commit must be on main, so it went through the merge queue.
+# A tag vX.Y.Z publishes ratchet-parent and the five published modules as version X.Y.Z to Maven
+# Central, then moves main to X.Y.(Z+1)-SNAPSHOT. A tag with a suffix (v1.0.0-rc.1) publishes and
+# leaves main alone. The tagged commit must be on main. The Central Portal validates the upload and
+# waits: the owner checks the deployment there and presses Publish or Drop.
+#
+# Secrets: MAVEN_GPG_KEY (armored private key) and MAVEN_GPG_PASSPHRASE sign every file (maven-gpg-plugin,
+# signer bc: no gpg program); CENTRAL_TOKEN_USERNAME and CENTRAL_TOKEN_PASSWORD are a Central Portal
+# user token. RATCHET_CI_TOKEN pushes the next SNAPSHOT.
+#
+# The integration tests (ratchet-e2e) do not run here: run them on the tagged commit first, as long
+# as the merge queue is paused.
 name: Release
 
-# Disabled until the repositories are public (merge queue). To turn back on, restore the
-# commented triggers below and drop the workflow_dispatch line.
+# Disabled until the repositories are public (merge queue). Until then, run it by hand with "Run
+# workflow" on the tag vX.Y.Z. To turn back on, restore the commented triggers below and drop the
+# workflow_dispatch line.
 on: workflow_dispatch
 # on:
 #   push:
@@ -20,10 +29,7 @@ concurrency:
 jobs:
   publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    permissions:
-      contents: read
-      packages: write
+    timeout-minutes: 60
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
@@ -34,6 +40,10 @@ jobs:
       - name: Version from the tag
         id: version
         run: |
+          if [[ "$GITHUB_REF_TYPE" != tag ]]; then
+            echo "::error::run this on a tag vX.Y.Z, not on the branch $GITHUB_REF_NAME"
+            exit 1
+          fi
           version="${GITHUB_REF_NAME#v}"
           if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
             echo "::error::tag $GITHUB_REF_NAME is not vX.Y.Z or vX.Y.Z-suffix"
@@ -57,10 +67,10 @@ jobs:
           distribution: temurin
           java-version: 17
           cache: maven
-          # Writes a settings.xml server "github" that logs in with GITHUB_TOKEN.
-          server-id: github
-          server-username: GITHUB_ACTOR
-          server-password: GITHUB_TOKEN
+          # Writes a settings.xml server "central" that logs in with these two environment variables.
+          server-id: central
+          server-username: CENTRAL_TOKEN_USERNAME
+          server-password: CENTRAL_TOKEN_PASSWORD
 
       - name: Set the version
         run: >-
@@ -68,13 +78,22 @@ jobs:
           -DnewVersion=${{ steps.version.outputs.version }}
           -DprocessAllModules=true -DgenerateBackupPoms=false
 
-      - name: Publish to GitHub Packages
-        # The merge queue ran the integration tests on this commit; the unit tests run again here.
+      - name: Unit tests
+        run: ./mvnw -B -ntp clean verify -DskipITs
+
+      - name: Sign and upload to the Central Portal
+        # maven.test.skip: the tests ran in the step before; it also leaves the test-jars out.
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MAVEN_GPG_KEY: ${{ secrets.MAVEN_GPG_KEY }}
+          MAVEN_GPG_PASSPHRASE: ${{ secrets.MAVEN_GPG_PASSPHRASE }}
+          CENTRAL_TOKEN_USERNAME: ${{ secrets.CENTRAL_TOKEN_USERNAME }}
+          CENTRAL_TOKEN_PASSWORD: ${{ secrets.CENTRAL_TOKEN_PASSWORD }}
+        run: ./mvnw -B -ntp -Prelease clean deploy -Dmaven.test.skip=true
+
+      - name: Next step
         run: >-
-          ./mvnw -B -ntp clean deploy -DskipITs
-          -DaltDeploymentRepository=github::https://maven.pkg.github.com/${{ github.repository }}
+          echo "::notice::${{ steps.version.outputs.version }} is uploaded and validated: check it in the
+          Central Portal (https://central.sonatype.com/publishing/deployments), then Publish or Drop."
 
   bump:
     name: next SNAPSHOT on main

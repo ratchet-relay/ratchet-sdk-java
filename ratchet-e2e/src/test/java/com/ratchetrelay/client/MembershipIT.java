@@ -15,6 +15,9 @@ import com.ratchetrelay.client.exception.ErrorCode;
 import com.ratchetrelay.client.exception.NodeHoldsMemberListException;
 import com.ratchetrelay.client.exception.RatchetException;
 import com.ratchetrelay.client.exception.ServerException;
+import com.ratchetrelay.e2e.RequiresRrd;
+import com.ratchetrelay.test.LocalCluster;
+import com.ratchetrelay.test.LocalRrd;
 
 import java.net.ServerSocket;
 import java.time.Duration;
@@ -28,6 +31,7 @@ import org.junit.jupiter.api.Timeout;
  * Slice 7b end to end: membership and setting changes against clustered {@code rrd} processes,
  * founded by {@link ClusterFounder} first.
  */
+@RequiresRrd
 @Timeout(180)
 class MembershipIT {
 

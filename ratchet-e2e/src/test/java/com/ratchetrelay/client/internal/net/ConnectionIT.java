@@ -5,11 +5,12 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.ratchetrelay.client.LocalRrd;
 import com.ratchetrelay.client.TlsConfigAccess;
 import com.ratchetrelay.client.exception.RatchetException;
 import com.ratchetrelay.client.exception.TlsException;
 import com.ratchetrelay.client.internal.protocol.ServerHello;
+import com.ratchetrelay.e2e.RequiresRrd;
+import com.ratchetrelay.test.LocalRrd;
 
 import java.time.Duration;
 import java.util.concurrent.atomic.AtomicReference;
@@ -24,6 +25,7 @@ import org.junit.jupiter.api.Timeout;
 /**
  * {@link Connection} against a real {@code rrd}.
  */
+@RequiresRrd
 @Timeout(60)
 class ConnectionIT {
 
