@@ -10,6 +10,12 @@
 #
 # Make only "CI result" a required check (with "Require merge queue" on main): it passes when every
 # job of the event passed or was skipped, so the same check name works for both events.
+#
+# A failed merge queue run shows only on the queue's temporary commit, after the pull request has
+# left its author's hands, so "report" comments on the pull request: the queue commit, the failed
+# jobs, the run and, when "all tests" failed, its report artifacts. It skips cancelled runs (the
+# queue cancels and rebuilds its runs whenever a pull request ahead fails) and stays out of
+# "CI result", so a comment that cannot be posted never blocks a merge.
 name: CI
 
 on:
@@ -223,3 +229,57 @@ jobs:
       - name: Fail when a job failed or was cancelled
         if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
         run: exit 1
+
+  report:
+    name: report the failure on the pull request
+    needs: [unit, rrd, client-changes, e2e]
+    if: >-
+      ${{ always() && github.event_name == 'merge_group'
+      && contains(needs.*.result, 'failure') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    steps:
+      # The queue's branch is gh-readonly-queue/<base>/pr-<number>-<base sha>.
+      - name: Comment on the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HEAD_REF: ${{ github.event.merge_group.head_ref }}
+          HEAD_SHA: ${{ github.event.merge_group.head_sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          RRD: ${{ needs.rrd.result }}
+          CLIENT_CHANGES: ${{ needs.client-changes.result }}
+          E2E: ${{ needs.e2e.result }}
+        run: |
+          number=$(printf '%s' "$HEAD_REF" | sed -nE 's#.*/pr-([0-9]+)-[0-9a-f]+$#\1#p')
+
+          if [ -z "$number" ]; then
+            echo "no pull request number in $HEAD_REF: nothing to report on"
+            exit 0
+          fi
+
+          {
+            echo "**The merge queue's CI failed**, so this pull request left the queue."
+            echo
+            echo "Queue commit: $HEAD_SHA"
+            echo
+            echo "Failed:"
+
+            for job in "build rrd=$RRD" "client changes=$CLIENT_CHANGES" "all tests=$E2E"; do
+              if [ "${job#*=}" = failure ]; then
+                echo "- ${job%=*}"
+              fi
+            done
+
+            if [ "$E2E" = failure ]; then
+              echo
+              echo "The test reports are in the run's \`reports-java*\` artifacts (one per failed Java version, kept 7 days)."
+            fi
+
+            echo
+            echo "Run: $RUN_URL"
+          } > comment.md
+
+          gh pr comment "$number" --repo "$REPO" --body-file comment.md

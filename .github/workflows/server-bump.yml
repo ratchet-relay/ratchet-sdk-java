@@ -2,6 +2,11 @@
 # The server repo sends repository_dispatch "ratchet-server-pushed" on every push to main; this
 # can also be run by hand. The pull request goes through the unit check and the merge queue's
 # integration tests, so a server change that breaks the SDK does not land.
+#
+# A failure of this workflow itself (before any pull request exists, so no check reports it) opens
+# an issue labelled server-bump in this repo: "report" runs after "bump" with only issues: write.
+# While such an issue is open, a later failure comments on it instead of opening another, and the
+# next bump run that passes closes it. A cancelled run reports nothing.
 name: Bump ratchet-server
 
 on:
@@ -76,4 +81,55 @@ jobs:
             gh pr edit "$number" --title "$title" --body "$body"
           else
             gh pr create --base main --head "$BRANCH" --title "$title" --body "$body"
+          fi
+
+  report:
+    name: report the bump on an issue
+    needs: bump
+    if: ${{ always() && (needs.bump.result == 'failure' || needs.bump.result == 'success') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open, comment on or close the server-bump issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RESULT: ${{ needs.bump.result }}
+          EVENT: ${{ github.event_name }}
+          SERVER_SHA: ${{ github.event.client_payload.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          label=server-bump
+          open=$(gh issue list --label "$label" --state open --json number --jq '.[0].number // empty')
+
+          if [ "$RESULT" = success ]; then
+            if [ -n "$open" ]; then
+              gh issue close "$open" --comment "A later bump run passed: $RUN_URL"
+            fi
+
+            exit 0
+          fi
+
+          if [ -n "$SERVER_SHA" ]; then
+            server="\`$SERVER_SHA\` (from the server's dispatch)"
+          else
+            server="none in the event ($EVENT): the run reads the server's main itself"
+          fi
+
+          {
+            echo "**Bump ratchet-server failed**: the bump pull request may be missing or out of date."
+            echo
+            echo "Server commit: $server"
+            echo
+            echo "Run: $RUN_URL"
+          } > report.md
+
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --body-file report.md
+          else
+            gh label create "$label" --color D93F0B --force \
+              --description "A Bump ratchet-server run failed"
+            gh issue create --title "Server bump failed" --label "$label" --body-file report.md
           fi
