@@ -1,6 +1,11 @@
 # Pull requests run the unit tests. The merge queue runs every test, the integration tests (*IT)
 # against an rrd built from the server commit in .github/ratchet-server.ref.
 #
+# Two checks catch server protocol changes, so a bump pull request fails until the SDK follows:
+# "client changes" (both events) compares the server's CLIENT-CHANGES.md with
+# .github/client-changes.reviewed; "build rrd" (merge queue) regenerates the frame vectors from the
+# server's codecs and compares them with the committed ones.
+#
 # Make only "CI result" a required check (with "Require merge queue" on main): it passes when every
 # job of the event passed or was skipped, so the same check name works for both events.
 name: CI
@@ -60,7 +65,10 @@ jobs:
 
       - uses: actions/checkout@v4
         with:
-          sparse-checkout: .github/ratchet-server.ref
+          sparse-checkout: |
+            .github/ratchet-server.ref
+            ratchet-sdk/src/test/c/
+            ratchet-sdk/src/test/resources/com/ratchetrelay/client/internal/protocol/frame-vectors.txt
           sparse-checkout-cone-mode: false
 
       - name: Read the server commit
@@ -72,7 +80,8 @@ jobs:
         uses: actions/cache@v4
         with:
           path: rrd.tar
-          key: rrd-trixie-${{ steps.ref.outputs.sha }}
+          # The vectors in the tar come from the SDK's C file too: a change to it builds again.
+          key: rrd-trixie-${{ steps.ref.outputs.sha }}-${{ hashFiles('ratchet-sdk/src/test/c/**') }}
 
       - name: Check out ratchet-server
         if: steps.cache.outputs.cache-hit != 'true'
@@ -84,7 +93,7 @@ jobs:
           # The server repository is private: github.token cannot read it.
           token: ${{ secrets.RATCHET_CI_TOKEN }}
 
-      - name: Build rrd, rr_certgen and rr_protobuf
+      - name: Build rrd, rr_certgen, rr_protobuf and the frame vectors
         if: steps.cache.outputs.cache-hit != 'true'
         # rr_certgen is a bash script that configure writes; it is not a build target. RR_WERROR off:
         # the server's own CI owns its warnings, and a GCC warning must not stop the SDK's tests.
@@ -94,17 +103,54 @@ jobs:
           cmake -S ratchet-server -B ratchet-server/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DRR_WERROR=OFF \
             -DRR_EXT_ALLOW_RAW_SYMBOLS=ON
           # The extension by its file: in Ninja, "rr_protobuf" names the CLI tool of the same output name.
-          cmake --build ratchet-server/build --target rrd src/extension/rr_protobuf/rr_protobuf.so
+          cmake --build ratchet-server/build --target rrd src/extension/rr_protobuf/rr_protobuf.so \
+            rr_net rr_format rr_core
+          ratchet-sdk/src/test/c/gen-frame-vectors.sh ratchet-server ratchet-server/build/frame-vectors.txt
           tar -cf rrd.tar \
             ratchet-server/build/rrd \
             ratchet-server/build/tools/rr_certgen \
-            ratchet-server/build/src/extension/rr_protobuf/rr_protobuf.so
+            ratchet-server/build/src/extension/rr_protobuf/rr_protobuf.so \
+            ratchet-server/build/frame-vectors.txt
+
+      - name: Compare the frame vectors with the server's codecs
+        run: |
+          tar -xf rrd.tar ratchet-server/build/frame-vectors.txt
+          committed=ratchet-sdk/src/test/resources/com/ratchetrelay/client/internal/protocol/frame-vectors.txt
+          if ! diff -u "$committed" ratchet-server/build/frame-vectors.txt; then
+            echo "::error::server codecs changed: regenerate the vectors (ratchet-sdk/src/test/c/gen-frame-vectors.sh), update the Java codec"
+            exit 1
+          fi
 
       - uses: actions/upload-artifact@v4
         with:
           name: rrd
           path: rrd.tar
           retention-days: 1
+
+  client-changes:
+    name: client changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github
+          sparse-checkout-cone-mode: false
+
+      - name: Compare CLIENT-CHANGES.md with the reviewed entry
+        env:
+          # The server repository is private. Pull requests from forks get no secrets: the merge
+          # queue still runs this check.
+          GH_TOKEN: ${{ secrets.RATCHET_CI_TOKEN }}
+        run: |
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo "::notice::no RATCHET_CI_TOKEN (a fork): the merge queue checks CLIENT-CHANGES.md"
+            exit 0
+          fi
+          sha=$(tr -d '[:space:]' < .github/ratchet-server.ref)
+          gh api -H 'Accept: application/vnd.github.raw' \
+            "repos/ratchet-relay/ratchet-server/contents/CLIENT-CHANGES.md?ref=$sha" > CLIENT-CHANGES.md
+          python3 .github/scripts/check-client-changes.py CLIENT-CHANGES.md .github/client-changes.reviewed
 
   e2e:
     name: all tests (Java ${{ matrix.java }}${{ matrix.profile && format(', {0}', matrix.profile) || '' }})
@@ -169,7 +215,7 @@ jobs:
   result:
     name: CI result
     if: always()
-    needs: [unit, rrd, e2e]
+    needs: [unit, client-changes, rrd, e2e]
     runs-on: ubuntu-latest
     steps:
       - name: Fail when a job failed or was cancelled
