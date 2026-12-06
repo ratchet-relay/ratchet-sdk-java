@@ -1,5 +1,6 @@
 package com.ratchetrelay.client;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -109,8 +110,10 @@ class LeaderTransferIT {
             assertNotEquals(target, picked.address(), cluster.logs());
             assertEquals(picked.address(), leaderOf(client, "cluster").address());
 
-            // Topic changes go to the new leader.
-            client.admin().topics().create("sdk-transfer-it.after", TopicOptions.defaults());
+            // Topic changes go to the new leader. Not retried: a BUSY here is the server's 10 s
+            // pending limit running out, worth the logs.
+            assertDoesNotThrow(() -> client.admin().topics().create("sdk-transfer-it.after", TopicOptions.defaults()),
+                cluster::logs);
         }
     }
 
