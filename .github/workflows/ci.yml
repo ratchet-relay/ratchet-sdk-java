@@ -90,7 +90,8 @@ jobs:
         # the server's own CI owns its warnings, and a GCC warning must not stop the SDK's tests.
         run: |
           cmake -S ratchet-server -B ratchet-server/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DRR_WERROR=OFF
-          cmake --build ratchet-server/build --target rrd rr_protobuf
+          # The extension by its file: in Ninja, "rr_protobuf" names the CLI tool of the same output name.
+          cmake --build ratchet-server/build --target rrd src/extension/rr_protobuf/rr_protobuf.so
           tar -cf rrd.tar \
             ratchet-server/build/rrd \
             ratchet-server/build/tools/rr_certgen \
