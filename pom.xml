@@ -14,6 +14,12 @@
   <description>The shared build of the Ratchet Java SDK and its Spring Boot modules.</description>
   <url>https://github.com/ratchet-relay/ratchet-sdk-java</url>
 
+  <!-- Also Implementation-Vendor in every jar's manifest (addDefaultImplementationEntries). -->
+  <organization>
+    <name>Ratchet Relay</name>
+    <url>https://ratchetrelay.com</url>
+  </organization>
+
   <licenses>
     <license>
       <name>Apache-2.0</name>
