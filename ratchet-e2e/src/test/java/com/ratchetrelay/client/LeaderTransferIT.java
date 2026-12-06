@@ -31,6 +31,8 @@ import org.junit.jupiter.api.Timeout;
 @Timeout(180)
 class LeaderTransferIT {
 
+    private static final System.Logger LOG = System.getLogger(LeaderTransferIT.class.getName());
+
     private static final Duration WAIT = Duration.ofSeconds(60);
 
     /**
@@ -58,8 +60,16 @@ class LeaderTransferIT {
         LocalCluster cluster = LocalCluster.startForming(3);
 
         try {
+            long start = System.nanoTime();
             cluster.founder().build().found(WAIT);
+            long founded = System.nanoTime();
             awaitLeaders(cluster);
+            // Evidence for the server: how long founding and the first elections take.
+            LOG.log(
+                    System.Logger.Level.INFO,
+                    "founded in {0,number,#} ms; cluster and default led {1,number,#} ms later",
+                    (founded - start) / 1_000_000,
+                    (System.nanoTime() - founded) / 1_000_000);
 
             for (int i = 3; i < count; i++) {
                 cluster.startNode();
