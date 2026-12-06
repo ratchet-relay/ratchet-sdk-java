@@ -53,6 +53,12 @@
       <artifactId>protobuf-java</artifactId>
       <optional>true</optional>
     </dependency>
+    <!-- Observations of sends and deliveries (also a compile dependency of spring-context 7). -->
+    <dependency>
+      <groupId>io.micrometer</groupId>
+      <artifactId>micrometer-observation</artifactId>
+      <optional>true</optional>
+    </dependency>
     <!-- JSON values, when the application has Jackson 3. -->
     <dependency>
       <groupId>tools.jackson.core</groupId>

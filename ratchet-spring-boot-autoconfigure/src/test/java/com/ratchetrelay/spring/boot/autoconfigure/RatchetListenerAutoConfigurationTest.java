@@ -14,6 +14,7 @@ import com.ratchetrelay.spring.config.RatchetListenerContainerFactory;
 import com.ratchetrelay.spring.config.RatchetListenerEndpointRegistry;
 import com.ratchetrelay.spring.core.FakeClient;
 import com.ratchetrelay.spring.core.FakeSubscription;
+import com.ratchetrelay.spring.core.RecordingObservations;
 import com.ratchetrelay.spring.core.Wait;
 import com.ratchetrelay.spring.listener.AckMode;
 import com.ratchetrelay.spring.listener.ContainerProperties;
@@ -24,6 +25,7 @@ import com.ratchetrelay.spring.listener.ErrorDecision;
 import com.ratchetrelay.spring.listener.RatchetErrorHandler;
 import com.ratchetrelay.spring.listener.RatchetListenerContainer;
 import com.ratchetrelay.spring.support.RatchetMessageConverter;
+import io.micrometer.observation.ObservationRegistry;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -107,6 +109,41 @@ class RatchetListenerAutoConfigurationTest {
                     DefaultRatchetListenerContainer container =
                             factory.createContainer("orders", "billing");
                     assertThat(container.isAutoStartup()).isFalse();
+                });
+    }
+
+    @Test
+    void theContainersObserveDeliveriesWithTheApplicationsRegistryWhenTheyAreOn() {
+        RecordingObservations observations = new RecordingObservations();
+        runner.withBean(ObservationRegistry.class, () -> observations.registry)
+                .run(context ->
+                        assertThat(
+                                        context.getBean(RatchetListenerContainerFactory.class)
+                                                .getContainerProperties()
+                                                .isObservationEnabled())
+                                .isFalse());
+        runner.withBean(ObservationRegistry.class, () -> observations.registry)
+                .withPropertyValues("ratchet.listener.observation-enabled=true")
+                .run(context -> {
+                    RatchetListenerContainerFactory factory =
+                            context.getBean(RatchetListenerContainerFactory.class);
+                    assertThat(factory.getContainerProperties().isObservationEnabled()).isTrue();
+                    DefaultRatchetListenerContainer container =
+                            factory.createContainer("orders", "billing");
+                    container.setupMessageListener((DeliveryListener) d -> {});
+                    container.start();
+
+                    try {
+                        FakeSubscription sub = subscription(0);
+                        sub.push(1, "a");
+                        Wait.until(() -> sub.acks.size() == 1, "ack");
+                        assertThat(observations.stopped)
+                                .singleElement()
+                                .extracting(c -> c.getName())
+                                .isEqualTo("ratchet.listener");
+                    } finally {
+                        container.stop();
+                    }
                 });
     }
 

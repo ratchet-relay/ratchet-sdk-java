@@ -42,6 +42,12 @@
       <artifactId>spring-boot-health</artifactId>
       <optional>true</optional>
     </dependency>
+    <!-- The application's ObservationRegistry for the template and the listener containers. -->
+    <dependency>
+      <groupId>io.micrometer</groupId>
+      <artifactId>micrometer-observation</artifactId>
+      <optional>true</optional>
+    </dependency>
     <!-- Values as JSON through the application's Jackson 3 JsonMapper, when it has one. -->
     <dependency>
       <groupId>tools.jackson.core</groupId>

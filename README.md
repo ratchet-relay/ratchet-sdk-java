@@ -139,6 +139,12 @@ is, `String` as UTF-8, a generated Protobuf message class in the Protobuf binary
 with a Protobuf schema has the content type `application/x-protobuf`, so only a Protobuf message
 class (or `byte[]`) can read it.
 
+With an `ObservationRegistry` bean (for example from Boot's actuator),
+`ratchet.template.observation-enabled` and `ratchet.listener.observation-enabled` turn on Micrometer
+observations: `ratchet.template` for each send, `ratchet.listener` for each delivery to a single
+listener (batch listeners are not observed). The server has no message headers yet, so a send and
+its delivery are separate traces.
+
 ## Building
 
 ```sh

@@ -17,8 +17,10 @@ import com.ratchetrelay.spring.core.RatchetSessionFactory;
 import com.ratchetrelay.spring.core.RatchetTemplate;
 import com.ratchetrelay.spring.core.RatchetTopic;
 import com.ratchetrelay.spring.core.RatchetTransactionManager;
+import com.ratchetrelay.spring.core.RecordingObservations;
 import com.ratchetrelay.spring.support.MessagingRatchetMessageConverter;
 import com.ratchetrelay.spring.support.RatchetMessageConverter;
+import io.micrometer.observation.ObservationRegistry;
 import java.io.IOException;
 import java.net.ServerSocket;
 import java.util.ArrayList;
@@ -88,6 +90,33 @@ class RatchetAutoConfigurationTest {
                     assertThat(fake.calls)
                             .hasSize(1)
                             .allMatch(call -> call.startsWith("send orders "));
+                });
+    }
+
+    @Test
+    void theTemplateObservesSendsWithTheApplicationsRegistryWhenTheyAreOn() {
+        RecordingObservations observations = new RecordingObservations();
+        ApplicationContextRunner withRegistry =
+                runner.withBean(RatchetClient.class, fake::client)
+                        .withBean(ObservationRegistry.class, () -> observations.registry);
+        withRegistry.run(context -> {
+            context.getBean(RatchetTemplate.class).send("orders", "x");
+            assertThat(observations.stopped).isEmpty();
+        });
+        withRegistry
+                .withPropertyValues("ratchet.template.observation-enabled=true")
+                .run(context -> {
+                    context.getBean(RatchetTemplate.class).send("orders", "x");
+                    assertThat(observations.stopped)
+                            .singleElement()
+                            .extracting(c -> c.getName())
+                            .isEqualTo("ratchet.template");
+                });
+        runner.withBean(RatchetClient.class, fake::client)
+                .withPropertyValues("ratchet.template.observation-enabled=true")
+                .run(context -> {
+                    context.getBean(RatchetTemplate.class).send("orders", "no registry");
+                    assertThat(fake.calls).hasSize(3);
                 });
     }
 

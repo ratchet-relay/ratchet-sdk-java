@@ -6,6 +6,7 @@ import com.ratchetrelay.spring.listener.ContainerProperties;
 import com.ratchetrelay.spring.listener.DefaultRatchetListenerContainer;
 import com.ratchetrelay.spring.listener.RatchetErrorHandler;
 import com.ratchetrelay.spring.support.RatchetMessageConverter;
+import io.micrometer.observation.ObservationRegistry;
 import java.util.Objects;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.ApplicationEventPublisherAware;
@@ -32,6 +33,7 @@ public class RatchetListenerContainerFactory implements ApplicationEventPublishe
     private boolean batchListener;
     private boolean autoStartup = true;
     private ApplicationEventPublisher applicationEventPublisher;
+    private ObservationRegistry observationRegistry;
 
     /** A factory with the default settings; set the client before making containers. */
     public RatchetListenerContainerFactory() {}
@@ -90,6 +92,15 @@ public class RatchetListenerContainerFactory implements ApplicationEventPublishe
      */
     public void setAutoStartup(boolean autoStartup) {
         this.autoStartup = autoStartup;
+    }
+
+    /**
+     * Sets the registry of the containers' observations, which the container properties turn on.
+     *
+     * @param observationRegistry the registry, or {@code null} for none (no observations)
+     */
+    public void setObservationRegistry(ObservationRegistry observationRegistry) {
+        this.observationRegistry = observationRegistry;
     }
 
     /**
@@ -183,6 +194,7 @@ public class RatchetListenerContainerFactory implements ApplicationEventPublishe
 
         container.setApplicationEventPublisher(applicationEventPublisher);
         container.setAutoStartup(autoStartup);
+        container.setObservationRegistry(observationRegistry);
         return container;
     }
 
@@ -193,6 +205,8 @@ public class RatchetListenerContainerFactory implements ApplicationEventPublishe
         copy.setShutdownTimeout(template.getShutdownTimeout());
         copy.setSubscribeOptions(template.getSubscribeOptions());
         copy.setListenerTaskExecutor(template.getListenerTaskExecutor());
+        copy.setObservationEnabled(template.isObservationEnabled());
+        copy.setObservationConvention(template.getObservationConvention());
         return copy;
     }
 

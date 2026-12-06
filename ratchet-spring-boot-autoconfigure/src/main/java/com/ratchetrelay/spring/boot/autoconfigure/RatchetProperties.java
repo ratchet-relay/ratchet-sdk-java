@@ -217,6 +217,12 @@ public class RatchetProperties {
          */
         private int deliveryConcurrency = 1;
 
+        /**
+         * Whether each delivery to a single listener is a Micrometer observation (needs an
+         * ObservationRegistry bean). Batch listeners are not observed.
+         */
+        private boolean observationEnabled;
+
         public Type getType() {
             return type;
         }
@@ -256,6 +262,14 @@ public class RatchetProperties {
         public void setDeliveryConcurrency(int deliveryConcurrency) {
             this.deliveryConcurrency = deliveryConcurrency;
         }
+
+        public boolean isObservationEnabled() {
+            return observationEnabled;
+        }
+
+        public void setObservationEnabled(boolean observationEnabled) {
+            this.observationEnabled = observationEnabled;
+        }
     }
 
     /** The RatchetTemplate. */
@@ -264,12 +278,23 @@ public class RatchetProperties {
         /** Topic of the template's sendDefault. Unset: sendDefault throws. */
         private String defaultTopic;
 
+        /** Whether each send is a Micrometer observation (needs an ObservationRegistry bean). */
+        private boolean observationEnabled;
+
         public String getDefaultTopic() {
             return defaultTopic;
         }
 
         public void setDefaultTopic(String defaultTopic) {
             this.defaultTopic = defaultTopic;
+        }
+
+        public boolean isObservationEnabled() {
+            return observationEnabled;
+        }
+
+        public void setObservationEnabled(boolean observationEnabled) {
+            this.observationEnabled = observationEnabled;
         }
     }
 

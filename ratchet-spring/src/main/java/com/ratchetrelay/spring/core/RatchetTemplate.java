@@ -6,6 +6,11 @@ import com.ratchetrelay.client.messaging.PublishResult;
 import com.ratchetrelay.client.messaging.Session;
 import com.ratchetrelay.spring.support.MessagingRatchetMessageConverter;
 import com.ratchetrelay.spring.support.RatchetMessageConverter;
+import com.ratchetrelay.spring.support.micrometer.DefaultRatchetTemplateObservationConvention;
+import com.ratchetrelay.spring.support.micrometer.RatchetSenderContext;
+import com.ratchetrelay.spring.support.micrometer.RatchetTemplateObservation;
+import com.ratchetrelay.spring.support.micrometer.RatchetTemplateObservationConvention;
+import io.micrometer.observation.ObservationRegistry;
 import java.util.Objects;
 import org.springframework.core.log.LogAccessor;
 import org.springframework.transaction.support.ResourceHolderSynchronization;
@@ -17,6 +22,10 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * {@link MessagingRatchetMessageConverter}: {@code byte[]} as is, {@code String} as UTF-8, other types as
  * JSON with Jackson 3). Transactions use the sessions of its {@link RatchetSessionFactory}; give a
  * {@link RatchetTransactionManager} the same factory. Thread safe once configured.
+ *
+ * <p>With observations on and a registry set, each send is a Micrometer observation named
+ * {@code ratchet.template} (see {@link RatchetTemplateObservation}): the conversion and the publish
+ * call, not a later commit of the transaction it is in.
  */
 public class RatchetTemplate implements RatchetOperations {
 
@@ -27,6 +36,9 @@ public class RatchetTemplate implements RatchetOperations {
     private volatile RatchetMessageConverter messageConverter =
             new MessagingRatchetMessageConverter();
     private volatile String defaultTopic;
+    private volatile boolean observationEnabled;
+    private volatile ObservationRegistry observationRegistry;
+    private volatile RatchetTemplateObservationConvention observationConvention;
 
     /**
      * A template over a session factory.
@@ -82,6 +94,36 @@ public class RatchetTemplate implements RatchetOperations {
         return messageConverter;
     }
 
+    /**
+     * Sets whether sends are observed. Default {@code false}. Sends are observed only when a registry
+     * is set too.
+     *
+     * @param observationEnabled {@code true} to observe sends
+     */
+    public void setObservationEnabled(boolean observationEnabled) {
+        this.observationEnabled = observationEnabled;
+    }
+
+    /**
+     * Sets the registry of the observations.
+     *
+     * @param observationRegistry the registry, or {@code null} for none (no observations)
+     */
+    public void setObservationRegistry(ObservationRegistry observationRegistry) {
+        this.observationRegistry = observationRegistry;
+    }
+
+    /**
+     * Sets the convention of the observations. Default: a
+     * {@link DefaultRatchetTemplateObservationConvention}.
+     *
+     * @param observationConvention the convention, or {@code null} for the default
+     */
+    public void setObservationConvention(
+            RatchetTemplateObservationConvention observationConvention) {
+        this.observationConvention = observationConvention;
+    }
+
     @Override
     public void send(String topic, Object value) {
         send(topic, MessageId.random(), value);
@@ -92,6 +134,22 @@ public class RatchetTemplate implements RatchetOperations {
         Objects.requireNonNull(topic, "topic");
         Objects.requireNonNull(messageId, "messageId");
         Objects.requireNonNull(value, "value");
+        ObservationRegistry registry = observationRegistry;
+
+        if (observationEnabled && registry != null) {
+            Observed.send(
+                    registry,
+                    observationConvention,
+                    topic,
+                    messageId,
+                    () -> doSend(topic, messageId, value));
+            return;
+        }
+
+        doSend(topic, messageId, value);
+    }
+
+    private void doSend(String topic, MessageId messageId, Object value) {
         Message message = Message.of(messageId, messageConverter.toValue(topic, value));
         Session session = transactionSession();
 
@@ -218,6 +276,28 @@ public class RatchetTemplate implements RatchetOperations {
             session.rollback();
         } catch (RuntimeException e) {
             cause.addSuppressed(e);
+        }
+    }
+
+    /** The Micrometer calls, in a class of their own so that the template loads without Micrometer. */
+    private static final class Observed {
+
+        private static final DefaultRatchetTemplateObservationConvention DEFAULT_CONVENTION =
+                new DefaultRatchetTemplateObservationConvention();
+
+        static void send(
+                ObservationRegistry registry,
+                RatchetTemplateObservationConvention convention,
+                String topic,
+                MessageId messageId,
+                Runnable send) {
+            RatchetTemplateObservation.TEMPLATE_OBSERVATION
+                    .observation(
+                            convention,
+                            DEFAULT_CONVENTION,
+                            () -> new RatchetSenderContext(topic, messageId),
+                            registry)
+                    .observe(send);
         }
     }
 

@@ -8,14 +8,19 @@ import com.ratchetrelay.client.exception.ErrorCode;
 import com.ratchetrelay.client.exception.ServerException;
 import com.ratchetrelay.client.exception.SubscriptionEndedException;
 import com.ratchetrelay.client.messaging.Delivery;
+import com.ratchetrelay.spring.config.RatchetListenerContainerFactory;
 import com.ratchetrelay.spring.core.FakeClient;
 import com.ratchetrelay.spring.core.FakeSubscription;
+import com.ratchetrelay.spring.core.RecordingObservations;
 import com.ratchetrelay.spring.core.Wait;
+import com.ratchetrelay.spring.support.micrometer.DefaultRatchetListenerObservationConvention;
+import com.ratchetrelay.spring.support.micrometer.RatchetReceiverContext;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
@@ -352,6 +357,156 @@ class DefaultRatchetListenerContainerTest {
         assertThat(calls).hasValue(2);
         assertThat(sub.acks).isEmpty();
         assertThat(container.getStopCause().get()).hasMessage("bad value");
+    }
+
+    @Test
+    void observesEachDeliveryToASingleListenerAndASkipIsTheError() {
+        RecordingObservations observations = new RecordingObservations();
+        ContainerProperties properties = new ContainerProperties();
+        properties.setObservationEnabled(true);
+        container(properties).setObservationRegistry(observations.registry);
+        container.setListenerId("billing-listener");
+        container.setErrorHandler(retries(1, DeliveryRecoverers.SKIP));
+        IllegalStateException failure = new IllegalStateException("bad value");
+        container.setupMessageListener(
+                (DeliveryListener)
+                        d -> {
+                            if (text(d).equals("bad")) {
+                                throw failure;
+                            }
+                        });
+        container.start();
+        FakeSubscription sub = subscription();
+        sub.push(7, "a", "bad");
+        Wait.until(() -> sub.acks.size() == 1, "ack");
+        assertThat(observations.stopped).hasSize(2);
+        RatchetReceiverContext first = (RatchetReceiverContext) observations.stopped.get(0);
+        assertThat(first.getName()).isEqualTo("ratchet.listener");
+        assertThat(first.getContextualName()).isEqualTo("process orders");
+        assertThat(first.getDelivery().sequence()).isEqualTo(7);
+        assertThat(first.getError()).isNull();
+        assertThat(RecordingObservations.low(first))
+                .containsExactly(
+                        Map.entry("messaging.destination.name", "orders"),
+                        Map.entry("messaging.operation", "process"),
+                        Map.entry("messaging.system", "ratchet"),
+                        Map.entry("ratchet.listener.id", "billing-listener"),
+                        Map.entry("ratchet.subscription", "billing"));
+        assertThat(RecordingObservations.high(first))
+                .containsExactly(
+                        Map.entry(
+                                "messaging.message.id", first.getDelivery().messageId().toString()),
+                        Map.entry("ratchet.sequence", "7"));
+        assertThat(observations.stopped.get(1).getError()).isSameAs(failure);
+        assertThat(observations.startThreads)
+                .allMatch(name -> name.startsWith("ratchet-listener-billing-listener-"));
+    }
+
+    @Test
+    void aDeliveryRetriedToSuccessIsOneObservationWithoutError() {
+        RecordingObservations observations = new RecordingObservations();
+        ContainerProperties properties = new ContainerProperties();
+        properties.setObservationEnabled(true);
+        container(properties).setObservationRegistry(observations.registry);
+        container.setErrorHandler(retries(2, DeliveryRecoverers.STOP));
+        AtomicInteger calls = new AtomicInteger();
+        container.setupMessageListener(
+                (DeliveryListener)
+                        d -> {
+                            if (calls.incrementAndGet() < 3) {
+                                throw new IllegalStateException("not yet");
+                            }
+                        });
+        container.start();
+        FakeSubscription sub = subscription();
+        sub.push(1, "a");
+        Wait.until(() -> sub.acks.size() == 1, "ack");
+        assertThat(calls).hasValue(3);
+        assertThat(observations.stopped).singleElement();
+        assertThat(observations.stopped.get(0).getError()).isNull();
+    }
+
+    @Test
+    void aStopIsTheObservationsError() {
+        RecordingObservations observations = new RecordingObservations();
+        ContainerProperties properties = new ContainerProperties();
+        properties.setObservationEnabled(true);
+        container(properties).setObservationRegistry(observations.registry);
+        container.setErrorHandler(retries(0, DeliveryRecoverers.STOP));
+        IllegalStateException failure = new IllegalStateException("broken");
+        container.setupMessageListener(
+                (DeliveryListener)
+                        d -> {
+                            throw failure;
+                        });
+        container.start();
+        subscription().push(1, "a", "b");
+        Wait.until(() -> !container.isRunning(), "stop");
+        assertThat(observations.stopped).singleElement();
+        assertThat(observations.stopped.get(0).getError()).isSameAs(failure);
+    }
+
+    @Test
+    void deliveriesOnWorkersAreObservedOnTheWorkerThreads() {
+        RecordingObservations observations = new RecordingObservations();
+        ContainerProperties properties = new ContainerProperties();
+        properties.setObservationEnabled(true);
+        properties.setDeliveryConcurrency(3);
+        container(properties).setObservationRegistry(observations.registry);
+        Set<String> listenerThreads = ConcurrentHashMap.newKeySet();
+        container.setupMessageListener(
+                (DeliveryListener) d -> listenerThreads.add(Thread.currentThread().getName()));
+        container.start();
+        FakeSubscription sub = subscription();
+        sub.push(1, "a", "b", "c", "d", "e", "f");
+        Wait.until(() -> sub.acks.size() == 1, "ack");
+        assertThat(observations.stopped).hasSize(6);
+        assertThat(Set.copyOf(observations.startThreads)).isEqualTo(listenerThreads);
+    }
+
+    @Test
+    void batchListenersAndContainersWithObservationsOffAreNotObserved() {
+        RecordingObservations observations = new RecordingObservations();
+        ContainerProperties properties = new ContainerProperties();
+        properties.setObservationEnabled(true);
+        container(properties).setObservationRegistry(observations.registry);
+        container.setupMessageListener((BatchListener) (deliveries, ack) -> {});
+        container.start();
+        FakeSubscription sub = subscription();
+        sub.push(1, "a", "b");
+        Wait.until(() -> sub.acks.size() == 1, "ack");
+        container.stop();
+        container(new ContainerProperties()).setObservationRegistry(observations.registry);
+        container.setupMessageListener((DeliveryListener) d -> {});
+        container.start();
+        FakeSubscription second = subscription();
+        second.push(3, "c");
+        Wait.until(() -> second.acks.size() == 1, "ack");
+        assertThat(observations.stopped).isEmpty();
+    }
+
+    @Test
+    void theFactoryGivesEachContainerTheObservationSettingsAndRegistry() {
+        RecordingObservations observations = new RecordingObservations();
+        DefaultRatchetListenerObservationConvention convention =
+                new DefaultRatchetListenerObservationConvention();
+        RatchetListenerContainerFactory factory = new RatchetListenerContainerFactory();
+        factory.setClient(fake.client());
+        factory.setObservationRegistry(observations.registry);
+        factory.getContainerProperties().setObservationEnabled(true);
+        factory.getContainerProperties().setObservationConvention(convention);
+        container = factory.createContainer("orders", "billing");
+        assertThat(container.getContainerProperties())
+                .isNotSameAs(factory.getContainerProperties());
+        assertThat(container.getContainerProperties().isObservationEnabled()).isTrue();
+        assertThat(container.getContainerProperties().getObservationConvention())
+                .isSameAs(convention);
+        container.setupMessageListener((DeliveryListener) d -> {});
+        container.start();
+        FakeSubscription sub = subscription();
+        sub.push(1, "a");
+        Wait.until(() -> sub.acks.size() == 1, "ack");
+        assertThat(observations.stopped).singleElement();
     }
 
     @Test

@@ -1,6 +1,7 @@
 package com.ratchetrelay.spring.listener;
 
 import com.ratchetrelay.client.messaging.SubscribeOptions;
+import com.ratchetrelay.spring.support.micrometer.RatchetListenerObservationConvention;
 import java.time.Duration;
 import java.util.Objects;
 import org.springframework.core.task.AsyncTaskExecutor;
@@ -15,6 +16,8 @@ public class ContainerProperties {
     private Duration shutdownTimeout = Duration.ofSeconds(30);
     private SubscribeOptions subscribeOptions = SubscribeOptions.defaults();
     private AsyncTaskExecutor listenerTaskExecutor;
+    private boolean observationEnabled;
+    private RatchetListenerObservationConvention observationConvention;
 
     /** The defaults: {@code BATCH} acks, one delivery at a time, 30 seconds to shut down. */
     public ContainerProperties() {}
@@ -128,6 +131,46 @@ public class ContainerProperties {
         return listenerTaskExecutor;
     }
 
+    /**
+     * Sets whether deliveries to single listeners are observed, one Micrometer observation each.
+     * Default {@code false}. Deliveries are observed only when the container has a registry too;
+     * batch listeners are not observed.
+     *
+     * @param observationEnabled {@code true} to observe deliveries
+     */
+    public void setObservationEnabled(boolean observationEnabled) {
+        this.observationEnabled = observationEnabled;
+    }
+
+    /**
+     * Whether deliveries to single listeners are observed.
+     *
+     * @return {@code false} by default
+     */
+    public boolean isObservationEnabled() {
+        return observationEnabled;
+    }
+
+    /**
+     * Sets the convention of the observations. Default: a
+     * {@code DefaultRatchetListenerObservationConvention}.
+     *
+     * @param observationConvention the convention, or {@code null} for the default
+     */
+    public void setObservationConvention(
+            RatchetListenerObservationConvention observationConvention) {
+        this.observationConvention = observationConvention;
+    }
+
+    /**
+     * The convention of the observations.
+     *
+     * @return the convention, or {@code null} for the default
+     */
+    public RatchetListenerObservationConvention getObservationConvention() {
+        return observationConvention;
+    }
+
     @Override
     public String toString() {
         return "ContainerProperties{ackMode="
@@ -138,6 +181,8 @@ public class ContainerProperties {
                 + shutdownTimeout
                 + ", "
                 + subscribeOptions
+                + ", observationEnabled="
+                + observationEnabled
                 + "}";
     }
 }
