@@ -5,7 +5,8 @@
 #
 # Secrets: MAVEN_GPG_KEY (armored private key) and MAVEN_GPG_PASSPHRASE sign every file (maven-gpg-plugin,
 # signer bc: no gpg program); CENTRAL_TOKEN_USERNAME and CENTRAL_TOKEN_PASSWORD are a Central Portal
-# user token. RATCHET_CI_TOKEN pushes the next SNAPSHOT.
+# user token. The workflow's own GITHUB_TOKEN pushes the next SNAPSHOT: main has no protection rule
+# yet. When the merge queue comes, that push needs a token or app on the rule's bypass list.
 #
 # The integration tests (ratchet-e2e) do not run here: run them on the tagged commit first, as long
 # as the merge queue is paused.
@@ -100,12 +101,12 @@ jobs:
     if: ${{ !contains(needs.publish.outputs.version, '-') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
         with:
           ref: main
-          # Pushes to main, past the merge queue rule: the token's owner must be on the bypass list.
-          token: ${{ secrets.RATCHET_CI_TOKEN }}
 
       - uses: actions/setup-java@v4
         with:
