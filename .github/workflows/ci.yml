@@ -4,7 +4,9 @@
 # Two checks catch server protocol changes, so a bump pull request fails until the SDK follows:
 # "client changes" (both events) compares the server's CLIENT-CHANGES.md with
 # .github/client-changes.reviewed; "build rrd" (merge queue) regenerates the frame vectors from the
-# server's codecs and compares them with the committed ones.
+# server's codecs and compares them with the committed ones. When a bump pull request fails one,
+# do the SDK work in a pull request of its own that also moves ratchet-server.ref and the reviewed
+# entry: never commit on bot/ratchet-server, which "Bump ratchet-server" rebuilds and force-pushes.
 #
 # Make only "CI result" a required check (with "Require merge queue" on main): it passes when every
 # job of the event passed or was skipped, so the same check name works for both events.

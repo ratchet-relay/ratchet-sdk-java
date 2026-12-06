@@ -52,9 +52,10 @@ jobs:
             changes='`CLIENT-CHANGES.md` did not change.'
           fi
           title="Build the integration tests against ratchet-server ${new:0:7}"
-          body=$(printf '%s\n\n%s\n\n%s\n\n%s\n' \
+          body=$(printf '%s\n\n%s\n\n%s\n\n%s\n\n%s\n' \
             "Moves \`$REF_FILE\` from \`${old:0:7}\` to \`${new:0:7}\` ([compare](https://github.com/ratchet-relay/ratchet-server/compare/$old...$new))." \
             "$changes" \
+            "Do not commit on this branch: every run rebuilds it from main and force-pushes. If a check fails, do the SDK work in a pull request of its own that also moves \`$REF_FILE\` (and \`.github/client-changes.reviewed\`), then close this one." \
             "Server commits:" \
             "$commits")
 
