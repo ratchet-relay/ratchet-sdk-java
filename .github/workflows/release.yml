@@ -5,9 +5,12 @@
 #
 # Secrets: MAVEN_GPG_KEY (armored private key) and MAVEN_GPG_PASSPHRASE sign every file (maven-gpg-plugin,
 # signer bc: no gpg program); CENTRAL_TOKEN_USERNAME and CENTRAL_TOKEN_PASSWORD are a Central Portal
-# user token. RATCHET_CI_TOKEN opens the pull request that moves main to the next SNAPSHOT and puts
-# it in the merge queue (auto-merge): main takes no direct push. Not GITHUB_TOKEN: a pull request it
-# opens starts no workflow, so the required check would never run.
+# user token. Those four are secrets of the environment "release", not of the repository: the publish
+# job waits there until the owner (its required reviewer) approves the run, and only then gets them.
+# The environment takes only v* tags. RATCHET_CI_TOKEN (a repository secret) opens the pull request
+# that moves main to the next SNAPSHOT and puts it in the merge queue (auto-merge): main takes no
+# direct push. Not GITHUB_TOKEN: a pull request it opens starts no workflow, so the required check
+# would never run.
 #
 # The integration tests (ratchet-e2e) do not run here: the merge queue ran them on every commit of
 # main.
@@ -30,6 +33,9 @@ concurrency:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    # Waits for the owner's approval; the signing key and the Portal token are secrets of this
+    # environment only.
+    environment: release
     timeout-minutes: 60
     outputs:
       version: ${{ steps.version.outputs.version }}
