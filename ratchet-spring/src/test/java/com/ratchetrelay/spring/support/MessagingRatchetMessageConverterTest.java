@@ -3,14 +3,22 @@ package com.ratchetrelay.spring.support;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.google.protobuf.Timestamp;
+import com.ratchetrelay.client.internal.impl.TestValues;
 import com.ratchetrelay.client.messaging.Delivery;
+import com.ratchetrelay.client.messaging.MessageId;
 import com.ratchetrelay.spring.core.FakeSubscription;
 import com.ratchetrelay.spring.listener.Acknowledgment;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.messaging.Message;
+import org.springframework.messaging.MessageHeaders;
 import org.springframework.messaging.converter.MessageConversionException;
 import org.springframework.messaging.converter.StringMessageConverter;
+import org.springframework.util.MimeType;
 
 class MessagingRatchetMessageConverterTest {
 
@@ -82,6 +90,58 @@ class MessagingRatchetMessageConverterTest {
                                 converter.toValue("orders", Map.of("n", 1)),
                                 java.nio.charset.StandardCharsets.UTF_8))
                 .isEqualTo("{\"n\":1}");
+    }
+
+    private static Delivery protobuf(byte[] value, long schemaVersion) {
+        return TestValues.delivery(
+                7,
+                Instant.ofEpochSecond(1_700_000_000L),
+                MessageId.from("fake", "7"),
+                value,
+                schemaVersion,
+                false,
+                true,
+                true);
+    }
+
+    @Test
+    void readsAndWritesProtobufMessages() {
+        Timestamp stamp = Timestamp.newBuilder().setSeconds(1_700_000_000L).setNanos(5).build();
+        byte[] value = converter.toValue("orders", stamp);
+        assertThat(value).isEqualTo(stamp.toByteArray());
+
+        for (long schemaVersion : new long[] {0, 3}) {
+            Message<?> message =
+                    converter.toMessage(
+                            protobuf(value, schemaVersion), "t", "s", null, Timestamp.class);
+            assertThat(message.getPayload()).isEqualTo(stamp);
+        }
+    }
+
+    @Test
+    void aDeliveryWithASchemaVersionIsMarkedAsProtobuf() {
+        Message<?> message =
+                converter.toMessage(protobuf(new byte[] {8, 1}, 3), "t", "s", null, null);
+        assertThat(message.getHeaders().get(MessageHeaders.CONTENT_TYPE))
+                .isEqualTo(MimeType.valueOf("application/x-protobuf"));
+        assertThat(converter.toMessage(delivery, "t", "s", null, null).getHeaders())
+                .doesNotContainKey(MessageHeaders.CONTENT_TYPE);
+    }
+
+    @Test
+    void aProtobufValueIsNotReadAsTextOrJson() {
+        // {"a":1} is valid JSON and text, but the schema version says it is Protobuf.
+        Delivery marked = protobuf("{\"a\":1}".getBytes(StandardCharsets.UTF_8), 3);
+
+        for (Class<?> type : List.of(String.class, Value.class, Map.class)) {
+            assertThatThrownBy(() -> converter.toMessage(marked, "t", "s", null, type))
+                    .isInstanceOf(MessageConversionException.class)
+                    .hasMessageContaining("schema version 3")
+                    .hasMessageContaining("byte[]");
+        }
+
+        assertThat(converter.toMessage(marked, "t", "s", null, byte[].class).getPayload())
+                .isSameAs(marked.value());
     }
 
     @Test
