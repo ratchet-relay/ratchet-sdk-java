@@ -5,13 +5,10 @@
 # job of the event passed or was skipped, so the same check name works for both events.
 name: CI
 
-# Disabled until the repositories are public (merge queue). To turn back on, restore the
-# commented triggers below and drop the workflow_dispatch line.
-on: workflow_dispatch
-# on:
-#   pull_request:
-#   merge_group:
-#     types: [checks_requested]
+on:
+  pull_request:
+  merge_group:
+    types: [checks_requested]
 
 permissions:
   contents: read
@@ -84,8 +81,8 @@ jobs:
           repository: ratchet-relay/ratchet-server
           ref: ${{ steps.ref.outputs.sha }}
           path: ratchet-server
-          # Reading a private server repo needs a token; github.token reads a public one.
-          token: ${{ secrets.RATCHET_CI_TOKEN || github.token }}
+          # The server repository is private: github.token cannot read it.
+          token: ${{ secrets.RATCHET_CI_TOKEN }}
 
       - name: Build rrd, rr_certgen and rr_protobuf
         if: steps.cache.outputs.cache-hit != 'true'

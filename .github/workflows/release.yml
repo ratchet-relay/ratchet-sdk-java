@@ -5,11 +5,12 @@
 #
 # Secrets: MAVEN_GPG_KEY (armored private key) and MAVEN_GPG_PASSPHRASE sign every file (maven-gpg-plugin,
 # signer bc: no gpg program); CENTRAL_TOKEN_USERNAME and CENTRAL_TOKEN_PASSWORD are a Central Portal
-# user token. The workflow's own GITHUB_TOKEN pushes the next SNAPSHOT: main has no protection rule
-# yet. When the merge queue comes, that push needs a token or app on the rule's bypass list.
+# user token. RATCHET_CI_TOKEN opens the pull request that moves main to the next SNAPSHOT and puts
+# it in the merge queue (auto-merge): main takes no direct push. Not GITHUB_TOKEN: a pull request it
+# opens starts no workflow, so the required check would never run.
 #
-# The integration tests (ratchet-e2e) do not run here: run them on the tagged commit first, as long
-# as the merge queue is paused.
+# The integration tests (ratchet-e2e) do not run here: the merge queue ran them on every commit of
+# main.
 name: Release
 
 # Pushing a tag vX.Y.Z starts it. "Run workflow" on the tag runs it again by hand (pick the tag, not
@@ -101,12 +102,11 @@ jobs:
     if: ${{ !contains(needs.publish.outputs.version, '-') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@v4
         with:
           ref: main
+          token: ${{ secrets.RATCHET_CI_TOKEN }}
 
       - uses: actions/setup-java@v4
         with:
@@ -114,9 +114,11 @@ jobs:
           java-version: 17
           cache: maven
 
-      - name: Move main to the next SNAPSHOT
+      - name: Open the pull request to the next SNAPSHOT
         env:
           RELEASED: ${{ needs.publish.outputs.version }}
+          GH_TOKEN: ${{ secrets.RATCHET_CI_TOKEN }}
+          BRANCH: bot/next-snapshot
         run: |
           current=$(./mvnw -B -ntp -q org.apache.maven.plugins:maven-help-plugin:3.5.1:evaluate \
             -Dexpression=project.version -DforceStdout)
@@ -130,5 +132,11 @@ jobs:
             -DnewVersion="$next" -DprocessAllModules=true -DgenerateBackupPoms=false
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -am "Start $next after releasing $RELEASED"
-          git push origin HEAD:main
+          title="Start $next after releasing $RELEASED"
+          git switch -C "$BRANCH"
+          git commit -am "$title"
+          git push --force origin "$BRANCH"
+          gh pr create --base main --head "$BRANCH" --title "$title" \
+            --body "Moves every module from $RELEASED-SNAPSHOT to $next. Made by the release of v$RELEASED."
+          # Joins the merge queue once the pull request's check passes.
+          gh pr merge "$BRANCH" --auto

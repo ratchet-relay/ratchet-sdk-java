@@ -1,0 +1,131 @@
+# Ratchet Java SDK
+
+The Java client for Ratchet Relay. It speaks the Ratchet wire protocol directly over TLS 1.3. It needs no
+native library and has no runtime dependencies.
+
+- Java 17 or later (tested on 17, 21 and 25). A JPMS module, `com.ratchetrelay.client`.
+- A blocking API that works well on virtual threads.
+- Publish single messages or transactions (begin, commit, prepare, then commit or roll back a prepared
+  transaction later). Subscribe with acks and seeks. Administer topics, ACLs and the cluster.
+- Spring Boot 4 support: auto-configuration, `@RatchetListener` and `RatchetTemplate`.
+
+The API may still change before 1.0.
+
+## What you need
+
+A running Ratchet Relay Server. The server is not public yet: see [ratchetrelay.com](https://ratchetrelay.com).
+
+The client always uses TLS 1.3 with a client certificate, so it needs three things:
+
+- the address of one or more nodes (`host:port`). Any node can answer, because redirects find the right one;
+- a client certificate and its key, as PEM. The key must be unencrypted PKCS#8 (`BEGIN PRIVATE KEY`);
+- the CA certificate that signed the servers' certificates.
+
+The server's `rr_certgen` tool makes all three.
+
+## Maven
+
+```xml
+<dependency>
+    <groupId>com.ratchetrelay</groupId>
+    <artifactId>ratchet-sdk</artifactId>
+    <version>0.1.0</version>
+</dependency>
+```
+
+Gradle: `implementation("com.ratchetrelay:ratchet-sdk:0.1.0")`.
+
+| Artifact | What it is |
+|---|---|
+| `ratchet-sdk` | The client. |
+| `ratchet-spring` | Spring Framework support: listener containers, `RatchetTemplate`, a transaction manager. |
+| `ratchet-spring-boot-autoconfigure` | Spring Boot 4 auto-configuration, `ratchet.*` properties, a health indicator. |
+| `ratchet-spring-boot-starter` | The one dependency a Spring Boot application adds. |
+| `ratchet-test` | `LocalRrd` and `LocalCluster`, which start locally built server binaries for integration tests. |
+
+## Example
+
+```java
+import com.ratchetrelay.client.RatchetClient;
+import com.ratchetrelay.client.TlsConfig;
+import com.ratchetrelay.client.messaging.Batch;
+import com.ratchetrelay.client.messaging.Delivery;
+import com.ratchetrelay.client.messaging.Message;
+import com.ratchetrelay.client.messaging.MessageId;
+import com.ratchetrelay.client.messaging.Subscription;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+
+public final class Example {
+    public static void main(String[] args) {
+        TlsConfig tls = TlsConfig.fromPem(Path.of("client.crt"), Path.of("client.key"), Path.of("ca.crt"));
+        try (RatchetClient client = RatchetClient.builder().node("localhost:7443").tls(tls).build()) {
+            // The message id is the idempotency key: a resend with the same id is not stored twice.
+            client.send("orders", Message.of(MessageId.random(), "hello".getBytes(StandardCharsets.UTF_8)));
+
+            // The server keeps the subscription's position by its name ("billing").
+            try (Subscription subscription = client.subscribe("orders", "billing")) {
+                Batch batch = subscription.take();
+                for (Delivery delivery : batch.deliveries()) {
+                    System.out.println(delivery.sequence() + ": "
+                            + new String(delivery.value(), StandardCharsets.UTF_8));
+                }
+                batch.ack();
+            }
+        }
+    }
+}
+```
+
+The topic must exist first: `client.admin().topics().create(...)`, or the server's own tools.
+
+## Spring Boot
+
+```xml
+<dependency>
+    <groupId>com.ratchetrelay</groupId>
+    <artifactId>ratchet-spring-boot-starter</artifactId>
+    <version>0.1.0</version>
+</dependency>
+```
+
+```yaml
+ratchet:
+  nodes: localhost:7443
+  ssl:
+    bundle: ratchet
+spring:
+  ssl:
+    bundle:
+      pem:
+        ratchet:
+          keystore:
+            certificate: file:client.crt
+            private-key: file:client.key
+          truststore:
+            certificate: file:ca.crt
+```
+
+```java
+@Component
+class Billing {
+    @RatchetListener(topic = "orders", subscription = "billing")
+    void onOrder(byte[] value) { ... }
+}
+```
+
+To send, inject `RatchetTemplate` and call `send(topic, value)`.
+
+## Building
+
+```sh
+./mvnw clean verify -DskipITs
+```
+
+The integration tests (`*IT`) start a locally built server, so they need its binaries:
+`-Dratchet.server=<path to a server checkout built with CMake>`. Without that path they are skipped.
+
+## License
+
+Apache License 2.0: see [LICENSE](LICENSE) and [NOTICE](NOTICE).
