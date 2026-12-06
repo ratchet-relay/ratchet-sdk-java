@@ -8,6 +8,7 @@ import com.ratchetrelay.spring.listener.DefaultRatchetErrorHandler;
 import com.ratchetrelay.spring.listener.RatchetErrorHandler;
 import com.ratchetrelay.spring.support.MessagingRatchetMessageConverter;
 import com.ratchetrelay.spring.support.RatchetMessageConverter;
+import java.util.ArrayList;
 import java.util.List;
 import org.springframework.beans.factory.BeanFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -19,6 +20,8 @@ import org.springframework.core.env.Environment;
 import org.springframework.core.task.SimpleAsyncTaskExecutor;
 import org.springframework.messaging.converter.CompositeMessageConverter;
 import org.springframework.messaging.converter.JacksonJsonMessageConverter;
+import org.springframework.messaging.converter.MessageConverter;
+import org.springframework.messaging.converter.ProtobufMessageConverter;
 import org.springframework.messaging.converter.StringMessageConverter;
 import org.springframework.util.ClassUtils;
 import tools.jackson.databind.json.JsonMapper;
@@ -29,6 +32,11 @@ import tools.jackson.databind.json.JsonMapper;
  */
 @Configuration(proxyBeanMethods = false)
 class RatchetAnnotationDrivenConfiguration {
+
+    private static final boolean PROTOBUF_PRESENT =
+            ClassUtils.isPresent(
+                    "com.google.protobuf.Message",
+                    RatchetAnnotationDrivenConfiguration.class.getClassLoader());
 
     private static final boolean JACKSON_PRESENT =
             ClassUtils.isPresent(
@@ -92,18 +100,32 @@ class RatchetAnnotationDrivenConfiguration {
     /** Loaded only when Jackson 3 is present. */
     private static final class Json {
 
-        /** Values as JSON through the application's {@code JsonMapper} bean, when there is one. */
+        /**
+         * Values as JSON through the application's {@code JsonMapper} bean, when there is one. The
+         * chain is otherwise the converter's default: text, then Protobuf when present, then JSON.
+         */
         static void useApplicationMapper(
                 MessagingRatchetMessageConverter converter, BeanFactory beanFactory) {
             JsonMapper mapper = beanFactory.getBeanProvider(JsonMapper.class).getIfUnique();
 
             if (mapper != null) {
-                converter.setMessagingConverter(
-                        new CompositeMessageConverter(
-                                List.of(
-                                        new StringMessageConverter(),
-                                        new JacksonJsonMessageConverter(mapper))));
+                List<MessageConverter> converters = new ArrayList<>();
+                converters.add(new StringMessageConverter());
+
+                if (PROTOBUF_PRESENT) {
+                    converters.add(Protobuf.converter());
+                }
+
+                converters.add(new JacksonJsonMessageConverter(mapper));
+                converter.setMessagingConverter(new CompositeMessageConverter(converters));
             }
+        }
+    }
+
+    /** Loaded only when protobuf-java is present. */
+    private static final class Protobuf {
+        static MessageConverter converter() {
+            return new ProtobufMessageConverter();
         }
     }
 }

@@ -3,6 +3,7 @@ package com.ratchetrelay.spring.boot.autoconfigure;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import com.google.protobuf.Timestamp;
 import com.ratchetrelay.client.RatchetClient;
 import com.ratchetrelay.spring.annotation.EnableRatchet;
 import com.ratchetrelay.spring.annotation.RatchetListener;
@@ -23,6 +24,7 @@ import com.ratchetrelay.spring.listener.ErrorDecision;
 import com.ratchetrelay.spring.listener.RatchetErrorHandler;
 import com.ratchetrelay.spring.listener.RatchetListenerContainer;
 import com.ratchetrelay.spring.support.RatchetMessageConverter;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -223,6 +225,28 @@ class RatchetListenerAutoConfigurationTest {
                                             .getListenerContainerIds())
                             .containsExactly("orders/boot");
                 });
+    }
+
+    @Test
+    void theConverterWithTheApplicationsJsonMapperStillReadsAndWritesProtobuf() {
+        // Seconds 65 and nanos 66: the Protobuf bytes 08 41 10 42 are ASCII, "\bA\u0010B".
+        Timestamp stamp = Timestamp.newBuilder().setSeconds(65).setNanos(66).build();
+        runner.run(context -> {
+            RatchetMessageConverter converter = context.getBean(RatchetMessageConverter.class);
+            assertThat(converter.toValue("orders", stamp)).isEqualTo(stamp.toByteArray());
+            assertThat(
+                            converter
+                                    .toMessage(
+                                            FakeSubscription.delivery(1, "\bA\u0010B"),
+                                            "orders",
+                                            "boot",
+                                            null,
+                                            Timestamp.class)
+                                    .getPayload())
+                    .isEqualTo(stamp);
+            assertThat(converter.toValue("orders", Map.of("n", 1)))
+                    .isEqualTo("{\"n\":1}".getBytes(StandardCharsets.UTF_8));
+        });
     }
 
     static class Failing {

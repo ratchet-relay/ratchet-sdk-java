@@ -133,6 +133,12 @@ The `ratchet.consumer` sizes apply to every listener; a listener's own `batchMax
 
 To send, inject `RatchetTemplate` and call `send(topic, value)`.
 
+The parameter type picks how a value is read, and the value's type how it is written: `byte[]` as it
+is, `String` as UTF-8, a generated Protobuf message class in the Protobuf binary format when
+`protobuf-java` is on the class path, and other types as JSON with Jackson 3. A message of a topic
+with a Protobuf schema has the content type `application/x-protobuf`, so only a Protobuf message
+class (or `byte[]`) can read it.
+
 ## Building
 
 ```sh
