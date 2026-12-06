@@ -5,7 +5,7 @@
 #
 # Secrets: MAVEN_GPG_KEY (armored private key) and MAVEN_GPG_PASSPHRASE sign every file (maven-gpg-plugin,
 # signer bc: no gpg program); CENTRAL_TOKEN_USERNAME and CENTRAL_TOKEN_PASSWORD are a Central Portal
-# user token. Those four are secrets of the environment "release", not of the repository: the publish
+# user token. Those four are secrets of the environment "Release", not of the repository: the publish
 # job waits there until the owner (its required reviewer) approves the run, and only then gets them.
 # The environment takes only v* tags. RATCHET_CI_TOKEN (a repository secret) opens the pull request
 # that moves main to the next SNAPSHOT and puts it in the merge queue (auto-merge): main takes no
@@ -35,7 +35,7 @@ jobs:
     runs-on: ubuntu-latest
     # Waits for the owner's approval; the signing key and the Portal token are secrets of this
     # environment only.
-    environment: release
+    environment: Release
     timeout-minutes: 60
     outputs:
       version: ${{ steps.version.outputs.version }}
