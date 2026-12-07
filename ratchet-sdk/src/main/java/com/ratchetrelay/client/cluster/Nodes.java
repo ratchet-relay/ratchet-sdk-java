@@ -84,6 +84,12 @@ public interface Nodes {
      * after it saved the list (when the leader refused it, or no leader answered): such a node has
      * no data yet, so the wipe loses nothing.
      *
+     * <p>A node the cluster lists already gets no member list; this method then asks that node for
+     * its node list, as {@code rr_cluster add-node} does. Right after {@link #remove(NodeAddress)}
+     * of the same address every node lists it until the removal applies: a node started again as
+     * forming then answers {@code FORMING}, and the add is refused with {@code BUSY} (retryable),
+     * nothing changed. A listed node that cannot be reached fails the add with that error.
+     *
      * @param node    the node, as in its certificate
      * @param waitFor {@link WaitFor#MEMBER} to return once the leader lists it, {@link WaitFor#VOTER}
      *                once it votes
@@ -108,7 +114,10 @@ public interface Nodes {
      *                                                                       {@code LIMIT},
      *                                                                       {@code DENIED},
      *                                                                       {@code NO_LEADER}
-     *                                                                       (retryable)
+     *                                                                       (retryable), or
+     *                                                                       {@code BUSY} (retryable)
+     *                                                                       when the cluster still
+     *                                                                       lists a forming node
      * @throws com.ratchetrelay.client.exception.ChangePendingException       when the wait times out
      */
     NodeInfo add(NodeAddress node, WaitFor waitFor, Duration timeout);

@@ -327,3 +327,4 @@ errorcode TXN_GROUPS 38
 errorcode GROUP_EXISTS 39
 errorcode NOT_VOTER 40
 errorcode NO_CANDIDATE 41
+errorcode FOUNDED 42

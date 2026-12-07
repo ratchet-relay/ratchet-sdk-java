@@ -7,7 +7,7 @@ import com.ratchetrelay.client.exception.ErrorCode;
  */
 public final class WireErrorCodes {
 
-    /** The codes 1 to 41 in wire order: index {@code n - 1} holds code {@code n}. */
+    /** The codes 1 to 42 in wire order: index {@code n - 1} holds code {@code n}. */
     private static final ErrorCode[] BY_CODE = {
         ErrorCode.BAD_REQUEST,
         ErrorCode.DENIED,
@@ -50,6 +50,7 @@ public final class WireErrorCodes {
         ErrorCode.GROUP_EXISTS,
         ErrorCode.NOT_VOTER,
         ErrorCode.NO_CANDIDATE,
+        ErrorCode.FOUNDED,
     };
 
     private WireErrorCodes() {}
