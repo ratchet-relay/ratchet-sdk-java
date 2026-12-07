@@ -256,9 +256,11 @@ public final class LocalRrd implements AutoCloseable {
         Files.setPosixFilePermissions(ca, PosixFilePermissions.fromString("rwx------"));
         Files.createDirectories(root.resolve("tls"));
         Files.createDirectories(root.resolve("client"));
-        makeCa(root, openssl, "nodes-ca");
-        makeCa(root, openssl, "clients-ca");
-        makeCa(root, openssl, "other-clients-ca");
+        makeCa(root, openssl, "nodes-ca", 0);
+        // pathlen:1, as the server's installer makes it: one intermediate CA (rr_certgen
+        // intermediate) may sign client certificates below it.
+        makeCa(root, openssl, "clients-ca", 1);
+        makeCa(root, openssl, "other-clients-ca", 0);
         clientCert(root, certgen, "client", "clients-ca", CLIENT_ID);
         clientCert(root, certgen, "peer", "clients-ca", PEER_ID);
         clientCert(
@@ -487,7 +489,7 @@ public final class LocalRrd implements AutoCloseable {
         Files.write(conf, text.toString().getBytes(StandardCharsets.UTF_8));
     }
 
-    private static void makeCa(Path dir, String openssl, String name)
+    private static void makeCa(Path dir, String openssl, String name, int pathlen)
             throws IOException, InterruptedException {
         run(
                 dir,
@@ -508,7 +510,7 @@ public final class LocalRrd implements AutoCloseable {
                 "-days",
                 "2",
                 "-addext",
-                "basicConstraints=critical,CA:TRUE,pathlen:0",
+                "basicConstraints=critical,CA:TRUE,pathlen:" + pathlen,
                 "-addext",
                 "keyUsage=critical,keyCertSign,cRLSign");
         Files.setPosixFilePermissions(
