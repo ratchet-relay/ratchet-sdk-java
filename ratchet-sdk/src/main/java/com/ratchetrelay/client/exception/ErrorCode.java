@@ -91,5 +91,10 @@ public enum ErrorCode {
     /** The node is a member of the group without a vote: it cannot lead. */
     NOT_VOTER,
     /** No other voter of the group is healthy and caught up: no node can take the lead. */
-    NO_CANDIDATE
+    NO_CANDIDATE,
+    /**
+     * The node saved its member list and restarts as a member: it answers this between its founding
+     * commit and the restart. Retryable.
+     */
+    FOUNDED
 }

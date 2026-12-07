@@ -123,6 +123,31 @@ class MembershipIT {
     }
 
     @Test
+    void aListedNodeThatIsFormingAgainIsRefusedWithBusyUntilItIsRemoved() throws Exception {
+        try (LocalCluster cluster = founded(4);
+                RatchetClient client = clientOf(cluster, cluster.node(0), Duration.ofSeconds(30))) {
+            Nodes nodes = client.cluster().nodes();
+            LocalRrd joiner = cluster.node(3);
+            NodeAddress n = joiner.address();
+            nodes.addReadOnly(n);
+
+            // Wiped while a member, it is forming while the cluster lists it: as right after a
+            // removal of its address that has not applied yet (server B14). Nothing changes.
+            joiner.wipe();
+            ServerException busy = assertThrows(ServerException.class, () -> nodes.add(n));
+            assertEquals(ErrorCode.BUSY, busy.errorCode(), busy + "\n" + cluster.logs());
+            assertTrue(busy.isRetryable());
+            assertEquals(4, nodes.list().size());
+
+            // Once the removal applied, the forming node gets the member list and joins.
+            nodes.remove(n);
+            assertEquals(3, nodes.list().size());
+            assertEquals(n, nodes.add(n).address(), cluster.logs());
+            assertEquals(4, nodes.list().size());
+        }
+    }
+
+    @Test
     void addForAVoterWaitsUntilTheLeaderPromotesIt() throws Exception {
         try (LocalCluster cluster = founded(4);
                 RatchetClient client = clientOf(cluster, cluster.node(1), Duration.ofSeconds(30))) {

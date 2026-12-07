@@ -10,6 +10,7 @@ import com.ratchetrelay.client.cluster.NodeInfo;
 import com.ratchetrelay.client.cluster.SettingResult;
 import com.ratchetrelay.client.cluster.WaitFor;
 import com.ratchetrelay.client.exception.ChangePendingException;
+import com.ratchetrelay.client.exception.ConnectionException;
 import com.ratchetrelay.client.exception.ErrorCode;
 import com.ratchetrelay.client.exception.NodeHoldsMemberListException;
 import com.ratchetrelay.client.exception.ServerException;
@@ -253,20 +254,99 @@ class MembershipTest {
         }
     }
 
+    /** A node the cluster lists: answers NODE_LIST, or refuses it with a code. */
+    private static FakeServer.Script listed(ErrorCode refusal) {
+        return p -> {
+            hello(p);
+
+            if (refusal == null) {
+                list(p, N1, N2);
+            } else {
+                refuse(p, expect(p, FrameType.NODE_LIST), refusal);
+            }
+        };
+    }
+
+    /** The leader: lists the node, then refuses MEMBER_ADD with MEMBER_EXISTS. */
+    private static FakeServer.Script listsThenExists(NodeAddress n) {
+        return p -> {
+            hello(p);
+            list(p, N1, N2, row(n, NodeRow.VOTING));
+            refuse(p, expect(p, FrameType.MEMBER_ADD), ErrorCode.MEMBER_EXISTS);
+        };
+    }
+
     @Test
-    void aListedNodeGetsNoMemberListAndTheLeaderSaysItExists() throws Exception {
+    void aListedMemberGetsNoMemberListAndTheLeaderSaysItExists() throws Exception {
+        try (FakeServer node = fake(listed(null))) {
+            NodeAddress n = node.address();
+
+            try (FakeServer leader = fake(listsThenExists(n));
+                    RatchetClient client = client(leader)) {
+                ServerException e =
+                        assertThrows(ServerException.class, () -> client.cluster().nodes().add(n));
+                assertEquals(ErrorCode.MEMBER_EXISTS, e.errorCode());
+                node.done.get(5, TimeUnit.SECONDS);
+                leader.done.get(5, TimeUnit.SECONDS);
+            }
+        }
+    }
+
+    @Test
+    void aListedNodeThatAnswersFoundedGoesOnToTheLeader() throws Exception {
+        assertTrue(new ServerException(ErrorCode.FOUNDED, 42, "restarting").isRetryable());
+
+        try (FakeServer node = fake(listed(ErrorCode.FOUNDED))) {
+            NodeAddress n = node.address();
+
+            try (FakeServer leader = fake(listsThenExists(n));
+                    RatchetClient client = client(leader)) {
+                ServerException e =
+                        assertThrows(ServerException.class, () -> client.cluster().nodes().add(n));
+                assertEquals(ErrorCode.MEMBER_EXISTS, e.errorCode());
+                node.done.get(5, TimeUnit.SECONDS);
+                leader.done.get(5, TimeUnit.SECONDS);
+            }
+        }
+    }
+
+    @Test
+    void aListedNodeThatIsFormingIsRefusedWithBusyAndNothingChanges() throws Exception {
+        try (FakeServer node = fake(listed(ErrorCode.FORMING))) {
+            NodeAddress n = node.address();
+
+            // The removal of n has not applied yet: the leader still lists it. No MEMBER_ADD.
+            try (FakeServer leader =
+                            fake(p -> {
+                                hello(p);
+                                list(p, N1, N2, row(n, NodeRow.VOTING));
+                            });
+                    RatchetClient client = client(leader)) {
+                ServerException e =
+                        assertThrows(ServerException.class, () -> client.cluster().nodes().add(n));
+                assertEquals(ErrorCode.BUSY, e.errorCode());
+                assertEquals(6, e.rawCode());
+                assertTrue(e.isRetryable());
+                assertTrue(e.getMessage().contains("still lists"), e.getMessage());
+                node.done.get(5, TimeUnit.SECONDS);
+                leader.done.get(5, TimeUnit.SECONDS);
+            }
+        }
+    }
+
+    @Test
+    void aListedNodeThatCannotBeReachedFailsTheAdd() throws Exception {
         NodeAddress n = unused();
 
         try (FakeServer leader =
                         fake(p -> {
                             hello(p);
                             list(p, N1, N2, row(n, NodeRow.VOTING));
-                            refuse(p, expect(p, FrameType.MEMBER_ADD), ErrorCode.MEMBER_EXISTS);
                         });
                 RatchetClient client = client(leader)) {
-            ServerException e =
-                    assertThrows(ServerException.class, () -> client.cluster().nodes().add(n));
-            assertEquals(ErrorCode.MEMBER_EXISTS, e.errorCode());
+            ConnectionException e =
+                    assertThrows(ConnectionException.class, () -> client.cluster().nodes().add(n));
+            assertTrue(e.isRetryable(), e.toString());
             leader.done.get(5, TimeUnit.SECONDS);
         }
     }

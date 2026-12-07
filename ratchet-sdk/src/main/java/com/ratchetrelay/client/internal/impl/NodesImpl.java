@@ -17,6 +17,7 @@ import com.ratchetrelay.client.internal.protocol.MemberFrames;
 import com.ratchetrelay.client.internal.protocol.Names;
 import com.ratchetrelay.client.internal.protocol.NodeListing;
 import com.ratchetrelay.client.internal.protocol.NodeRow;
+import com.ratchetrelay.client.internal.protocol.WireErrorCodes;
 import com.ratchetrelay.client.internal.routing.Router;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -155,12 +156,14 @@ final class NodesImpl implements Nodes {
         String change = (readOnly ? "add read-only node " : "add node ") + node;
 
         // 1. The member list and the settings as one node knows them. A node it lists already needs
-        // no list (rrc_found_joiner); the leader then answers MEMBER_EXISTS.
+        // no list, but is asked whether it is forming (rrc_found_joiner).
         Router.Reply r = request(router, "list the nodes to " + change);
         NodeListing cluster = NodeListing.decode(r.body());
 
         if (find(cluster, node) == null) {
             giveMemberList(node, r.node(), cluster);
+        } else {
+            checkListed(node);
         }
 
         // 2. The leader adds the node. From here a refusal leaves the node with the list.
@@ -192,6 +195,50 @@ final class NodesImpl implements Nodes {
                                     : null;
                         });
         return NodeInfos.nodeInfo(v.node(), find(v.listing(), node));
+    }
+
+    /**
+     * Asks a node the cluster lists for its node list, as {@code rrc_found_joiner} does. Every node
+     * lists an address until its removal applies, so a node started again as forming right after a
+     * removal would get no member list. A member that answers, or a node that answers
+     * {@code FOUNDED}, goes on (the leader answers {@code MEMBER_EXISTS} for a member); a forming
+     * node is refused with {@code BUSY}, nothing changed; any other failure is thrown as it is.
+     */
+    private void checkListed(NodeAddress node) {
+        ErrorCode answer;
+
+        try {
+            NodeListing.decode(
+                    router.callNodeOnly(
+                                    node,
+                                    "ask " + node + ", which the cluster lists, for its node list",
+                                    FrameType.NODE_LIST,
+                                    NodeListing::encodeRequest,
+                                    FrameType.NODE_LIST_OK)
+                            .body());
+            return;
+        } catch (ServerException e) {
+            answer = e.errorCode();
+
+            if (answer != ErrorCode.FORMING && answer != ErrorCode.FOUNDED) {
+                throw e;
+            }
+        }
+
+        // The connection is of no more use: a forming node is not a member yet, and a founded one
+        // drops it when it restarts. A member's connection stays open for other requests.
+        router.disconnectNode(node);
+
+        if (answer == ErrorCode.FORMING) {
+            throw new ServerException(
+                    ErrorCode.BUSY,
+                    WireErrorCodes.toWire(ErrorCode.BUSY),
+                    "cannot add "
+                            + node
+                            + ": the cluster still lists it (its removal has not applied yet) "
+                            + "and it is forming; try again once the removal applied, nothing "
+                            + "was changed");
+        }
     }
 
     /**
