@@ -16,6 +16,7 @@ import com.ratchetrelay.client.exception.NodeHoldsMemberListException;
 import com.ratchetrelay.client.exception.ServerException;
 import com.ratchetrelay.client.internal.net.FakeServer;
 import com.ratchetrelay.client.internal.net.TestTls;
+import com.ratchetrelay.client.internal.protocol.ClientProtocol1;
 import com.ratchetrelay.client.internal.protocol.ErrorFrame;
 import com.ratchetrelay.client.internal.protocol.FoundFrames;
 import com.ratchetrelay.client.internal.protocol.FrameType;
@@ -34,8 +35,6 @@ import java.io.IOException;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
 import java.net.ServerSocket;
-import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -153,8 +152,7 @@ class MembershipTest {
             seen.prepareDigests.add(FoundFrames.digest(prepare.body));
             p.send(FrameType.FOUND_OK, FoundFrames.encodeOk(Protocol.requestId(prepare.body)));
             FakeServer.Peer.Frame commit = expect(p, FrameType.FOUND_COMMIT);
-            seen.commitDigests.add(
-                    ByteBuffer.wrap(commit.body).order(ByteOrder.LITTLE_ENDIAN).getInt(4));
+            seen.commitDigests.add(FoundFrames.decodeCommitDigest(commit.body));
             p.send(FrameType.FOUND_OK, FoundFrames.encodeOk(Protocol.requestId(commit.body)));
         };
     }
@@ -232,6 +230,7 @@ class MembershipTest {
     }
 
     @Test
+    @ClientProtocol1
     void addReadOnlySendsTheFlag() throws Exception {
         try (FakeServer joiner = fake(forming(new Joiner()))) {
             NodeAddress n = joiner.address();
@@ -293,6 +292,7 @@ class MembershipTest {
     }
 
     @Test
+    @ClientProtocol1
     void aListedNodeThatAnswersFoundedGoesOnToTheLeader() throws Exception {
         assertTrue(new ServerException(ErrorCode.FOUNDED, 42, "restarting").isRetryable());
 
@@ -311,6 +311,7 @@ class MembershipTest {
     }
 
     @Test
+    @ClientProtocol1
     void aListedNodeThatIsFormingIsRefusedWithBusyAndNothingChanges() throws Exception {
         try (FakeServer node = fake(listed(ErrorCode.FORMING))) {
             NodeAddress n = node.address();

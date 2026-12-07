@@ -268,4 +268,96 @@ public final class TopicAlter {
     public long removedMessages() {
         return removedMessages;
     }
+
+    /**
+     * Reads a {@code TOPIC_ALTER} back, without checks. Tests use it to play a server.
+     *
+     * @param body the body
+     * @return the request
+     */
+    public static Request decodeRequest(byte[] body) {
+        int flags = LittleEndian.getShort(body, 4);
+        return new Request(
+                LittleEndian.getInt(body, 0),
+                Names.text(body, FIXED, LittleEndian.getShort(body, 6)),
+                (flags & DRY_RUN) != 0,
+                (flags & CONFIRM_REDUCTION) != 0,
+                LittleEndian.getInt(body, 8),
+                LittleEndian.getUnsignedInt(body, 12),
+                LittleEndian.getUnsignedInt(body, 16),
+                LittleEndian.getLong(body, 20),
+                LittleEndian.getLong(body, 28));
+    }
+
+    /** A {@code TOPIC_ALTER} as a server reads it. */
+    public static final class Request {
+        private final int requestId;
+        private final String name;
+        private final boolean dryRun;
+        private final boolean confirmReduction;
+        private final int mask;
+        private final long expectedVersion;
+        private final long maxMessageBytes;
+        private final long segmentBytes;
+        private final long retentionMs;
+
+        Request(
+                int requestId,
+                String name,
+                boolean dryRun,
+                boolean confirmReduction,
+                int mask,
+                long expectedVersion,
+                long maxMessageBytes,
+                long segmentBytes,
+                long retentionMs) {
+            this.requestId = requestId;
+            this.name = name;
+            this.dryRun = dryRun;
+            this.confirmReduction = confirmReduction;
+            this.mask = mask;
+            this.expectedVersion = expectedVersion;
+            this.maxMessageBytes = maxMessageBytes;
+            this.segmentBytes = segmentBytes;
+            this.retentionMs = retentionMs;
+        }
+
+        public int requestId() {
+            return requestId;
+        }
+
+        public String name() {
+            return name;
+        }
+
+        public boolean dryRun() {
+            return dryRun;
+        }
+
+        public boolean confirmReduction() {
+            return confirmReduction;
+        }
+
+        /** The {@link TopicAlter#MASK_ALL} bits of the fields to change. */
+        public int mask() {
+            return mask;
+        }
+
+        public long expectedVersion() {
+            return expectedVersion;
+        }
+
+        public long maxMessageBytes() {
+            return maxMessageBytes;
+        }
+
+        public long segmentBytes() {
+            return segmentBytes;
+        }
+
+        /** 0 for ever. */
+        public long retentionMs() {
+            return retentionMs;
+        }
+    }
 }

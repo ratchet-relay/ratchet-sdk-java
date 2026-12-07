@@ -15,6 +15,7 @@ import com.ratchetrelay.client.exception.RatchetException;
 import com.ratchetrelay.client.exception.ServerException;
 import com.ratchetrelay.client.exception.TlsException;
 import com.ratchetrelay.client.internal.protocol.ClientHello;
+import com.ratchetrelay.client.internal.protocol.ClientProtocol1;
 import com.ratchetrelay.client.internal.protocol.ErrorFrame;
 import com.ratchetrelay.client.internal.protocol.FrameType;
 import com.ratchetrelay.client.internal.protocol.Ping;
@@ -79,6 +80,7 @@ class ConnectionTest {
     }
 
     @Test
+    @ClientProtocol1
     void handshakeHelloPingAndFrames() throws Exception {
         CountDownLatch finish = new CountDownLatch(1);
 
@@ -187,6 +189,7 @@ class ConnectionTest {
     }
 
     @Test
+    @ClientProtocol1
     void otherProtocolVersionIsRefused() throws Exception {
         try (FakeServer server =
                 new FakeServer(

@@ -33,3 +33,16 @@ A Maven multi-module build. The root `pom.xml` is `ratchet-parent` (plugin versi
 - Blocking API. Do not hold `synchronized` during network I/O (it pins virtual threads before Java 24): use `ReentrantLock`.
 - The wire format is in the server's `include/ratchet/net/protocol.h`: little endian, CRC32C, frame version 1. Keep every frame codec in `com.ratchetrelay.client.internal.protocol`, so a protocol change touches one package.
 - Nothing in `internal` is exported from `module-info.java`.
+
+## Protocol versions
+
+- The wire has two versions: the frame version (byte 0 of every header, `Protocol.FRAME_VERSION`) and the client protocol version (sent in `CLIENT_HELLO`, `Protocol.CLIENT_VERSION`). These rules are about the client protocol version, which is per connection.
+- Decoders are strict: they accept only defined bits and values, and refuse the rest as corrupt, as the server's C decoders do.
+- Before 0.1, changes go into version 1 in place: a break is fine, and the SDK takes a new bit when it moves `.github/ratchet-server.ref`.
+- After 0.1, a change comes with a new client protocol version. The server sends only what the version negotiated on the connection defines, and keeps older versions until their LTS ends. The SDK speaks every version it supports and negotiates down to the server's. That needs the server's hello to choose a version, which it does not do yet (it refuses any version but its own): until it does, the SDK offers and accepts only `Protocol.CLIENT_VERSION`.
+- The codec tests (`*FramesTest`) and `frame-vectors.txt` test the newest version.
+- On a bump from N to N+1, before changing the codecs: list the frames that change, copy their version N tests into `ClientProtocol<N>Test` (one class per version, in `com.ratchetrelay.client.internal.protocol`), and their version N vectors into a vector file for N. A frame that does not change is tested once, by the codec tests.
+- Every protocol test class (the codec tests, each `ClientProtocol<N>Test`, and a FakeServer test whose subject is a version's frame or bit) carries its version's annotation, `@ClientProtocol<N>`. The annotation adds `@Tag("protocol-N")`, so one version can run alone, and an extension that logs a failure as `client protocol N: <test> failed: <cause>`.
+- Behavior tests (routing, redirects, retries, timeouts, value classes) and the ITs carry no version and must not depend on one. They build and read frames only through the codec classes, never by raw bytes or offsets.
+- A behavior test that checks what the SDK sent reads the request through its codec: each request codec has a `decodeRequest` (or a field reader) that tests use to play a server.
+- Retiring version N is one pull request: raise `Protocol.CLIENT_VERSION_OLDEST`, and delete `@ClientProtocol<N>`, `ClientProtocol<N>Test`, its vector file and its code path. `ClientProtocolTestsTest` fails the build when a `ClientProtocol<N>` annotation or test is outside `CLIENT_VERSION_OLDEST` to `CLIENT_VERSION`, or when a codec test (`*FramesTest`, `FrameCodecTest`) carries no version.

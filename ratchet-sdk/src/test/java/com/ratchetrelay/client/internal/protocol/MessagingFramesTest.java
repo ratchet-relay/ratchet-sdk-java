@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Test;
  * The transaction, publish and {@code EXT_REJECTED} codecs against frames made by the server's C
  * codecs: requests must match byte for byte, replies must decode to the values the generator set.
  */
+@ClientProtocol1
 class MessagingFramesTest {
 
     private static final FrameVectors VECTORS = FrameVectors.load();
@@ -48,6 +49,7 @@ class MessagingFramesTest {
     @Test
     void begin() {
         sameFrame("begin", FrameType.BEGIN, TxnFrames.encodeBegin(17, "orders.v1"));
+        assertEquals("orders.v1", TxnFrames.decodeBeginTopic(body("begin")));
         byte[] ok = body("begin_ok");
         assertEquals(17, Protocol.requestId(ok));
         assertEquals(0x80007530L, TxnFrames.decodeBeginOk(ok));

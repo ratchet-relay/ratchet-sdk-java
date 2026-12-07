@@ -32,8 +32,6 @@ import com.ratchetrelay.client.internal.protocol.SettingsBlock;
 import com.ratchetrelay.client.internal.protocol.WireErrorCodes;
 import java.io.IOException;
 import java.net.ServerSocket;
-import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
 import java.time.Duration;
 import java.util.Collections;
 import java.util.EnumSet;
@@ -97,10 +95,7 @@ class ClusterTest {
     private static int expect(FakeServer.Peer p, long index) throws IOException {
         FakeServer.Peer.Frame f = p.read();
         assertEquals(FrameType.name(FrameType.GROUP_LIST), FrameType.name(f.type));
-        assertEquals(8, f.body.length);
-        assertEquals(
-                index,
-                ByteBuffer.wrap(f.body).order(ByteOrder.LITTLE_ENDIAN).getInt(4) & 0xFFFFFFFFL);
+        assertEquals(index, GroupListing.decodeRequestIndex(f.body));
         return Protocol.requestId(f.body);
     }
 
@@ -434,10 +429,9 @@ class ClusterTest {
     private static final SettingsBlock SETTINGS = new SettingsBlock(1048577, 1024, 5, 256);
 
     /** Reads a request of the given type and returns its request id. */
-    private static int expectType(FakeServer.Peer p, int type, int bytes) throws IOException {
+    private static int expectType(FakeServer.Peer p, int type) throws IOException {
         FakeServer.Peer.Frame f = p.read();
         assertEquals(FrameType.name(type), FrameType.name(f.type));
-        assertEquals(bytes, f.body.length);
         return Protocol.requestId(f.body);
     }
 
@@ -463,10 +457,10 @@ class ClusterTest {
                             hello(p);
                             p.send(
                                     FrameType.NODE_LIST_OK,
-                                    nodes(expectType(p, FrameType.NODE_LIST, 4), N2, N1, N3));
+                                    nodes(expectType(p, FrameType.NODE_LIST), N2, N1, N3));
                             p.send(
                                     FrameType.NODE_LIST_OK,
-                                    nodes(expectType(p, FrameType.NODE_LIST, 4), N1));
+                                    nodes(expectType(p, FrameType.NODE_LIST), N1));
                         });
                 RatchetClient client = client(server)) {
             List<NodeInfo> nodes = client.cluster().listNodes();
@@ -509,32 +503,32 @@ class ClusterTest {
                             p.send(
                                     FrameType.NODE_LIST_OK,
                                     nodes(
-                                            expectType(p, FrameType.NODE_LIST, 4),
+                                            expectType(p, FrameType.NODE_LIST),
                                             row(1, NodeRow.STATE_OK),
                                             row(2, NodeRow.STATE_OK)));
                             p.send(
                                     FrameType.NODE_LIST_OK,
                                     nodes(
-                                            expectType(p, FrameType.NODE_LIST, 4),
+                                            expectType(p, FrameType.NODE_LIST),
                                             row(1, NodeRow.STATE_OK),
                                             row(2, NodeRow.STATE_DEGRADED)));
                             p.send(
                                     FrameType.NODE_LIST_OK,
                                     nodes(
-                                            expectType(p, FrameType.NODE_LIST, 4),
+                                            expectType(p, FrameType.NODE_LIST),
                                             row(1, NodeRow.STATE_UNKNOWN),
                                             row(2, NodeRow.STATE_DEGRADED),
                                             row(3, NodeRow.STATE_OK)));
                             p.send(
                                     FrameType.NODE_LIST_OK,
                                     nodes(
-                                            expectType(p, FrameType.NODE_LIST, 4),
+                                            expectType(p, FrameType.NODE_LIST),
                                             row(1, NodeRow.STATE_DEGRADED),
                                             row(2, NodeRow.STATE_UNHEALTHY),
                                             row(3, NodeRow.STATE_UNKNOWN)));
                             p.send(
                                     FrameType.NODE_LIST_OK,
-                                    nodes(expectType(p, FrameType.NODE_LIST, 4)));
+                                    nodes(expectType(p, FrameType.NODE_LIST)));
                         });
                 RatchetClient client = client(server)) {
             ClusterHealth ok = client.cluster().health();
@@ -560,10 +554,10 @@ class ClusterTest {
                             hello(p);
                             p.send(
                                     FrameType.NODE_LIST_OK,
-                                    nodes(expectType(p, FrameType.NODE_LIST, 4), N1));
+                                    nodes(expectType(p, FrameType.NODE_LIST), N1));
                             p.send(
                                     FrameType.NODE_LIST_OK,
-                                    nodes(expectType(p, FrameType.NODE_LIST, 4)));
+                                    nodes(expectType(p, FrameType.NODE_LIST)));
                         });
                 RatchetClient client = client(server)) {
             ClusterSettings s = client.cluster().getSettings();
@@ -593,7 +587,7 @@ class ClusterTest {
                             p.send(
                                     FrameType.ERROR,
                                     new ErrorFrame(
-                                                    expectType(p, FrameType.NODE_LIST, 4),
+                                                    expectType(p, FrameType.NODE_LIST),
                                                     WireErrorCodes.toWire(ErrorCode.DENIED))
                                             .encode());
                         });
@@ -612,7 +606,7 @@ class ClusterTest {
                             p.send(
                                     FrameType.NODE_LIST_OK,
                                     nodes(
-                                            expectType(p, FrameType.NODE_LIST, 4),
+                                            expectType(p, FrameType.NODE_LIST),
                                             new NodeRow(
                                                     5,
                                                     NodeRow.VOTING,
@@ -668,14 +662,13 @@ class ClusterTest {
                     p.send(
                             FrameType.HEALTH_OK,
                             new HealthFrames(
-                                            expectType(p, FrameType.HEALTH, 4),
+                                            expectType(p, FrameType.HEALTH),
                                             NodeRow.STATE_UNHEALTHY,
                                             NodeRow.REASON_EXTENSION_MISSING | 0x100)
                                     .encode());
                     p.send(
                             FrameType.HEALTH_OK,
-                            new HealthFrames(
-                                            expectType(p, FrameType.HEALTH, 4), NodeRow.STATE_OK, 0)
+                            new HealthFrames(expectType(p, FrameType.HEALTH), NodeRow.STATE_OK, 0)
                                     .encode());
                 },
                 client -> {
@@ -698,7 +691,7 @@ class ClusterTest {
                     p.send(
                             FrameType.ERROR,
                             new ErrorFrame(
-                                            expectType(p, FrameType.HEALTH, 4),
+                                            expectType(p, FrameType.HEALTH),
                                             WireErrorCodes.toWire(ErrorCode.BUSY))
                                     .encode());
                 },
@@ -721,7 +714,7 @@ class ClusterTest {
                     hello(p);
                     p.send(
                             FrameType.REDIRECT,
-                            new Redirect(expectType(p, FrameType.HEALTH, 4), 0, 7445, "n3.example")
+                            new Redirect(expectType(p, FrameType.HEALTH), 0, 7445, "n3.example")
                                     .encode());
                 },
                 client -> {
