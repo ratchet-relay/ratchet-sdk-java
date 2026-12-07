@@ -137,7 +137,7 @@ final class TopicsImpl implements Topics {
                 dryRun ? "preview the drop of topic '" + name + "'" : "drop topic '" + name + "'";
         Router.Reply reply =
                 router.call(
-                        Router.Route.CLUSTER_LEADER,
+                        previewRoute(dryRun),
                         what,
                         FrameType.TOPIC_DROP,
                         id -> TopicDrop.encodeRequest(id, name, dryRun),
@@ -190,7 +190,7 @@ final class TopicsImpl implements Topics {
                         : "change topic '" + name + "'";
         Router.Reply reply =
                 router.call(
-                        Router.Route.CLUSTER_LEADER,
+                        previewRoute(dryRun),
                         what,
                         FrameType.TOPIC_ALTER,
                         id ->
@@ -236,6 +236,15 @@ final class TopicsImpl implements Topics {
                         a.removedFiles(),
                         a.removedBytes(),
                         a.removedMessages());
+    }
+
+    /**
+     * Where a drop or an alter goes. The cluster leader runs a real one. The leader of the topic's
+     * group answers a preview, and another node redirects it there, so a preview goes to any node
+     * and does not make that group leader the remembered cluster leader.
+     */
+    private static Router.Route previewRoute(boolean dryRun) {
+        return dryRun ? Router.Route.ANY : Router.Route.CLUSTER_LEADER;
     }
 
     private static Set<TopicSetting> settings(int mask) {

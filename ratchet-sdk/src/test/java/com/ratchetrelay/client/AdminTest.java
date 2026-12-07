@@ -393,7 +393,7 @@ class AdminTest {
                             // The second drop comes here at once: the leader is remembered.
                             p.send(
                                     FrameType.TOPIC_DROP_OK,
-                                    dropOk(expect(p, FrameType.TOPIC_DROP), true, ""));
+                                    dropOk(expect(p, FrameType.TOPIC_DROP), false, ""));
                         });
                 FakeServer primary =
                         server(p -> {
@@ -415,10 +415,49 @@ class AdminTest {
             assertEquals(3L, d.topicId());
             assertEquals(Optional.of("g"), d.droppedGroup());
             assertEquals(8192L, d.droppedGroupBytes());
-            DropImpact preview = client.admin().topics().previewDrop("t");
-            assertFalse(preview.droppedGroup().isPresent());
+            DropImpact second = client.admin().topics().drop("t");
+            assertFalse(second.droppedGroup().isPresent());
             leader.done.get(5, TimeUnit.SECONDS);
             primaryDone.countDown();
+        }
+    }
+
+    @Test
+    void aPreviewDoesNotMakeItsGroupLeaderTheClusterLeader() throws Exception {
+        CountDownLatch primaryDone = new CountDownLatch(1);
+
+        try (FakeServer groupLeader =
+                        server(p -> {
+                            hello(p);
+                            p.send(
+                                    FrameType.TOPIC_DROP_OK,
+                                    dropOk(expect(p, FrameType.TOPIC_DROP), true, ""));
+                            // Stays open and never answers: a drop sent here would time out.
+                            primaryDone.await();
+                        });
+                FakeServer primary =
+                        server(p -> {
+                            hello(p);
+                            int id = expect(p, FrameType.TOPIC_DROP);
+                            p.send(
+                                    FrameType.REDIRECT,
+                                    new Redirect(id, 4, groupLeader.address().port(), "127.0.0.1")
+                                            .encode());
+                            // The real drop comes back here, not to the group leader.
+                            p.send(
+                                    FrameType.TOPIC_DROP_OK,
+                                    dropOk(expect(p, FrameType.TOPIC_DROP), false, ""));
+                            primaryDone.await();
+                        });
+                RatchetClient client =
+                        client(primary).requestTimeout(Duration.ofSeconds(2)).build()) {
+            DropImpact preview = client.admin().topics().previewDrop("t");
+            assertEquals(3L, preview.topicId());
+            DropImpact d = client.admin().topics().drop("t");
+            assertEquals(3L, d.topicId());
+            primaryDone.countDown();
+            primary.done.get(5, TimeUnit.SECONDS);
+            groupLeader.done.get(5, TimeUnit.SECONDS);
         }
     }
 
