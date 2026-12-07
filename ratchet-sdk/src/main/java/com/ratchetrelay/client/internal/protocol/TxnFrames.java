@@ -44,6 +44,16 @@ public final class TxnFrames {
     }
 
     /**
+     * Reads the topic of a {@code BEGIN} back, without checks. Tests use it to play a server.
+     *
+     * @param body the body
+     * @return the topic name
+     */
+    public static String decodeBeginTopic(byte[] body) {
+        return Names.text(body, BEGIN_FIXED, LittleEndian.getShort(body, 4));
+    }
+
+    /**
      * Decodes a {@code BEGIN_OK}.
      *
      * @param body the body

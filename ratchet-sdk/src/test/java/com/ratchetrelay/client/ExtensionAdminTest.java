@@ -27,6 +27,7 @@ import com.ratchetrelay.client.extension.protobuf.SchemaVersion;
 import com.ratchetrelay.client.internal.impl.TestValues;
 import com.ratchetrelay.client.internal.net.FakeServer;
 import com.ratchetrelay.client.internal.net.TestTls;
+import com.ratchetrelay.client.internal.protocol.ClientProtocol1;
 import com.ratchetrelay.client.internal.protocol.ErrorFrame;
 import com.ratchetrelay.client.internal.protocol.ExtCommand;
 import com.ratchetrelay.client.internal.protocol.FrameType;
@@ -39,14 +40,13 @@ import com.ratchetrelay.client.internal.protocol.TopicExt;
 import com.ratchetrelay.client.internal.protocol.WireErrorCodes;
 import com.ratchetrelay.client.messaging.MessageId;
 import java.io.IOException;
-import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -96,10 +96,6 @@ class ExtensionAdminTest {
         return new ErrorFrame(id, WireErrorCodes.toWire(code)).encode();
     }
 
-    private static ByteBuffer le(byte[] b) {
-        return ByteBuffer.wrap(b).order(ByteOrder.LITTLE_ENDIAN);
-    }
-
     /** Answers one rr_protobuf op, checking its name and body. */
     private static void op(
             FakeServer.Peer p, String op, byte[] body, long code, String text, byte[] reply)
@@ -118,20 +114,15 @@ class ExtensionAdminTest {
                         server(p -> {
                             hello(p);
                             FakeServer.Peer.Frame f = expect(p, FrameType.TOPIC_ALTER);
-                            ByteBuffer b = le(f.body);
-                            assertEquals(2, b.getShort(4)); // CONFIRM_REDUCTION, no dry run
-                            assertEquals(TopicAlter.RETENTION | TopicAlter.SEGMENT, b.getInt(8));
-                            assertEquals(4, b.getInt(12));
-                            assertEquals(0, b.getInt(16));
-                            assertEquals(1L << 20, b.getLong(20));
-                            assertEquals(Duration.ofHours(1).toMillis(), b.getLong(28));
-                            assertEquals(
-                                    "orders",
-                                    new String(
-                                            f.body,
-                                            36,
-                                            f.body.length - 36,
-                                            StandardCharsets.US_ASCII));
+                            TopicAlter.Request r = TopicAlter.decodeRequest(f.body);
+                            assertTrue(r.confirmReduction());
+                            assertFalse(r.dryRun());
+                            assertEquals(TopicAlter.RETENTION | TopicAlter.SEGMENT, r.mask());
+                            assertEquals(4L, r.expectedVersion());
+                            assertEquals(0L, r.maxMessageBytes());
+                            assertEquals(1L << 20, r.segmentBytes());
+                            assertEquals(Duration.ofHours(1).toMillis(), r.retentionMs());
+                            assertEquals("orders", r.name());
                             p.send(
                                     FrameType.TOPIC_ALTER_OK,
                                     new TopicAlter(
@@ -155,9 +146,10 @@ class ExtensionAdminTest {
                                             .encode());
 
                             FakeServer.Peer.Frame dry = expect(p, FrameType.TOPIC_ALTER);
-                            assertEquals(
-                                    3, le(dry.body).getShort(4)); // DRY_RUN | CONFIRM_REDUCTION
-                            assertEquals(0L, le(dry.body).getLong(28)); // for ever
+                            TopicAlter.Request d = TopicAlter.decodeRequest(dry.body);
+                            assertTrue(d.dryRun());
+                            assertTrue(d.confirmReduction());
+                            assertEquals(0L, d.retentionMs()); // for ever
                             p.send(
                                     FrameType.TOPIC_ALTER_OK,
                                     new TopicAlter(
@@ -248,6 +240,7 @@ class ExtensionAdminTest {
     }
 
     @Test
+    @ClientProtocol1
     void anAlterByALeaderThatDoesNotRunTheGroupIsNotMeasured() throws Exception {
         try (FakeServer server =
                         server(p -> {
@@ -299,18 +292,12 @@ class ExtensionAdminTest {
                         server(p -> {
                             hello(p);
                             FakeServer.Peer.Frame f = expect(p, FrameType.TOPIC_EXT);
-                            ByteBuffer b = le(f.body);
-                            assertEquals(0, b.getShort(4));
-                            assertEquals(2, b.getInt(8));
-                            assertEquals(1, f.body[12]);
-                            assertEquals(1, f.body[13]);
-                            assertEquals(
-                                    "orders\u000brr_protobuf\u0003old",
-                                    new String(
-                                            f.body,
-                                            16,
-                                            f.body.length - 16,
-                                            StandardCharsets.US_ASCII));
+                            TopicExt.Request r = TopicExt.decodeRequest(f.body);
+                            assertFalse(r.dryRun());
+                            assertEquals(2L, r.expectedVersion());
+                            assertEquals("orders", r.name());
+                            assertEquals(Collections.singletonList("rr_protobuf"), r.enable());
+                            assertEquals(Collections.singletonList("old"), r.disable());
                             p.send(
                                     FrameType.TOPIC_EXT_OK,
                                     new TopicExt(
@@ -325,7 +312,7 @@ class ExtensionAdminTest {
                                             .encode());
 
                             FakeServer.Peer.Frame dry = expect(p, FrameType.TOPIC_EXT);
-                            assertEquals(1, le(dry.body).getShort(4));
+                            assertTrue(TopicExt.decodeRequest(dry.body).dryRun());
                             p.send(
                                     FrameType.TOPIC_EXT_OK,
                                     new TopicExt(
@@ -377,7 +364,7 @@ class ExtensionAdminTest {
                         server(p -> {
                             hello(p);
                             FakeServer.Peer.Frame f = expect(p, FrameType.SAMPLE);
-                            assertEquals(0, le(f.body).getInt(8));
+                            assertEquals(0, Sample.decodeRequest(f.body).budgetBytes());
                             p.send(
                                     FrameType.SAMPLE_OK,
                                     new Sample(
@@ -392,7 +379,7 @@ class ExtensionAdminTest {
                                             .encode());
 
                             FakeServer.Peer.Frame budget = expect(p, FrameType.SAMPLE);
-                            assertEquals(100, le(budget.body).getInt(8));
+                            assertEquals(100, Sample.decodeRequest(budget.body).budgetBytes());
                             p.send(
                                     FrameType.SAMPLE_OK,
                                     new Sample(

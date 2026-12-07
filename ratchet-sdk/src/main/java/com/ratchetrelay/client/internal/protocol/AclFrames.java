@@ -1,5 +1,6 @@
 package com.ratchetrelay.client.internal.protocol;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -120,6 +121,57 @@ public final class AclFrames {
         }
 
         return out;
+    }
+
+    /**
+     * Reads an {@code ACL_CHANGE} back, without checks. Tests use it to play a server.
+     *
+     * @param body the body
+     * @return the change
+     */
+    public static Change decodeChange(byte[] body) {
+        int count = LittleEndian.getShort(body, 12);
+        List<Row> rows = new ArrayList<>(count);
+        int at = CHANGE_FIXED;
+
+        for (int i = 0; i < count; i++) {
+            int p = LittleEndian.getShort(body, at + 2);
+            int t = LittleEndian.getShort(body, at + 4);
+            rows.add(
+                    new Row(
+                            body[at] & 0xFF,
+                            body[at + 1] & 0xFF,
+                            Names.text(body, at + ROW_FIXED, p),
+                            Names.text(body, at + ROW_FIXED + p, t)));
+            at += ROW_FIXED + p + t;
+        }
+
+        return new Change(LittleEndian.getInt(body, 0), LittleEndian.getLong(body, 4), rows);
+    }
+
+    /** An {@code ACL_CHANGE} as a server reads it. */
+    public static final class Change {
+        private final int requestId;
+        private final long expectedVersion;
+        private final List<Row> rows;
+
+        Change(int requestId, long expectedVersion, List<Row> rows) {
+            this.requestId = requestId;
+            this.expectedVersion = expectedVersion;
+            this.rows = rows;
+        }
+
+        public int requestId() {
+            return requestId;
+        }
+
+        public long expectedVersion() {
+            return expectedVersion;
+        }
+
+        public List<Row> rows() {
+            return rows;
+        }
     }
 
     /**

@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Test;
  * and SETTING frames) against frames made by the server's C codecs, and the Java decoder refuses
  * exactly what the C decoder refuses.
  */
+@ClientProtocol1
 class ClusterFramesTest {
 
     private static final FrameVectors VECTORS = FrameVectors.load();
@@ -36,6 +37,7 @@ class ClusterFramesTest {
                 VECTORS.frame("group_list"),
                 FrameCodec.encode(
                         FrameType.GROUP_LIST, GroupListing.encodeRequest(47, 0x80000001L)));
+        assertEquals(0x80000001L, GroupListing.decodeRequestIndex(body("group_list")));
     }
 
     @Test
@@ -364,6 +366,7 @@ class ClusterFramesTest {
         assertArrayEquals(
                 VECTORS.frame("found_commit"),
                 FrameCodec.encode(FrameType.FOUND_COMMIT, FoundFrames.encodeCommit(48, digest)));
+        assertEquals(digest, FoundFrames.decodeCommitDigest(body("found_commit")));
         // The request id is not in the digest: every node gets the same one.
         assertEquals(
                 digest,

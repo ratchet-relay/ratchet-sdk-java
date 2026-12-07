@@ -102,6 +102,16 @@ public final class FoundFrames {
         return out;
     }
 
+    /**
+     * Reads the digest of a {@code FOUND_COMMIT} back, without checks. Tests use it to play a server.
+     *
+     * @param body the body
+     * @return the digest
+     */
+    public static int decodeCommitDigest(byte[] body) {
+        return LittleEndian.getInt(body, 4);
+    }
+
     /** Encodes a {@code FOUND_ABORT}. */
     public static byte[] encodeAbort(int requestId) {
         byte[] out = new byte[ID_BYTES];

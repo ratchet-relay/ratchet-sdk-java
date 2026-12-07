@@ -19,6 +19,7 @@ import org.junit.jupiter.api.Test;
  * the server's C codecs: requests must match byte for byte, replies must decode to the values the
  * generator set, and the Java decoders refuse what the C decoders refuse.
  */
+@ClientProtocol1
 class ExtensionFramesTest {
 
     private static final FrameVectors VECTORS = FrameVectors.load();
@@ -54,6 +55,22 @@ class ExtensionFramesTest {
                 "topic_alter_forever_dry",
                 FrameType.TOPIC_ALTER,
                 TopicAlter.encodeRequest(31, "t", true, TopicAlter.RETENTION, 7, 0, 0, 0));
+
+        TopicAlter.Request all = TopicAlter.decodeRequest(body("topic_alter_all"));
+        assertEquals(30, all.requestId());
+        assertEquals("orders.v1", all.name());
+        assertFalse(all.dryRun());
+        assertTrue(all.confirmReduction());
+        assertEquals(TopicAlter.MASK_ALL, all.mask());
+        assertEquals(0x80000003L, all.expectedVersion());
+        assertEquals(0xFFFFFFFFL, all.maxMessageBytes());
+        assertEquals(0x123456789L, all.segmentBytes());
+        assertEquals(604800000L, all.retentionMs());
+        TopicAlter.Request forever = TopicAlter.decodeRequest(body("topic_alter_forever_dry"));
+        assertTrue(forever.dryRun());
+        assertTrue(forever.confirmReduction());
+        assertEquals(TopicAlter.RETENTION, forever.mask());
+        assertEquals(0L, forever.retentionMs());
         assertThrows(
                 IllegalArgumentException.class,
                 () -> TopicAlter.encodeRequest(1, "t", false, 0, 1, 0, 0, 0));
@@ -155,6 +172,18 @@ class ExtensionFramesTest {
                         1,
                         Collections.emptyList(),
                         Collections.singletonList("audit")));
+
+        TopicExt.Request change = TopicExt.decodeRequest(body("topic_ext"));
+        assertEquals(32, change.requestId());
+        assertEquals("orders.v1", change.name());
+        assertFalse(change.dryRun());
+        assertEquals(0x80000002L, change.expectedVersion());
+        assertEquals(Arrays.asList("rr_protobuf", "audit"), change.enable());
+        assertEquals(Collections.singletonList("old"), change.disable());
+        TopicExt.Request dry = TopicExt.decodeRequest(body("topic_ext_disable_dry"));
+        assertTrue(dry.dryRun());
+        assertTrue(dry.enable().isEmpty());
+        assertEquals(Collections.singletonList("audit"), dry.disable());
         List<String> none = Collections.emptyList();
         assertThrows(
                 IllegalArgumentException.class,
@@ -249,6 +278,11 @@ class ExtensionFramesTest {
     void sample() {
         sameFrame("sample", FrameType.SAMPLE, Sample.encodeRequest(36, "orders.v1", 4096));
         sameFrame("sample_default", FrameType.SAMPLE, Sample.encodeRequest(37, "t", 0));
+        Sample.Request sample = Sample.decodeRequest(body("sample"));
+        assertEquals(36, sample.requestId());
+        assertEquals("orders.v1", sample.name());
+        assertEquals(4096, sample.budgetBytes());
+        assertEquals(0, Sample.decodeRequest(body("sample_default")).budgetBytes());
     }
 
     @Test

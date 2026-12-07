@@ -286,4 +286,14 @@ public final class GroupListing {
     public List<NodeRow> members() {
         return members;
     }
+
+    /**
+     * Reads the index of a {@code GROUP_LIST} back, without checks. Tests use it to play a server.
+     *
+     * @param body the body
+     * @return the group index, unsigned
+     */
+    public static long decodeRequestIndex(byte[] body) {
+        return LittleEndian.getUnsignedInt(body, 4);
+    }
 }

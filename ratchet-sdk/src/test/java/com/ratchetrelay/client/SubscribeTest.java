@@ -15,6 +15,7 @@ import com.ratchetrelay.client.exception.SubscriptionEndedException;
 import com.ratchetrelay.client.internal.net.FakeServer;
 import com.ratchetrelay.client.internal.net.TestTls;
 import com.ratchetrelay.client.internal.protocol.BatchFrame;
+import com.ratchetrelay.client.internal.protocol.ClientProtocol1;
 import com.ratchetrelay.client.internal.protocol.ConsumeFrames;
 import com.ratchetrelay.client.internal.protocol.ErrorFrame;
 import com.ratchetrelay.client.internal.protocol.FrameType;
@@ -219,6 +220,7 @@ class SubscribeTest {
     }
 
     @Test
+    @ClientProtocol1
     void deliveryFlags() throws Exception {
         try (FakeServer server =
                         server(

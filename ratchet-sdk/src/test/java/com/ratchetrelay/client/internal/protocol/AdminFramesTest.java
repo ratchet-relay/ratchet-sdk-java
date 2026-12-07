@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Test;
  * The redirect, topic and ACL codecs against frames made by the server's C codecs: requests must
  * match byte for byte, replies must decode to the values the generator set.
  */
+@ClientProtocol1
 class AdminFramesTest {
 
     private static final FrameVectors VECTORS = FrameVectors.load();
@@ -78,6 +79,24 @@ class AdminFramesTest {
                         "g1",
                         true,
                         Collections.emptyList()));
+
+        TopicCreate.Request full = TopicCreate.decodeRequest(body("topic_create_full"));
+        assertEquals(7, full.requestId());
+        assertEquals("orders.v1", full.name());
+        assertEquals(3, full.partitions());
+        assertEquals(67108864L, full.segmentBytes());
+        assertEquals(1048576L, full.maxMessageBytes());
+        assertEquals(604800000L, full.retentionMs());
+        assertEquals(Protocol.ENC_ON, full.encryption());
+        assertEquals("orders", full.group());
+        assertFalse(full.newGroup());
+        assertEquals(Arrays.asList("rr_protobuf", "audit"), full.extensions());
+        TopicCreate.Request newGroup = TopicCreate.decodeRequest(body("topic_create_new_group"));
+        assertEquals("t", newGroup.name());
+        assertEquals("g1", newGroup.group());
+        assertTrue(newGroup.newGroup());
+        assertEquals(Protocol.CREATE_RETENTION_FOREVER, newGroup.retentionMs());
+        assertTrue(newGroup.extensions().isEmpty());
         sameFrame(
                 "topic_create_defaults",
                 FrameType.TOPIC_CREATE,
@@ -293,6 +312,15 @@ class AdminFramesTest {
                 "acl_change",
                 FrameType.ACL_CHANGE,
                 AclFrames.encodeChange(14, 0x0102030405060708L, rows));
+        AclFrames.Change change = AclFrames.decodeChange(body("acl_change"));
+        assertEquals(14, change.requestId());
+        assertEquals(0x0102030405060708L, change.expectedVersion());
+        assertEquals(rows.size(), change.rows().size());
+
+        for (int i = 0; i < rows.size(); i++) {
+            assertEquals(rows.get(i).toString(), change.rows().get(i).toString());
+        }
+
         assertThrows(
                 IllegalArgumentException.class,
                 () -> AclFrames.encodeChange(1, 0, Collections.<AclFrames.Row>emptyList()));

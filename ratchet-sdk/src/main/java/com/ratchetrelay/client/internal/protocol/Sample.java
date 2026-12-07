@@ -194,4 +194,43 @@ public final class Sample {
     public byte[] value() {
         return value;
     }
+
+    /**
+     * Reads a {@code SAMPLE} back, without checks. Tests use it to play a server.
+     *
+     * @param body the body
+     * @return the request
+     */
+    public static Request decodeRequest(byte[] body) {
+        return new Request(
+                LittleEndian.getInt(body, 0),
+                Names.text(body, FIXED, LittleEndian.getShort(body, 6)),
+                LittleEndian.getInt(body, 8));
+    }
+
+    /** A {@code SAMPLE} as a server reads it. */
+    public static final class Request {
+        private final int requestId;
+        private final String name;
+        private final int budgetBytes;
+
+        Request(int requestId, String name, int budgetBytes) {
+            this.requestId = requestId;
+            this.name = name;
+            this.budgetBytes = budgetBytes;
+        }
+
+        public int requestId() {
+            return requestId;
+        }
+
+        public String name() {
+            return name;
+        }
+
+        /** 0 for the server default. */
+        public int budgetBytes() {
+            return budgetBytes;
+        }
+    }
 }

@@ -18,6 +18,7 @@ import org.junit.jupiter.api.TestFactory;
 /**
  * Tests the codec against frames made by the server's C codecs.
  */
+@ClientProtocol1
 class FrameCodecTest {
 
     private static final FrameVectors VECTORS = FrameVectors.load();

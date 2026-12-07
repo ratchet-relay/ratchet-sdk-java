@@ -172,4 +172,77 @@ public final class TopicExt {
     public long enabled() {
         return enabled;
     }
+
+    /**
+     * Reads a {@code TOPIC_EXT} back, without checks. Tests use it to play a server.
+     *
+     * @param body the body
+     * @return the request
+     */
+    public static Request decodeRequest(byte[] body) {
+        int nameLength = LittleEndian.getShort(body, 6);
+        int enableCount = body[12] & 0xFF;
+        List<String> enable =
+                ExtensionNames.decode(body, FIXED + nameLength, enableCount, "TOPIC_EXT");
+        return new Request(
+                LittleEndian.getInt(body, 0),
+                Names.text(body, FIXED, nameLength),
+                (LittleEndian.getShort(body, 4) & DRY_RUN) != 0,
+                LittleEndian.getUnsignedInt(body, 8),
+                enable,
+                ExtensionNames.decode(
+                        body,
+                        FIXED + nameLength + ExtensionNames.size(enable),
+                        body[13] & 0xFF,
+                        "TOPIC_EXT"));
+    }
+
+    /** A {@code TOPIC_EXT} as a server reads it. */
+    public static final class Request {
+        private final int requestId;
+        private final String name;
+        private final boolean dryRun;
+        private final long expectedVersion;
+        private final List<String> enable;
+        private final List<String> disable;
+
+        Request(
+                int requestId,
+                String name,
+                boolean dryRun,
+                long expectedVersion,
+                List<String> enable,
+                List<String> disable) {
+            this.requestId = requestId;
+            this.name = name;
+            this.dryRun = dryRun;
+            this.expectedVersion = expectedVersion;
+            this.enable = enable;
+            this.disable = disable;
+        }
+
+        public int requestId() {
+            return requestId;
+        }
+
+        public String name() {
+            return name;
+        }
+
+        public boolean dryRun() {
+            return dryRun;
+        }
+
+        public long expectedVersion() {
+            return expectedVersion;
+        }
+
+        public List<String> enable() {
+            return enable;
+        }
+
+        public List<String> disable() {
+            return disable;
+        }
+    }
 }

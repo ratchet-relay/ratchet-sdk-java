@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Test;
  * requests must match byte for byte, server frames must decode to the values the generator set, and
  * the Java decoders refuse exactly what the C decoders refuse ({@code check} vectors).
  */
+@ClientProtocol1
 class ConsumeFramesTest {
 
     private static final FrameVectors VECTORS = FrameVectors.load();

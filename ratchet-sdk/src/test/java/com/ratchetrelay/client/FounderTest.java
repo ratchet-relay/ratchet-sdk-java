@@ -17,6 +17,7 @@ import com.ratchetrelay.client.exception.FoundingIncompleteException;
 import com.ratchetrelay.client.exception.ServerException;
 import com.ratchetrelay.client.internal.net.FakeServer;
 import com.ratchetrelay.client.internal.net.TestTls;
+import com.ratchetrelay.client.internal.protocol.ClientProtocol1;
 import com.ratchetrelay.client.internal.protocol.ErrorFrame;
 import com.ratchetrelay.client.internal.protocol.FoundFrames;
 import com.ratchetrelay.client.internal.protocol.FrameType;
@@ -28,8 +29,6 @@ import com.ratchetrelay.client.internal.protocol.ServerHello;
 import com.ratchetrelay.client.internal.protocol.SettingsBlock;
 import com.ratchetrelay.client.internal.protocol.WireErrorCodes;
 import java.io.IOException;
-import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -113,8 +112,7 @@ class FounderTest {
             seen.prepareDigests.add(FoundFrames.digest(prepare.body));
             ok(p, prepare);
             FakeServer.Peer.Frame commit = expect(p, FrameType.FOUND_COMMIT);
-            seen.commitDigests.add(
-                    ByteBuffer.wrap(commit.body).order(ByteOrder.LITTLE_ENDIAN).getInt(4));
+            seen.commitDigests.add(FoundFrames.decodeCommitDigest(commit.body));
             ok(p, commit);
         };
     }
@@ -313,6 +311,7 @@ class FounderTest {
     }
 
     @Test
+    @ClientProtocol1
     void theWaitGoesOnUntilTheLeaderAppliedTheFoundingList() throws Exception {
         Seen seen = new Seen();
         FakeServer[] n = new FakeServer[3];
@@ -345,6 +344,7 @@ class FounderTest {
     }
 
     @Test
+    @ClientProtocol1
     void aLeaderThatDidNotApplyTheFoundingListAtTheEndIsAPendingChange() throws Exception {
         Seen seen = new Seen();
         FakeServer[] n = new FakeServer[3];

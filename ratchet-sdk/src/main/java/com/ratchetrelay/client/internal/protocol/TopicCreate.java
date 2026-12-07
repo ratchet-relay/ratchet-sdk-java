@@ -99,4 +99,106 @@ public final class TopicCreate {
         LittleEndian.putLong(out, 8, logIndex);
         return out;
     }
+
+    /**
+     * Reads a {@code TOPIC_CREATE} back, without checks. Tests use it to play a server.
+     *
+     * @param body the body
+     * @return the request
+     */
+    public static Request decodeRequest(byte[] body) {
+        int nameLength = body[33] & 0xFF;
+        int groupLength = body[36] & 0xFF;
+        return new Request(
+                LittleEndian.getInt(body, 0),
+                Names.text(body, FIXED, nameLength),
+                LittleEndian.getInt(body, 4),
+                LittleEndian.getLong(body, 8),
+                LittleEndian.getLong(body, 16),
+                LittleEndian.getLong(body, 24),
+                body[32] & 0xFF,
+                Names.text(body, FIXED + nameLength, groupLength),
+                (body[35] & FLAG_NEW_GROUP) != 0,
+                ExtensionNames.decode(
+                        body, FIXED + nameLength + groupLength, body[34] & 0xFF, "TOPIC_CREATE"));
+    }
+
+    /** A {@code TOPIC_CREATE} as a server reads it. */
+    public static final class Request {
+        private final int requestId;
+        private final String name;
+        private final int partitions;
+        private final long segmentBytes;
+        private final long maxMessageBytes;
+        private final long retentionMs;
+        private final int encryption;
+        private final String group;
+        private final boolean newGroup;
+        private final List<String> extensions;
+
+        Request(
+                int requestId,
+                String name,
+                int partitions,
+                long segmentBytes,
+                long maxMessageBytes,
+                long retentionMs,
+                int encryption,
+                String group,
+                boolean newGroup,
+                List<String> extensions) {
+            this.requestId = requestId;
+            this.name = name;
+            this.partitions = partitions;
+            this.segmentBytes = segmentBytes;
+            this.maxMessageBytes = maxMessageBytes;
+            this.retentionMs = retentionMs;
+            this.encryption = encryption;
+            this.group = group;
+            this.newGroup = newGroup;
+            this.extensions = extensions;
+        }
+
+        public int requestId() {
+            return requestId;
+        }
+
+        public String name() {
+            return name;
+        }
+
+        public int partitions() {
+            return partitions;
+        }
+
+        public long segmentBytes() {
+            return segmentBytes;
+        }
+
+        public long maxMessageBytes() {
+            return maxMessageBytes;
+        }
+
+        public long retentionMs() {
+            return retentionMs;
+        }
+
+        /** An {@code ENC_*} value. */
+        public int encryption() {
+            return encryption;
+        }
+
+        /** Empty for the default group. */
+        public String group() {
+            return group;
+        }
+
+        public boolean newGroup() {
+            return newGroup;
+        }
+
+        public List<String> extensions() {
+            return extensions;
+        }
+    }
 }

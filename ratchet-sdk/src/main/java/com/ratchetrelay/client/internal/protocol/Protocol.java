@@ -17,6 +17,13 @@ public final class Protocol {
     /** The client protocol version sent in {@code CLIENT_HELLO} and expected in {@code SERVER_HELLO}. */
     public static final int CLIENT_VERSION = 1;
 
+    /**
+     * The oldest client protocol version this SDK still speaks. Raising it retires the versions below
+     * it: their {@code ClientProtocol<N>} tests go in the same change (the test guard fails until
+     * then).
+     */
+    public static final int CLIENT_VERSION_OLDEST = 1;
+
     /** The largest message: {@code RR_MESSAGE_HARD_MAX_BYTES}. */
     public static final int MESSAGE_HARD_MAX_BYTES = 8 * 1024 * 1024;
 

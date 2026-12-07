@@ -24,6 +24,7 @@ import com.ratchetrelay.client.internal.impl.TestValues;
 import com.ratchetrelay.client.internal.net.FakeServer;
 import com.ratchetrelay.client.internal.net.TestTls;
 import com.ratchetrelay.client.internal.protocol.AclFrames;
+import com.ratchetrelay.client.internal.protocol.ClientProtocol1;
 import com.ratchetrelay.client.internal.protocol.ErrorFrame;
 import com.ratchetrelay.client.internal.protocol.FrameType;
 import com.ratchetrelay.client.internal.protocol.Protocol;
@@ -34,9 +35,6 @@ import com.ratchetrelay.client.internal.protocol.TopicDrop;
 import com.ratchetrelay.client.internal.protocol.TopicListing;
 import com.ratchetrelay.client.internal.protocol.WireErrorCodes;
 import java.io.IOException;
-import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.Collections;
@@ -145,21 +143,16 @@ class AdminTest {
                             hello(p);
                             FakeServer.Peer.Frame create = p.read();
                             assertEquals(FrameType.TOPIC_CREATE, create.type);
-                            int id = Protocol.requestId(create.body);
-                            ByteBuffer b =
-                                    ByteBuffer.wrap(create.body).order(ByteOrder.LITTLE_ENDIAN);
-                            assertEquals(3, b.getInt(4));
-                            assertEquals(Duration.ofDays(7).toMillis(), b.getLong(24));
-                            assertEquals(Protocol.ENC_DEFAULT, create.body[32]);
-                            assertEquals(4, create.body[35]); // NEW_GROUP
-                            String names =
-                                    new String(
-                                            create.body,
-                                            40,
-                                            create.body.length - 40,
-                                            StandardCharsets.US_ASCII);
-                            assertEquals("ordersg1", names); // the name, then the group
-                            p.send(FrameType.TOPIC_CREATE_OK, TopicCreate.encodeOk(id, 3, 11));
+                            TopicCreate.Request r = TopicCreate.decodeRequest(create.body);
+                            assertEquals(3, r.partitions());
+                            assertEquals(Duration.ofDays(7).toMillis(), r.retentionMs());
+                            assertEquals(Protocol.ENC_DEFAULT, r.encryption());
+                            assertEquals("orders", r.name());
+                            assertEquals("g1", r.group());
+                            assertTrue(r.newGroup());
+                            p.send(
+                                    FrameType.TOPIC_CREATE_OK,
+                                    TopicCreate.encodeOk(r.requestId(), 3, 11));
                             int list = expect(p, FrameType.TOPIC_LIST);
                             p.send(
                                     FrameType.TOPIC_INFO,
@@ -425,6 +418,7 @@ class AdminTest {
     }
 
     @Test
+    @ClientProtocol1
     void aDropByALeaderThatDoesNotRunTheGroupIsNotMeasured() throws Exception {
         try (FakeServer server =
                         server(p -> {
@@ -664,10 +658,9 @@ class AdminTest {
                                             .encode());
                             FakeServer.Peer.Frame change = p.read();
                             assertEquals(FrameType.ACL_CHANGE, change.type);
-                            ByteBuffer body =
-                                    ByteBuffer.wrap(change.body).order(ByteOrder.LITTLE_ENDIAN);
-                            assertEquals(6L, body.getLong(4));
-                            assertEquals(2, body.getShort(12));
+                            AclFrames.Change c = AclFrames.decodeChange(change.body);
+                            assertEquals(6L, c.expectedVersion());
+                            assertEquals(2, c.rows().size());
                             p.send(
                                     FrameType.ACL_OK,
                                     AclFrames.encodeOk(Protocol.requestId(change.body), 7, 99));

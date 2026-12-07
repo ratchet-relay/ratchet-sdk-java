@@ -23,8 +23,6 @@ import com.ratchetrelay.client.internal.protocol.Redirect;
 import com.ratchetrelay.client.internal.protocol.ServerHello;
 import com.ratchetrelay.client.internal.protocol.WireErrorCodes;
 import java.io.IOException;
-import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -101,9 +99,7 @@ class LeaderTransferTest {
     private static void group(FakeServer.Peer p, long index, int leader, int flags)
             throws IOException {
         FakeServer.Peer.Frame f = expect(p, FrameType.GROUP_LIST);
-        assertEquals(
-                index,
-                ByteBuffer.wrap(f.body).order(ByteOrder.LITTLE_ENDIAN).getInt(4) & 0xFFFFFFFFL);
+        assertEquals(index, GroupListing.decodeRequestIndex(f.body));
         String name = index == 0 ? "cluster" : index == 1 ? "default" : "g1";
         int kind = index == 0 ? GroupListing.CLUSTER : index == 1 ? GroupListing.DEFAULT : 0;
         p.send(

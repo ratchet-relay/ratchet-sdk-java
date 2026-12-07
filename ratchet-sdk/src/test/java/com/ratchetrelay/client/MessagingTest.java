@@ -14,6 +14,7 @@ import com.ratchetrelay.client.exception.ServerException;
 import com.ratchetrelay.client.exception.TransactionLostException;
 import com.ratchetrelay.client.internal.net.FakeServer;
 import com.ratchetrelay.client.internal.net.TestTls;
+import com.ratchetrelay.client.internal.protocol.ClientProtocol1;
 import com.ratchetrelay.client.internal.protocol.ErrorFrame;
 import com.ratchetrelay.client.internal.protocol.ExtRejected;
 import com.ratchetrelay.client.internal.protocol.FrameType;
@@ -117,7 +118,7 @@ class MessagingTest {
 
     private static void begin(FakeServer.Peer p, String topic) throws IOException {
         FakeServer.Peer.Frame f = read(p, FrameType.BEGIN);
-        assertEquals(topic, new String(f.body, 8, f.body.length - 8, StandardCharsets.US_ASCII));
+        assertEquals(topic, TxnFrames.decodeBeginTopic(f.body));
         p.send(FrameType.BEGIN_OK, TxnFrames.encodeBeginOk(Protocol.requestId(f.body), 30000));
     }
 
@@ -702,6 +703,7 @@ class MessagingTest {
     }
 
     @Test
+    @ClientProtocol1
     void aLongListGoesIn512MessageRequests() throws Exception {
         List<Message> messages = new ArrayList<>();
 
