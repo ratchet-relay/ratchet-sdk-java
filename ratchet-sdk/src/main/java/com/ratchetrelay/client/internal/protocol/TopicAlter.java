@@ -7,7 +7,10 @@ package com.ratchetrelay.client.internal.protocol;
  * {@code TOPIC_ALTER_OK} (96 bytes): request id (4), flags (2), reserved (2), log index (8), topic id
  * (4), settings version (4), changed mask (4), reduction mask (4), old and new retention (8 each),
  * old and new max message (4 each), old and new segment bytes (8 each), files a retention pass
- * would remove (4), reserved (4), their bytes (8), their messages (8). From
+ * would remove (4), reserved (4), their bytes (8), their messages (8). Reply flags: bit 0 DRY_RUN,
+ * bit 2 NOT_HOSTED (the serving node does not run the topic's group, so the last three are 0, not
+ * measured); the C decoder refuses any other bit, CONFIRM_REDUCTION included, and so does this one.
+ * From
  * {@code src/net/client_alter_frame.c}. Unsigned 32-bit fields are kept as {@code long}.
  */
 public final class TopicAlter {
@@ -28,9 +31,11 @@ public final class TopicAlter {
     private static final int OK_BYTES = 96;
     private static final int DRY_RUN = 1;
     private static final int CONFIRM_REDUCTION = 2;
+    private static final int NOT_HOSTED = 4;
 
     private final int requestId;
     private final boolean dryRun;
+    private final boolean notHosted;
     private final long logIndex;
     private final long topicId;
     private final long settingsVersion;
@@ -50,6 +55,7 @@ public final class TopicAlter {
     public TopicAlter(
             int requestId,
             boolean dryRun,
+            boolean notHosted,
             long logIndex,
             long topicId,
             long settingsVersion,
@@ -66,6 +72,7 @@ public final class TopicAlter {
             long removedMessages) {
         this.requestId = requestId;
         this.dryRun = dryRun;
+        this.notHosted = notHosted;
         this.logIndex = logIndex;
         this.topicId = topicId;
         this.settingsVersion = settingsVersion;
@@ -138,7 +145,7 @@ public final class TopicAlter {
         if (body.length != OK_BYTES
                 || LittleEndian.getShort(body, 6) != 0
                 || LittleEndian.getInt(body, 76) != 0
-                || (LittleEndian.getShort(body, 4) & ~DRY_RUN) != 0
+                || (LittleEndian.getShort(body, 4) & ~(DRY_RUN | NOT_HOSTED)) != 0
                 || (LittleEndian.getInt(body, 24) & ~MASK_ALL) != 0
                 || (LittleEndian.getInt(body, 28) & ~MASK_ALL) != 0) {
             throw FrameCodec.corrupt(
@@ -150,6 +157,7 @@ public final class TopicAlter {
         return new TopicAlter(
                 LittleEndian.getInt(body, 0),
                 (LittleEndian.getShort(body, 4) & DRY_RUN) != 0,
+                (LittleEndian.getShort(body, 4) & NOT_HOSTED) != 0,
                 LittleEndian.getLong(body, 8),
                 LittleEndian.getUnsignedInt(body, 16),
                 LittleEndian.getUnsignedInt(body, 20),
@@ -170,7 +178,7 @@ public final class TopicAlter {
     public byte[] encode() {
         byte[] out = new byte[OK_BYTES];
         LittleEndian.putInt(out, 0, requestId);
-        LittleEndian.putShort(out, 4, dryRun ? DRY_RUN : 0);
+        LittleEndian.putShort(out, 4, (dryRun ? DRY_RUN : 0) | (notHosted ? NOT_HOSTED : 0));
         LittleEndian.putLong(out, 8, logIndex);
         LittleEndian.putInt(out, 16, (int) topicId);
         LittleEndian.putInt(out, 20, (int) settingsVersion);
@@ -194,6 +202,11 @@ public final class TopicAlter {
 
     public boolean dryRun() {
         return dryRun;
+    }
+
+    /** The serving node does not run the topic's group: the removed counts are 0, not measured. */
+    public boolean notHosted() {
+        return notHosted;
     }
 
     public long logIndex() {

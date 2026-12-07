@@ -5,6 +5,8 @@ package com.ratchetrelay.client.internal.protocol;
  * {@code TOPIC_DROP_OK}: request id (4), flags (2), reserved (2), log index (8), topic id (4),
  * partitions (4), messages (8), bytes (8), ACL rules (4), active consumers (4), cursors (4), staged
  * transactions (4), prepared transactions (4), group bytes (8), group name length (2), group name.
+ * Reply flags: bit 0 DRY_RUN, bit 1 NOT_HOSTED (the serving node does not run the topic's group, so
+ * the counts are 0, not measured); the C decoder refuses any other bit, and so does this one.
  * Unsigned 32-bit fields are kept as {@code long}.
  */
 public final class TopicDrop {
@@ -12,9 +14,11 @@ public final class TopicDrop {
     private static final int FIXED = 8;
     private static final int OK_FIXED = 70;
     private static final int DRY_RUN = 1;
+    private static final int NOT_HOSTED = 2;
 
     private final int requestId;
     private final boolean dryRun;
+    private final boolean notHosted;
     private final long logIndex;
     private final long topicId;
     private final long partitions;
@@ -34,6 +38,7 @@ public final class TopicDrop {
     public TopicDrop(
             int requestId,
             boolean dryRun,
+            boolean notHosted,
             long logIndex,
             long topicId,
             long partitions,
@@ -48,6 +53,7 @@ public final class TopicDrop {
             String group) {
         this.requestId = requestId;
         this.dryRun = dryRun;
+        this.notHosted = notHosted;
         this.logIndex = logIndex;
         this.topicId = topicId;
         this.partitions = partitions;
@@ -96,7 +102,7 @@ public final class TopicDrop {
         int groupLength = LittleEndian.getShort(body, 68);
         long groupBytes = LittleEndian.getLong(body, 60);
 
-        if ((flags & ~DRY_RUN) != 0 || LittleEndian.getShort(body, 6) != 0) {
+        if ((flags & ~(DRY_RUN | NOT_HOSTED)) != 0 || LittleEndian.getShort(body, 6) != 0) {
             throw FrameCodec.corrupt(
                     "TOPIC_DROP_OK with flags " + flags + " or reserved bytes set");
         }
@@ -121,6 +127,7 @@ public final class TopicDrop {
         return new TopicDrop(
                 LittleEndian.getInt(body, 0),
                 (flags & DRY_RUN) != 0,
+                (flags & NOT_HOSTED) != 0,
                 LittleEndian.getLong(body, 8),
                 LittleEndian.getUnsignedInt(body, 16),
                 LittleEndian.getUnsignedInt(body, 20),
@@ -144,7 +151,7 @@ public final class TopicDrop {
         byte[] g = Names.bytes(group);
         byte[] out = new byte[OK_FIXED + g.length];
         LittleEndian.putInt(out, 0, requestId);
-        LittleEndian.putShort(out, 4, dryRun ? DRY_RUN : 0);
+        LittleEndian.putShort(out, 4, (dryRun ? DRY_RUN : 0) | (notHosted ? NOT_HOSTED : 0));
         LittleEndian.putLong(out, 8, logIndex);
         LittleEndian.putInt(out, 16, (int) topicId);
         LittleEndian.putInt(out, 20, (int) partitions);
@@ -167,6 +174,11 @@ public final class TopicDrop {
 
     public boolean dryRun() {
         return dryRun;
+    }
+
+    /** The serving node does not run the topic's group: the counts are 0, not measured. */
+    public boolean notHosted() {
+        return notHosted;
     }
 
     public long logIndex() {

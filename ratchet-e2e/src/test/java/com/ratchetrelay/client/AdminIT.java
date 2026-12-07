@@ -120,10 +120,12 @@ class AdminIT {
         DropImpact preview = topics.previewDrop("sdk-it.orders");
         assertEquals(t.id(), preview.topicId());
         assertEquals(2, preview.partitions());
+        assertTrue(preview.measured(), "one node runs every group");
         assertTrue(topics.get("sdk-it.orders").isPresent(), "a preview changes nothing");
 
         DropImpact dropped = topics.drop("sdk-it.orders");
         assertEquals(t.id(), dropped.topicId());
+        assertTrue(dropped.measured(), "one node runs every group");
         assertFalse(dropped.droppedGroup().isPresent());
         assertFalse(topics.get("sdk-it.orders").isPresent());
         ServerException gone =
@@ -157,6 +159,7 @@ class AdminIT {
         assertEquals(Optional.of("sdk-it-group"), preview.droppedGroup());
         DropImpact dropped = topics.drop("sdk-it-grouped");
         assertEquals(Optional.of("sdk-it-group"), dropped.droppedGroup());
+        assertTrue(dropped.measured(), "one node runs every group");
     }
 
     @Test

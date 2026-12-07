@@ -96,6 +96,18 @@ static bool topic_info_ok(const uint8_t *body, size_t len)
 	return rr_net_topic_info_decode(body, len, &m) == RR_OK;
 }
 
+static bool topic_drop_ok_ok(const uint8_t *body, size_t len)
+{
+	static rr_net_topic_drop_ok_t m;
+	return rr_net_topic_drop_ok_decode(body, len, &m) == RR_OK;
+}
+
+static bool topic_alter_ok_ok(const uint8_t *body, size_t len)
+{
+	rr_net_topic_alter_ok_t m;
+	return rr_net_topic_alter_ok_decode(body, len, &m) == RR_OK;
+}
+
 static bool group_info_ok(const uint8_t *body, size_t len)
 {
 	static rr_net_group_info_t m;
@@ -383,6 +395,31 @@ int main(void)
 	rr_net_topic_drop_ok_encode(&tdo, body, &n);
 	frame("topic_drop_ok_dry", RR_NET_FRAME_TOPIC_DROP_OK, body, n);
 
+	/* topic_drop_ok_not_hosted: request 12, the answering node does not run the group, so the
+	 * counts are 0; the topic id, partitions, ACL rules and the group are filled */
+	memset(&tdo, 0, sizeof(tdo));
+	tdo.request_id = 12u;
+	tdo.flags = RR_NET_DROP_NOT_HOSTED;
+	tdo.index = 99ull;
+	tdo.topic_id = 0x80000001u;
+	tdo.partitions = 3u;
+	tdo.acl_rules = 4u;
+	snprintf(tdo.group, sizeof(tdo.group), "%s", "orders");
+	rr_net_topic_drop_ok_encode(&tdo, body, &n);
+	frame("topic_drop_ok_not_hosted", RR_NET_FRAME_TOPIC_DROP_OK, body, n);
+
+	/* check topic_drop_ok: the flag bits the C decoder takes (DRY_RUN, NOT_HOSTED, both) and
+	 * the first unknown one and the top one, which it refuses */
+	check("topic_drop_ok", "not_hosted", topic_drop_ok_ok(body, n), body, n);
+	rr_put_le16(body + 4, RR_NET_DROP_DRY_RUN | RR_NET_DROP_NOT_HOSTED);
+	check("topic_drop_ok", "dry_not_hosted", topic_drop_ok_ok(body, n), body, n);
+	rr_put_le16(body + 4, RR_NET_DROP_DRY_RUN);
+	check("topic_drop_ok", "dry", topic_drop_ok_ok(body, n), body, n);
+	rr_put_le16(body + 4, 4u);
+	check("topic_drop_ok", "flag_4", topic_drop_ok_ok(body, n), body, n);
+	rr_put_le16(body + 4, 0x8000u);
+	check("topic_drop_ok", "flag_top", topic_drop_ok_ok(body, n), body, n);
+
 	/* acl_change: request 14, expected version 0x0102030405060708, add, remove, remove principal */
 	static rr_net_acl_change_t ac;
 	memset(&ac, 0, sizeof(ac));
@@ -640,6 +677,40 @@ int main(void)
 	tao.new_segment_bytes = 67108864ull;
 	rr_net_topic_alter_ok_encode(&tao, body);
 	frame("topic_alter_ok_dry", RR_NET_FRAME_TOPIC_ALTER_OK, body, RR_NET_TOPIC_ALTER_OK_BYTES);
+
+	/* topic_alter_ok_not_hosted: request 30, retention cut from for ever to 7 days by a node
+	 * that does not run the group, so the files a retention pass would remove are 0 */
+	memset(&tao, 0, sizeof(tao));
+	tao.request_id = 30u;
+	tao.flags = RR_NET_ALTER_NOT_HOSTED;
+	tao.index = 0x0102030405060708ull;
+	tao.topic_id = 0x80000001u;
+	tao.settings_version = 0x80000004u;
+	tao.changed = RR_NET_ALTER_RETENTION;
+	tao.reductions = RR_NET_ALTER_RETENTION;
+	tao.new_retention_ms = 604800000ull;
+	tao.old_max_message_bytes = 1048576u;
+	tao.new_max_message_bytes = 1048576u;
+	tao.old_segment_bytes = 67108864ull;
+	tao.new_segment_bytes = 67108864ull;
+	rr_net_topic_alter_ok_encode(&tao, body);
+	frame("topic_alter_ok_not_hosted", RR_NET_FRAME_TOPIC_ALTER_OK, body,
+	      RR_NET_TOPIC_ALTER_OK_BYTES);
+
+	/* check topic_alter_ok: the flag bits the C decoder takes (DRY_RUN, NOT_HOSTED, both), and
+	 * CONFIRM_REDUCTION (a request bit only), the first unknown bit and the top one, refused */
+	n = RR_NET_TOPIC_ALTER_OK_BYTES;
+	check("topic_alter_ok", "not_hosted", topic_alter_ok_ok(body, n), body, n);
+	rr_put_le16(body + 4, RR_NET_ALTER_DRY_RUN | RR_NET_ALTER_NOT_HOSTED);
+	check("topic_alter_ok", "dry_not_hosted", topic_alter_ok_ok(body, n), body, n);
+	rr_put_le16(body + 4, RR_NET_ALTER_DRY_RUN);
+	check("topic_alter_ok", "dry", topic_alter_ok_ok(body, n), body, n);
+	rr_put_le16(body + 4, RR_NET_ALTER_CONFIRM_REDUCTION);
+	check("topic_alter_ok", "flag_2", topic_alter_ok_ok(body, n), body, n);
+	rr_put_le16(body + 4, 8u);
+	check("topic_alter_ok", "flag_8", topic_alter_ok_ok(body, n), body, n);
+	rr_put_le16(body + 4, 0x8000u);
+	check("topic_alter_ok", "flag_top", topic_alter_ok_ok(body, n), body, n);
 
 	/* topic_ext: request 32, orders.v1, version 0x80000002, enable rr_protobuf and audit, disable old */
 	rr_net_topic_ext_t te;

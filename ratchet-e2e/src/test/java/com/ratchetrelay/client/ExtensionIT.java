@@ -143,10 +143,12 @@ class ExtensionIT {
         assertEquals(Optional.of(Duration.ofDays(1)), preview.oldRetention().duration());
         assertEquals(Optional.of(Duration.ofHours(1)), preview.newRetention().duration());
         assertEquals(t.settingsVersion(), preview.settingsVersion());
+        assertTrue(preview.measured(), "one node runs every group");
         assertEquals(t, client.admin().topics().get(t.name()).get(), "a preview changes nothing");
 
         AlterImpact done = client.admin().topics().alter(change);
         assertEquals(preview.changed(), done.changed());
+        assertTrue(done.measured(), "the retention cut was measured: one node runs every group");
         TopicInfo after = client.admin().topics().get(t.name()).get();
         assertEquals(Optional.of(Duration.ofHours(1)), after.retention().duration());
         assertEquals(t.maxMessageBytes() / 2, after.maxMessageBytes());
