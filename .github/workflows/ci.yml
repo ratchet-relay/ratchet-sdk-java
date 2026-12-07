@@ -88,8 +88,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: rrd.tar
-          # The vectors in the tar come from the SDK's C file too: a change to it builds again.
-          key: rrd-trixie-${{ steps.ref.outputs.sha }}-${{ hashFiles('ratchet-sdk/src/test/c/**') }}
+          # The vectors in the tar come from the SDK's C file too: a change to it builds again. The
+          # word after trixie names the build flags: change it when they change.
+          key: rrd-trixie-strict-${{ steps.ref.outputs.sha }}-${{ hashFiles('ratchet-sdk/src/test/c/**') }}
 
       - name: Check out ratchet-server
         if: steps.cache.outputs.cache-hit != 'true'
@@ -103,13 +104,11 @@ jobs:
 
       - name: Build rrd, rr_certgen, rr_protobuf and the frame vectors
         if: steps.cache.outputs.cache-hit != 'true'
-        # rr_certgen is a bash script that configure writes; it is not a build target. RR_WERROR off:
-        # the server's own CI owns its warnings, and a GCC warning must not stop the SDK's tests.
-        # RR_EXT_ALLOW_RAW_SYMBOLS on: the extension symbol check is the server's lint, and its script
-        # fails under CMake 3.x (IN_LIST without policy CMP0057), which Debian trixie ships.
+        # rr_certgen is a bash script that configure writes; it is not a build target. The server's
+        # defaults: warnings are errors, and the extension symbol check runs. The server's own CI
+        # makes this build (linux-gcc: trixie, GCC, Release) before a commit reaches its main.
         run: |
-          cmake -S ratchet-server -B ratchet-server/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DRR_WERROR=OFF \
-            -DRR_EXT_ALLOW_RAW_SYMBOLS=ON
+          cmake -S ratchet-server -B ratchet-server/build -G Ninja -DCMAKE_BUILD_TYPE=Release
           # The extension by its file: in Ninja, "rr_protobuf" names the CLI tool of the same output name.
           cmake --build ratchet-server/build --target rrd src/extension/rr_protobuf/rr_protobuf.so \
             rr_net rr_format rr_core
