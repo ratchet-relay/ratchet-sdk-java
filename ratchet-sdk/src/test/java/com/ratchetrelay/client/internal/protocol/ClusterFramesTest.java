@@ -149,6 +149,8 @@ class ClusterFramesTest {
 
         assertTrue(cs.stream().anyMatch(c -> c.name.equals("valid") && c.cAccepts));
         assertTrue(cs.stream().anyMatch(c -> c.name.equals("end") && c.cAccepts));
+        // The row check is shared with NODE_LIST_OK, so a member row may carry FOUNDED here too.
+        assertTrue(cs.stream().anyMatch(c -> c.name.equals("row_founded") && c.cAccepts));
         FrameVectors.CheckVector transfer =
                 cs.stream().filter(c -> c.name.equals("transfer_flag")).findFirst().orElseThrow();
         assertTrue(transfer.cAccepts);
@@ -311,9 +313,15 @@ class ClusterFramesTest {
             assertTrue(cs.stream().anyMatch(c -> c.name.equals(n) && !c.cAccepts), n);
         }
 
-        for (String n : new String[] {"valid", "settings_reordered", "empty"}) {
+        for (String n : new String[] {"valid", "settings_reordered", "empty", "row_founded"}) {
             assertTrue(cs.stream().anyMatch(c -> c.name.equals(n) && c.cAccepts), n);
         }
+
+        FrameVectors.CheckVector founded =
+                cs.stream().filter(c -> c.name.equals("row_founded")).findFirst().orElseThrow();
+        NodeRow self = NodeListing.decode(founded.body).nodes().get(0);
+        assertTrue(self.self());
+        assertTrue(self.founded());
 
         // Keys in another order are read by key, not by place.
         FrameVectors.CheckVector reordered =

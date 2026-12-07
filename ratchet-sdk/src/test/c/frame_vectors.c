@@ -1082,7 +1082,9 @@ int main(void)
 		check("group_info", "tag_above_max", group_info_ok(bad, gn), bad, gn);
 		bad[47] = 1;
 		/* first row at 52: flags 56, state 57, host length 68 */
-		bad[56] = 0x10;
+		bad[56] = (uint8_t) (body[56] | RR_NET_NODE_FOUNDED);
+		check("group_info", "row_founded", group_info_ok(bad, gn), bad, gn);
+		bad[56] = (uint8_t) (RR_NET_NODE_FOUNDED << 1);
 		check("group_info", "row_unknown_flags", group_info_ok(bad, gn), bad, gn);
 		bad[56] = body[56];
 		bad[57] = 3;
@@ -1222,7 +1224,9 @@ int main(void)
 		rr_put_le64(bad + 41, 0x8000000000000010ull);
 		check("node_list_ok", "settings_top_bit", node_list_ok_ok(bad, ln), bad, ln);
 		memcpy(bad, body, ln);
-		bad[53] = 0x10;
+		bad[53] = (uint8_t) (body[53] | RR_NET_NODE_FOUNDED);
+		check("node_list_ok", "row_founded", node_list_ok_ok(bad, ln), bad, ln);
+		bad[53] = (uint8_t) (RR_NET_NODE_FOUNDED << 1);
 		check("node_list_ok", "row_unknown_flags", node_list_ok_ok(bad, ln), bad, ln);
 		bad[53] = body[53];
 		bad[54] = 3;

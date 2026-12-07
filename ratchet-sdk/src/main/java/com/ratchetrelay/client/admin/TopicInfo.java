@@ -110,7 +110,8 @@ public final class TopicInfo {
 
     /**
      * The messages the topic held when the node answered. A snapshot: it changes with every publish
-     * and every retention pass.
+     * and every retention pass. A node that does not run the topic's data group holds none of its
+     * messages and lists it with 0.
      *
      * @return the count
      */
