@@ -59,8 +59,9 @@ public final class ClusterFounder {
     }
 
     /**
-     * Founds the cluster and waits until it is healthy: the leader lists every node, each with a
-     * health report.
+     * Founds the cluster and waits until it is healthy: the leader applied the founding member list
+     * and lists every node, each with a health report. Once this returns, {@link
+     * Nodes#add(NodeAddress) Nodes.add} is not refused with {@code BUSY} for the founding list.
      *
      * @param wait how long to wait for that after the last node saved the list
      * @return the members as the leader lists them

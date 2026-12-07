@@ -36,6 +36,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
@@ -127,6 +128,13 @@ class FounderTest {
         };
     }
 
+    /** The leader's own row once it applied the founding list. */
+    private static final int LEADER_FOUNDED =
+            NodeRow.VOTING | NodeRow.LEADER | NodeRow.SELF | NodeRow.FOUNDED;
+
+    /** The leader's own row before it applied the founding list. */
+    private static final int LEADER_NOT_FOUNDED = NodeRow.VOTING | NodeRow.LEADER | NodeRow.SELF;
+
     /** A row for a node of the list, named as the founder names it. */
     private static NodeRow row(FakeServer n, int flags, int state) {
         int port = n.address().port();
@@ -173,10 +181,7 @@ class FounderTest {
         RowSource leaderView =
                 () ->
                         List.of(
-                                row(
-                                        n[0],
-                                        NodeRow.VOTING | NodeRow.LEADER | NodeRow.SELF,
-                                        NodeRow.STATE_OK),
+                                row(n[0], LEADER_FOUNDED, NodeRow.STATE_OK),
                                 row(n[1], NodeRow.VOTING, NodeRow.STATE_OK),
                                 row(n[2], NodeRow.READ_ONLY, NodeRow.STATE_DEGRADED));
 
@@ -308,16 +313,74 @@ class FounderTest {
     }
 
     @Test
+    void theWaitGoesOnUntilTheLeaderAppliedTheFoundingList() throws Exception {
+        Seen seen = new Seen();
+        FakeServer[] n = new FakeServer[3];
+        AtomicInteger reads = new AtomicInteger();
+        // Every node listed with a report from the first read: only the flag is missing.
+        RowSource view =
+                () ->
+                        List.of(
+                                row(
+                                        n[0],
+                                        reads.incrementAndGet() < 3
+                                                ? LEADER_NOT_FOUNDED
+                                                : LEADER_FOUNDED,
+                                        NodeRow.STATE_OK),
+                                row(n[1], NodeRow.VOTING, NodeRow.STATE_OK),
+                                row(n[2], NodeRow.VOTING, NodeRow.STATE_OK));
+
+        try (FakeServer a = node(accepts(seen), times(3, lists(view)));
+                FakeServer b = node(accepts(seen));
+                FakeServer c = node(accepts(seen))) {
+            n[0] = a;
+            n[1] = b;
+            n[2] = c;
+            List<NodeInfo> members = founder(a, b, c).build().found(WAIT);
+
+            assertEquals(3, members.size());
+            assertEquals(3, reads.get());
+            a.done.get(5, TimeUnit.SECONDS);
+        }
+    }
+
+    @Test
+    void aLeaderThatDidNotApplyTheFoundingListAtTheEndIsAPendingChange() throws Exception {
+        Seen seen = new Seen();
+        FakeServer[] n = new FakeServer[3];
+        RowSource notFounded =
+                () ->
+                        List.of(
+                                row(n[0], LEADER_NOT_FOUNDED, NodeRow.STATE_OK),
+                                row(n[1], NodeRow.VOTING, NodeRow.STATE_OK),
+                                row(n[2], NodeRow.VOTING, NodeRow.STATE_OK));
+
+        try (FakeServer a = node(accepts(seen), times(40, lists(notFounded)));
+                FakeServer b = node(accepts(seen));
+                FakeServer c = node(accepts(seen))) {
+            n[0] = a;
+            n[1] = b;
+            n[2] = c;
+            ChangePendingException e =
+                    assertThrows(
+                            ChangePendingException.class,
+                            () -> founder(a, b, c).build().found(Duration.ofMillis(1500)));
+            assertTrue(
+                    e.getMessage().contains("the leader has not applied the founding member list"),
+                    e.getMessage());
+            assertFalse(e.getMessage().contains("health report"), e.getMessage());
+            assertFalse(e.isRetryable());
+        }
+    }
+
+    @Test
     void aNodeWithNoReportAtTheEndIsAPendingChange() throws Exception {
         Seen seen = new Seen();
         FakeServer[] n = new FakeServer[3];
         RowSource noReport =
                 () ->
                         List.of(
-                                row(
-                                        n[0],
-                                        NodeRow.VOTING | NodeRow.LEADER | NodeRow.SELF,
-                                        NodeRow.STATE_OK),
+                                row(n[0], LEADER_FOUNDED, NodeRow.STATE_OK),
                                 row(n[1], NodeRow.VOTING, NodeRow.STATE_OK),
                                 row(n[2], NodeRow.VOTING, NodeRow.STATE_UNKNOWN));
         FakeServer.Script[] leaderReads = times(40, lists(noReport));

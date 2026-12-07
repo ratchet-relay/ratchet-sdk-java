@@ -25,8 +25,10 @@ import java.util.List;
  * {@code start_cluster} in {@code src/cli/rr_cluster.c} runs it: connect to every node (a failure:
  * nothing was sent); {@code FOUND_PREPARE} to every node (a refusal: {@code FOUND_ABORT} to every node);
  * {@code FOUND_COMMIT} in order (a failure of the first: abort the rest; a later one: report the
- * committed nodes); then read node lists until the leader lists every node with a health report
- * ({@code rrc_found_wait}). Every request goes to its node only ({@link Router#callNodeOnly}).
+ * committed nodes); then read node lists until the leader has applied the founding member list (the
+ * {@code FOUNDED} flag on its own row) and lists every node with a health report
+ * ({@code rrc_found_wait}). Until it applied the list, the leader answers {@code MEMBER_ADD} with
+ * {@code BUSY}. Every request goes to its node only ({@link Router#callNodeOnly}).
  */
 public final class Founding {
 
@@ -185,7 +187,8 @@ public final class Founding {
                     failed);
         }
 
-        // 4. Wait until the leader lists every node with a health report.
+        // 4. Wait until the leader applied the founding list and lists every node with a health
+        // report.
         return await(router, nodes, wait);
     }
 
@@ -339,8 +342,19 @@ public final class Founding {
         return false;
     }
 
-    /** What the leader does not show yet, or null when it lists every node with a report. */
+    /**
+     * What the leader does not show yet, or null when it applied the founding list and lists every
+     * node with a report.
+     */
     private static String missingAtLeader(NodeListing view, List<NodeAddress> nodes) {
+        boolean founded = false;
+
+        for (NodeRow r : view.nodes()) {
+            if (r.self() && r.founded()) {
+                founded = true;
+            }
+        }
+
         List<String> notListed = new ArrayList<>();
         List<String> noReport = new ArrayList<>();
 
@@ -360,12 +374,20 @@ public final class Founding {
             }
         }
 
-        if (notListed.isEmpty() && noReport.isEmpty()) {
-            return null;
+        List<String> parts = new ArrayList<>();
+
+        if (!founded) {
+            parts.add("the leader has not applied the founding member list");
         }
 
-        return (notListed.isEmpty() ? "" : "the leader does not list " + notListed)
-                + (notListed.isEmpty() || noReport.isEmpty() ? "" : " and ")
-                + (noReport.isEmpty() ? "" : "the leader has no health report of " + noReport);
+        if (!notListed.isEmpty()) {
+            parts.add("the leader does not list " + notListed);
+        }
+
+        if (!noReport.isEmpty()) {
+            parts.add("the leader has no health report of " + noReport);
+        }
+
+        return parts.isEmpty() ? null : String.join(" and ", parts);
     }
 }

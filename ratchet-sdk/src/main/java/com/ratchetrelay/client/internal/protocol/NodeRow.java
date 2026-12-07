@@ -2,10 +2,11 @@ package com.ratchetrelay.client.internal.protocol;
 
 /**
  * One member row, in the layout of {@code NODE_LIST_OK} and {@code GROUP_INFO}: node id (4), flags
- * (1: bit 0 voting, bit 1 leader, bit 2 the node that answered, bit 3 read-only), state (1: a health
- * state, or 255 for no recent report), port (2), reasons (4), report age in ms (4, 0xFFFFFFFF for no
- * report), host length (1), host (at most {@link Protocol#HOST_MAX} bytes). What the leader bit marks
- * depends on the frame. Unsigned 32-bit fields are kept as {@code long}.
+ * (1: bit 0 voting, bit 1 leader, bit 2 the node that answered, bit 3 read-only, bit 4 the
+ * answering node applied the founding member list), state (1: a health state, or 255 for no recent
+ * report), port (2), reasons (4), report age in ms (4, 0xFFFFFFFF for no report), host length (1),
+ * host (at most {@link Protocol#HOST_MAX} bytes). What the leader bit marks depends on the frame.
+ * Unsigned 32-bit fields are kept as {@code long}.
  */
 public final class NodeRow {
 
@@ -16,7 +17,11 @@ public final class NodeRow {
     public static final int LEADER = 2;
     public static final int SELF = 4;
     public static final int READ_ONLY = 8;
-    private static final int FLAGS = VOTING | LEADER | SELF | READ_ONLY;
+
+    /** Set by a node on its own {@code NODE_LIST_OK} row once it applied the founding list. */
+    public static final int FOUNDED = 16;
+
+    private static final int FLAGS = VOTING | LEADER | SELF | READ_ONLY | FOUNDED;
 
     public static final int STATE_OK = 0;
     public static final int STATE_DEGRADED = 1;
@@ -143,6 +148,10 @@ public final class NodeRow {
 
     public boolean readOnly() {
         return (flags & READ_ONLY) != 0;
+    }
+
+    public boolean founded() {
+        return (flags & FOUNDED) != 0;
     }
 
     /** A health state, or {@link #STATE_UNKNOWN}. */
