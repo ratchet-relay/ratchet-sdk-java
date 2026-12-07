@@ -3,6 +3,11 @@
 # leaves main alone. The tagged commit must be on main. The Central Portal validates the upload and
 # waits: the owner checks the deployment there and presses Publish or Drop.
 #
+# The job "GitHub release" then makes a draft GitHub release of the tag, its notes generated from
+# the pull requests since the previous tag (a suffix tag makes a pre-release). The owner publishes
+# the draft after Publish in the Portal, or deletes it after Drop. It uses the default token with
+# contents: write, and nothing else.
+#
 # Secrets: MAVEN_GPG_KEY (armored private key) and MAVEN_GPG_PASSPHRASE sign every file (maven-gpg-plugin,
 # signer bc: no gpg program); CENTRAL_TOKEN_USERNAME and CENTRAL_TOKEN_PASSWORD are a Central Portal
 # user token. Those four are secrets of the environment "Release", not of the repository: the publish
@@ -100,7 +105,34 @@ jobs:
       - name: Next step
         run: >-
           echo "::notice::${{ steps.version.outputs.version }} is uploaded and validated: check it in the
-          Central Portal (https://central.sonatype.com/publishing/deployments), then Publish or Drop."
+          Central Portal (https://central.sonatype.com/publishing/deployments), then Publish or Drop.
+          Then publish or delete the draft GitHub release of the tag."
+
+  github-release:
+    name: GitHub release
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Make a draft release with generated notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.publish.outputs.version }}
+        run: |
+          # A run again by hand on the tag keeps the release made the first time.
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            echo "::notice::a release of $TAG exists: left as it is"
+            exit 0
+          fi
+          flags=(--draft --verify-tag --generate-notes --title "$TAG")
+          if [[ "$VERSION" == *-* ]]; then
+            flags+=(--prerelease)
+          fi
+          gh release create "$TAG" "${flags[@]}"
 
   bump:
     name: next SNAPSHOT on main
