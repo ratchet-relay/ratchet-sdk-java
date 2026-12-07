@@ -99,8 +99,6 @@ jobs:
           repository: ratchet-relay/ratchet-server
           ref: ${{ steps.ref.outputs.sha }}
           path: ratchet-server
-          # The server repository is private: github.token cannot read it.
-          token: ${{ secrets.RATCHET_CI_TOKEN }}
 
       - name: Build rrd, rr_certgen, rr_protobuf and the frame vectors
         if: steps.cache.outputs.cache-hit != 'true'
@@ -146,14 +144,10 @@ jobs:
 
       - name: Compare CLIENT-CHANGES.md with the reviewed entry
         env:
-          # The server repository is private. Pull requests from forks get no secrets: the merge
-          # queue still runs this check.
-          GH_TOKEN: ${{ secrets.RATCHET_CI_TOKEN }}
+          # The server repository is public: the default token reads it, in pull requests from
+          # forks too.
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if [[ -z "$GH_TOKEN" ]]; then
-            echo "::notice::no RATCHET_CI_TOKEN (a fork): the merge queue checks CLIENT-CHANGES.md"
-            exit 0
-          fi
           sha=$(tr -d '[:space:]' < .github/ratchet-server.ref)
           gh api -H 'Accept: application/vnd.github.raw' \
             "repos/ratchet-relay/ratchet-server/contents/CLIENT-CHANGES.md?ref=$sha" > CLIENT-CHANGES.md
