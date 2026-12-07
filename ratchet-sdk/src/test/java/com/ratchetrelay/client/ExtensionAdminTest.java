@@ -137,6 +137,7 @@ class ExtensionAdminTest {
                                     new TopicAlter(
                                                     Protocol.requestId(f.body),
                                                     false,
+                                                    false,
                                                     9,
                                                     3,
                                                     5,
@@ -162,6 +163,7 @@ class ExtensionAdminTest {
                                     new TopicAlter(
                                                     Protocol.requestId(dry.body),
                                                     true,
+                                                    false,
                                                     0,
                                                     3,
                                                     4,
@@ -192,6 +194,7 @@ class ExtensionAdminTest {
                                     new TopicAlter(
                                                     Protocol.requestId(wrong.body),
                                                     true,
+                                                    false,
                                                     0,
                                                     3,
                                                     4,
@@ -227,18 +230,66 @@ class ExtensionAdminTest {
             assertEquals(2L, impact.removedFiles());
             assertEquals(4096L, impact.removedBytes());
             assertEquals(77L, impact.removedMessages());
+            assertTrue(impact.measured());
 
             AlterImpact preview =
                     client.admin()
                             .topics()
                             .previewAlter(TopicChange.from(ORDERS).retention(Retention.forever()));
             assertTrue(preview.changed().isEmpty());
+            assertTrue(preview.measured());
 
             assertThrows(StaleVersionException.class, () -> client.admin().topics().alter(change));
             assertThrows(ConnectionException.class, () -> client.admin().topics().alter(change));
             assertThrows(
                     IllegalArgumentException.class,
                     () -> client.admin().topics().alter(TopicChange.from(ORDERS)));
+        }
+    }
+
+    @Test
+    void anAlterByALeaderThatDoesNotRunTheGroupIsNotMeasured() throws Exception {
+        try (FakeServer server =
+                        server(p -> {
+                            hello(p);
+                            FakeServer.Peer.Frame f = expect(p, FrameType.TOPIC_ALTER);
+                            p.send(
+                                    FrameType.TOPIC_ALTER_OK,
+                                    new TopicAlter(
+                                                    Protocol.requestId(f.body),
+                                                    false,
+                                                    true,
+                                                    9,
+                                                    3,
+                                                    5,
+                                                    TopicAlter.RETENTION,
+                                                    TopicAlter.RETENTION,
+                                                    0,
+                                                    Duration.ofHours(1).toMillis(),
+                                                    1048576,
+                                                    1048576,
+                                                    64L << 20,
+                                                    64L << 20,
+                                                    0,
+                                                    0,
+                                                    0)
+                                            .encode());
+                        });
+                RatchetClient client = client(server)) {
+            AlterImpact impact =
+                    client.admin()
+                            .topics()
+                            .alter(
+                                    TopicChange.from(ORDERS)
+                                            .retention(Retention.of(Duration.ofHours(1))));
+            assertFalse(impact.measured());
+            assertEquals(3L, impact.topicId());
+            assertEquals(EnumSet.of(TopicSetting.RETENTION), impact.changed());
+            assertEquals(Optional.of(Duration.ofHours(1)), impact.newRetention().duration());
+            assertEquals(0L, impact.removedFiles());
+            assertEquals(0L, impact.removedBytes());
+            assertEquals(0L, impact.removedMessages());
+            assertTrue(impact.toString().contains("measured=false"), impact.toString());
         }
     }
 

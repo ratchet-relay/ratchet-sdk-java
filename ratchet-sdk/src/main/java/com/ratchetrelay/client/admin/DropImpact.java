@@ -6,7 +6,9 @@ import java.util.Optional;
 
 /**
  * What a topic drop removed, or would remove for {@link Topics#previewDrop(String)}. The counts are
- * measured on the serving node just before the drop.
+ * measured on the serving node just before the drop. A drop is served by the cluster leader; when it
+ * does not run the topic's group, it cannot read the group's files, and {@link #measured()} is false:
+ * then the topic id, partitions, ACL rules and dropped group are given, and the other counts are 0.
  */
 public final class DropImpact {
 
@@ -25,6 +27,7 @@ public final class DropImpact {
     private final long preparedTransactions;
     private final String droppedGroup;
     private final long droppedGroupBytes;
+    private final boolean measured;
 
     private DropImpact(
             long topicId,
@@ -37,7 +40,8 @@ public final class DropImpact {
             long stagedTransactions,
             long preparedTransactions,
             String droppedGroup,
-            long droppedGroupBytes) {
+            long droppedGroupBytes,
+            boolean measured) {
         this.topicId = topicId;
         this.partitions = partitions;
         this.messageCount = messageCount;
@@ -49,6 +53,7 @@ public final class DropImpact {
         this.preparedTransactions = preparedTransactions;
         this.droppedGroup = droppedGroup;
         this.droppedGroupBytes = droppedGroupBytes;
+        this.measured = measured;
     }
 
     /**
@@ -70,7 +75,7 @@ public final class DropImpact {
     }
 
     /**
-     * The messages the topic held.
+     * The messages the topic held. 0, not measured, when {@link #measured()} is false.
      *
      * @return the count
      */
@@ -79,7 +84,7 @@ public final class DropImpact {
     }
 
     /**
-     * The size of the topic's files.
+     * The size of the topic's files. 0, not measured, when {@link #measured()} is false.
      *
      * @return the size in bytes
      */
@@ -98,7 +103,8 @@ public final class DropImpact {
     }
 
     /**
-     * The subscriptions of the topic that had an owner: a consumer holding the active role.
+     * The subscriptions of the topic that had an owner: a consumer holding the active role. 0, not
+     * measured, when {@link #measured()} is false.
      *
      * @return the count
      */
@@ -107,7 +113,7 @@ public final class DropImpact {
     }
 
     /**
-     * The subscription cursors of the topic.
+     * The subscription cursors of the topic. 0, not measured, when {@link #measured()} is false.
      *
      * @return the count
      */
@@ -116,7 +122,8 @@ public final class DropImpact {
     }
 
     /**
-     * The open transactions with messages staged for the topic.
+     * The open transactions with messages staged for the topic. 0, not measured, when {@link
+     * #measured()} is false.
      *
      * @return the count
      */
@@ -125,7 +132,8 @@ public final class DropImpact {
     }
 
     /**
-     * The prepared transactions that hold messages for the topic.
+     * The prepared transactions that hold messages for the topic. 0, not measured, when {@link
+     * #measured()} is false.
      *
      * @return the count
      */
@@ -143,12 +151,26 @@ public final class DropImpact {
     }
 
     /**
-     * The size of all files of {@link #droppedGroup()} on the serving node.
+     * The size of all files of {@link #droppedGroup()} on the serving node. 0, not measured, when
+     * {@link #measured()} is false.
      *
      * @return the size in bytes, 0 when the group stays
      */
     public long droppedGroupBytes() {
         return droppedGroupBytes;
+    }
+
+    /**
+     * Whether the serving node read the counts. False when it does not run the topic's group: then
+     * {@link #messageCount()}, {@link #bytes()}, {@link #activeConsumers()}, {@link #cursors()},
+     * {@link #stagedTransactions()}, {@link #preparedTransactions()} and {@link
+     * #droppedGroupBytes()} are 0, not measured. Always true for a preview, which the group's leader
+     * answers.
+     *
+     * @return true when the counts were measured
+     */
+    public boolean measured() {
+        return measured;
     }
 
     @Override
@@ -172,6 +194,7 @@ public final class DropImpact {
                 && stagedTransactions == other.stagedTransactions
                 && preparedTransactions == other.preparedTransactions
                 && droppedGroupBytes == other.droppedGroupBytes
+                && measured == other.measured
                 && droppedGroup.equals(other.droppedGroup);
     }
 
@@ -188,7 +211,8 @@ public final class DropImpact {
                 stagedTransactions,
                 preparedTransactions,
                 droppedGroup,
-                droppedGroupBytes);
+                droppedGroupBytes,
+                measured);
     }
 
     @Override
@@ -215,6 +239,8 @@ public final class DropImpact {
                 + droppedGroup
                 + ", droppedGroupBytes="
                 + droppedGroupBytes
+                + ", measured="
+                + measured
                 + "}";
     }
 }

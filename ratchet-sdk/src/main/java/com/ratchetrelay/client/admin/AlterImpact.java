@@ -6,7 +6,9 @@ import java.util.Set;
 
 /**
  * What a settings change did, or would do for {@link Topics#previewAlter(TopicChange)}. Each setting
- * has its value before and after; a setting the change leaves alone has the same value in both.
+ * has its value before and after; a setting the change leaves alone has the same value in both. A
+ * change is served by the cluster leader; when it does not run the topic's group, it cannot read the
+ * group's files, and {@link #measured()} is false: then the removed counts are 0.
  */
 public final class AlterImpact {
 
@@ -27,6 +29,7 @@ public final class AlterImpact {
     private final long removedFiles;
     private final long removedBytes;
     private final long removedMessages;
+    private final boolean measured;
 
     private AlterImpact(
             long topicId,
@@ -41,7 +44,8 @@ public final class AlterImpact {
             long newSegmentBytes,
             long removedFiles,
             long removedBytes,
-            long removedMessages) {
+            long removedMessages,
+            boolean measured) {
         this.topicId = topicId;
         this.settingsVersion = settingsVersion;
         this.changed = changed;
@@ -55,6 +59,7 @@ public final class AlterImpact {
         this.removedFiles = removedFiles;
         this.removedBytes = removedBytes;
         this.removedMessages = removedMessages;
+        this.measured = measured;
     }
 
     /**
@@ -150,7 +155,8 @@ public final class AlterImpact {
 
     /**
      * The segment files that a retention pass would remove under the new retention, measured on the
-     * serving node. 0 unless the retention is cut.
+     * serving node. 0 unless the retention is cut, and 0, not measured, when {@link #measured()} is
+     * false.
      *
      * @return the count
      */
@@ -159,7 +165,7 @@ public final class AlterImpact {
     }
 
     /**
-     * The bytes of {@link #removedFiles()}.
+     * The bytes of {@link #removedFiles()}. 0, not measured, when {@link #measured()} is false.
      *
      * @return the size in bytes
      */
@@ -168,12 +174,23 @@ public final class AlterImpact {
     }
 
     /**
-     * The messages in {@link #removedFiles()}.
+     * The messages in {@link #removedFiles()}. 0, not measured, when {@link #measured()} is false.
      *
      * @return the count
      */
     public long removedMessages() {
         return removedMessages;
+    }
+
+    /**
+     * Whether the serving node read the topic's files. False when it does not run the topic's
+     * group: then {@link #removedFiles()}, {@link #removedBytes()} and {@link #removedMessages()} are
+     * 0, not measured. Always true for a preview, which the group's leader answers.
+     *
+     * @return true when the removed counts were measured
+     */
+    public boolean measured() {
+        return measured;
     }
 
     @Override
@@ -199,7 +216,8 @@ public final class AlterImpact {
                 && newSegmentBytes == other.newSegmentBytes
                 && removedFiles == other.removedFiles
                 && removedBytes == other.removedBytes
-                && removedMessages == other.removedMessages;
+                && removedMessages == other.removedMessages
+                && measured == other.measured;
     }
 
     @Override
@@ -217,7 +235,8 @@ public final class AlterImpact {
                 newSegmentBytes,
                 removedFiles,
                 removedBytes,
-                removedMessages);
+                removedMessages,
+                measured);
     }
 
     @Override
@@ -248,6 +267,8 @@ public final class AlterImpact {
                 + removedBytes
                 + ", removedMessages="
                 + removedMessages
+                + ", measured="
+                + measured
                 + "}";
     }
 }

@@ -212,6 +212,7 @@ class AdminFramesTest {
         TopicDrop d = TopicDrop.decode(body("topic_drop_ok"));
         assertEquals(12, d.requestId());
         assertFalse(d.dryRun());
+        assertFalse(d.notHosted());
         assertEquals(99L, d.logIndex());
         assertEquals(0x80000001L, d.topicId());
         assertEquals(3L, d.partitions());
@@ -236,8 +237,37 @@ class AdminFramesTest {
         bytesNoGroup[60] = 1;
         assertThrows(ConnectionException.class, () -> TopicDrop.decode(bytesNoGroup));
         byte[] flag = body("topic_drop_ok_dry");
-        flag[4] = 2;
+        flag[4] = 4;
         assertThrows(ConnectionException.class, () -> TopicDrop.decode(flag));
+
+        TopicDrop notHosted = TopicDrop.decode(body("topic_drop_ok_not_hosted"));
+        assertTrue(notHosted.notHosted());
+        assertFalse(notHosted.dryRun());
+        assertEquals(0x80000001L, notHosted.topicId());
+        assertEquals(3L, notHosted.partitions());
+        assertEquals(4L, notHosted.aclRules());
+        assertEquals(0L, notHosted.messages());
+        assertEquals("orders", notHosted.group());
+        sameFrame("topic_drop_ok_not_hosted", FrameType.TOPIC_DROP_OK, notHosted.encode());
+
+        List<FrameVectors.CheckVector> cs = VECTORS.checks("topic_drop_ok");
+
+        for (FrameVectors.CheckVector c : cs) {
+            if (c.cAccepts) {
+                TopicDrop.decode(c.body);
+            } else {
+                assertThrows(
+                        ConnectionException.class, () -> TopicDrop.decode(c.body), c.toString());
+            }
+        }
+
+        for (String n : new String[] {"not_hosted", "dry_not_hosted", "dry"}) {
+            assertTrue(cs.stream().anyMatch(c -> c.name.equals(n) && c.cAccepts), n);
+        }
+
+        for (String n : new String[] {"flag_4", "flag_top"}) {
+            assertTrue(cs.stream().anyMatch(c -> c.name.equals(n) && !c.cAccepts), n);
+        }
     }
 
     @Test

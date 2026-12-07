@@ -118,6 +118,7 @@ class AdminTest {
         return new TopicDrop(
                         id,
                         dry,
+                        false,
                         dry ? 0 : 5,
                         3,
                         2,
@@ -415,10 +416,38 @@ class AdminTest {
             assertEquals(3L, d.topicId());
             assertEquals(Optional.of("g"), d.droppedGroup());
             assertEquals(8192L, d.droppedGroupBytes());
+            assertTrue(d.measured());
             DropImpact second = client.admin().topics().drop("t");
             assertFalse(second.droppedGroup().isPresent());
             leader.done.get(5, TimeUnit.SECONDS);
             primaryDone.countDown();
+        }
+    }
+
+    @Test
+    void aDropByALeaderThatDoesNotRunTheGroupIsNotMeasured() throws Exception {
+        try (FakeServer server =
+                        server(p -> {
+                            hello(p);
+                            int id = expect(p, FrameType.TOPIC_DROP);
+                            p.send(
+                                    FrameType.TOPIC_DROP_OK,
+                                    new TopicDrop(
+                                                    id, false, true, 5, 3, 2, 0, 0, 1, 0, 0, 0, 0,
+                                                    0, "g")
+                                            .encode());
+                        });
+                RatchetClient client = client(server).build()) {
+            DropImpact d = client.admin().topics().drop("t");
+            assertFalse(d.measured());
+            assertEquals(3L, d.topicId());
+            assertEquals(2, d.partitions());
+            assertEquals(1L, d.aclRules());
+            assertEquals(Optional.of("g"), d.droppedGroup());
+            assertEquals(0L, d.messageCount());
+            assertEquals(0L, d.droppedGroupBytes());
+            assertTrue(d.toString().contains("measured=false"), d.toString());
+            server.done.get(5, TimeUnit.SECONDS);
         }
     }
 

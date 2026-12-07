@@ -160,7 +160,8 @@ final class TopicsImpl implements Topics {
                         d.stagedTransactions(),
                         d.preparedTransactions(),
                         d.group(),
-                        d.groupBytes());
+                        d.groupBytes(),
+                        !d.notHosted());
     }
 
     @Override
@@ -235,7 +236,8 @@ final class TopicsImpl implements Topics {
                         a.newSegmentBytes(),
                         a.removedFiles(),
                         a.removedBytes(),
-                        a.removedMessages());
+                        a.removedMessages(),
+                        !a.notHosted());
     }
 
     /**

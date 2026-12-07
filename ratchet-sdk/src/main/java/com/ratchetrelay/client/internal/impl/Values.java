@@ -94,7 +94,8 @@ public final class Values {
                 long stagedTransactions,
                 long preparedTransactions,
                 String droppedGroup,
-                long droppedGroupBytes);
+                long droppedGroupBytes,
+                boolean measured);
     }
 
     /** Makes an {@link AclRule}. */
@@ -149,7 +150,8 @@ public final class Values {
                 long newSegmentBytes,
                 long removedFiles,
                 long removedBytes,
-                long removedMessages);
+                long removedMessages,
+                boolean measured);
     }
 
     /** Reads what an {@link ExtensionChange} sends. */

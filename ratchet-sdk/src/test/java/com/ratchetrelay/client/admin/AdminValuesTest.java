@@ -127,6 +127,23 @@ class AdminValuesTest {
     }
 
     @Test
+    void impactsThatDifferOnlyInMeasuredAreNotEqual() {
+        DropImpact drop = TestValues.dropImpact(true);
+        assertEquals(drop, TestValues.dropImpact(true));
+        assertEquals(drop.hashCode(), TestValues.dropImpact(true).hashCode());
+        assertNotEquals(drop, TestValues.dropImpact(false));
+        assertNotEquals(drop.hashCode(), TestValues.dropImpact(false).hashCode());
+        assertTrue(drop.toString().contains("measured=true"), drop.toString());
+
+        AlterImpact alter = TestValues.alterImpact(true);
+        assertEquals(alter, TestValues.alterImpact(true));
+        assertEquals(alter.hashCode(), TestValues.alterImpact(true).hashCode());
+        assertNotEquals(alter, TestValues.alterImpact(false));
+        assertNotEquals(alter.hashCode(), TestValues.alterImpact(false).hashCode());
+        assertTrue(alter.toString().contains("measured=true"), alter.toString());
+    }
+
+    @Test
     void topicChangeIsImmutableAndChecksItsValues() {
         TopicInfo topic = TestValues.topic("orders", 0x80000003L, 1);
         TopicChange empty = TopicChange.from(topic);

@@ -67,6 +67,7 @@ class ExtensionFramesTest {
         TopicAlter a = TopicAlter.decode(body("topic_alter_ok"));
         assertEquals(30, a.requestId());
         assertFalse(a.dryRun());
+        assertFalse(a.notHosted());
         assertEquals(0x0102030405060708L, a.logIndex());
         assertEquals(0x80000001L, a.topicId());
         assertEquals(0x80000004L, a.settingsVersion());
@@ -94,6 +95,36 @@ class ExtensionFramesTest {
         byte[] mask = body("topic_alter_ok");
         mask[24] = 8;
         assertThrows(ConnectionException.class, () -> TopicAlter.decode(mask));
+
+        TopicAlter notHosted = TopicAlter.decode(body("topic_alter_ok_not_hosted"));
+        assertTrue(notHosted.notHosted());
+        assertFalse(notHosted.dryRun());
+        assertEquals(TopicAlter.RETENTION, notHosted.reductions());
+        assertEquals(604800000L, notHosted.newRetentionMs());
+        assertEquals(0L, notHosted.removedFiles());
+        assertEquals(0L, notHosted.removedBytes());
+        assertEquals(0L, notHosted.removedMessages());
+        sameFrame("topic_alter_ok_not_hosted", FrameType.TOPIC_ALTER_OK, notHosted.encode());
+
+        List<FrameVectors.CheckVector> cs = VECTORS.checks("topic_alter_ok");
+
+        for (FrameVectors.CheckVector c : cs) {
+            if (c.cAccepts) {
+                TopicAlter.decode(c.body);
+            } else {
+                assertThrows(
+                        ConnectionException.class, () -> TopicAlter.decode(c.body), c.toString());
+            }
+        }
+
+        for (String n : new String[] {"not_hosted", "dry_not_hosted", "dry"}) {
+            assertTrue(cs.stream().anyMatch(c -> c.name.equals(n) && c.cAccepts), n);
+        }
+
+        for (String n : new String[] {"flag_2", "flag_8", "flag_top"}) {
+            assertTrue(cs.stream().anyMatch(c -> c.name.equals(n) && !c.cAccepts), n);
+        }
+
         byte[] reserved = body("topic_alter_ok");
         reserved[76] = 1;
         assertThrows(ConnectionException.class, () -> TopicAlter.decode(reserved));

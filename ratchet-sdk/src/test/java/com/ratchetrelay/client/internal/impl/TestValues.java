@@ -2,10 +2,13 @@ package com.ratchetrelay.client.internal.impl;
 
 import com.ratchetrelay.client.admin.AclRule;
 import com.ratchetrelay.client.admin.AclTable;
+import com.ratchetrelay.client.admin.AlterImpact;
+import com.ratchetrelay.client.admin.DropImpact;
 import com.ratchetrelay.client.admin.ExtensionChange;
 import com.ratchetrelay.client.admin.Retention;
 import com.ratchetrelay.client.admin.TopicChange;
 import com.ratchetrelay.client.admin.TopicInfo;
+import com.ratchetrelay.client.admin.TopicSetting;
 import com.ratchetrelay.client.messaging.Batch;
 import com.ratchetrelay.client.messaging.Delivery;
 import com.ratchetrelay.client.messaging.MessageId;
@@ -13,6 +16,7 @@ import com.ratchetrelay.client.messaging.SeekPosition;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Collections;
+import java.util.EnumSet;
 import java.util.List;
 
 /** Lets tests make value classes that have no public constructor. */
@@ -40,6 +44,31 @@ public final class TestValues {
                         extensionVersion,
                         "default",
                         Collections.<String>emptyList());
+    }
+
+    /** A drop of a topic with fixed fields, its counts measured or not. */
+    public static DropImpact dropImpact(boolean measured) {
+        return Values.dropImpact().create(3, 2, 0, 0, 1, 0, 0, 0, 0, "orders", 0, measured);
+    }
+
+    /** A retention cut with fixed fields, its removed counts measured or not. */
+    public static AlterImpact alterImpact(boolean measured) {
+        return Values.alterImpact()
+                .create(
+                        3,
+                        5,
+                        EnumSet.of(TopicSetting.RETENTION),
+                        EnumSet.of(TopicSetting.RETENTION),
+                        Retention.forever(),
+                        Retention.of(Duration.ofHours(1)),
+                        1048576,
+                        1048576,
+                        64L << 20,
+                        64L << 20,
+                        0,
+                        0,
+                        0,
+                        measured);
     }
 
     public static String name(TopicChange c) {
