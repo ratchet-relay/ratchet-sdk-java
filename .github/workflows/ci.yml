@@ -16,9 +16,17 @@
 # jobs, the run and, when "all tests" failed, its report artifacts. It skips cancelled runs (the
 # queue cancels and rebuilds its runs whenever a pull request ahead fails) and stays out of
 # "CI result", so a comment that cannot be posted never blocks a merge.
+#
+# A push to main (each merge) runs the unit tests and "warm the container caches". Its only use
+# is the caches: a run restores caches of its own branch or of main, never of another pull request
+# or queue branch, so without a run on main every pull request and queue run downloads Maven and
+# every dependency from Central again. The container jobs compress with gzip and the runner's with
+# zstd, which makes two separate caches: "warm the container caches" fills the container's.
 name: CI
 
 on:
+  push:
+    branches: [main]
   pull_request:
   merge_group:
     types: [checks_requested]
@@ -33,7 +41,7 @@ concurrency:
 jobs:
   unit:
     name: unit (Java ${{ matrix.java }}${{ matrix.profile && format(', {0}', matrix.profile) || '' }})
-    if: github.event_name == 'pull_request'
+    if: github.event_name != 'merge_group'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -61,11 +69,100 @@ jobs:
           key: maven-wrapper-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
 
       - name: Get Maven
-        # On a cache miss the wrapper downloads Maven from Central: try again on a network failure.
-        run: for i in 1 2 3; do ./mvnw -B -v && exit 0; sleep 10; done; exit 1
+        # On a cache miss the wrapper downloads Maven from Central, which answers 429 when the
+        # runner's shared address has asked too often. The second try asks Google's copy of
+        # Central; the wrapper checks the zip against distributionSha256Sum either way. The wrapper
+        # keeps each source's download in its own folder, so the later steps keep the source that
+        # worked. Verbose, so a failed download shows the error; a cache hit downloads nothing.
+        env:
+          MVNW_VERBOSE: true
+          MIRROR: https://maven-central.storage-download.googleapis.com/maven2
+        run: |
+          for try in central:0 mirror:10 central:60; do
+            source=${try%%:*}
+            wait=${try#*:}
+
+            if [ "$wait" -gt 0 ]; then
+              echo "Maven download failed: trying $source in $wait seconds"
+              sleep "$wait"
+            fi
+
+            if [ "$source" = mirror ]; then
+              if MVNW_REPOURL=$MIRROR ./mvnw -B -v; then
+                echo "MVNW_REPOURL=$MIRROR" >> "$GITHUB_ENV"
+                exit 0
+              fi
+            elif ./mvnw -B -v; then
+              exit 0
+            fi
+          done
+
+          exit 1
 
       - name: Build and run the unit tests
         run: ./mvnw -B -ntp clean verify -DskipITs ${{ matrix.profile && format('-P{0}', matrix.profile) || '' }}
+
+  warm:
+    name: warm the container caches
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # The image of "all tests": a cache made here is one its jobs can restore.
+    container: debian:trixie-slim
+    steps:
+      - name: Install packages
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates curl unzip git
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+
+      - name: Cache the Maven the wrapper downloads
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/wrapper
+          key: maven-wrapper-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
+
+      - name: Get Maven
+        # On a cache miss the wrapper downloads Maven from Central, which answers 429 when the
+        # runner's shared address has asked too often. The second try asks Google's copy of
+        # Central; the wrapper checks the zip against distributionSha256Sum either way. The wrapper
+        # keeps each source's download in its own folder, so the later steps keep the source that
+        # worked. Verbose, so a failed download shows the error; a cache hit downloads nothing.
+        env:
+          MVNW_VERBOSE: true
+          MIRROR: https://maven-central.storage-download.googleapis.com/maven2
+        run: |
+          for try in central:0 mirror:10 central:60; do
+            source=${try%%:*}
+            wait=${try#*:}
+
+            if [ "$wait" -gt 0 ]; then
+              echo "Maven download failed: trying $source in $wait seconds"
+              sleep "$wait"
+            fi
+
+            if [ "$source" = mirror ]; then
+              if MVNW_REPOURL=$MIRROR ./mvnw -B -v; then
+                echo "MVNW_REPOURL=$MIRROR" >> "$GITHUB_ENV"
+                exit 0
+              fi
+            elif ./mvnw -B -v; then
+              exit 0
+            fi
+          done
+
+          exit 1
+
+      - name: Download the build's dependencies
+        # Builds without running tests: the plugins and libraries of the build land in the cache.
+        run: ./mvnw -B -ntp verify -DskipTests
 
   rrd:
     name: build rrd
@@ -202,8 +299,35 @@ jobs:
           key: maven-wrapper-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
 
       - name: Get Maven
-        # On a cache miss the wrapper downloads Maven from Central: try again on a network failure.
-        run: for i in 1 2 3; do ./mvnw -B -v && exit 0; sleep 10; done; exit 1
+        # On a cache miss the wrapper downloads Maven from Central, which answers 429 when the
+        # runner's shared address has asked too often. The second try asks Google's copy of
+        # Central; the wrapper checks the zip against distributionSha256Sum either way. The wrapper
+        # keeps each source's download in its own folder, so the later steps keep the source that
+        # worked. Verbose, so a failed download shows the error; a cache hit downloads nothing.
+        env:
+          MVNW_VERBOSE: true
+          MIRROR: https://maven-central.storage-download.googleapis.com/maven2
+        run: |
+          for try in central:0 mirror:10 central:60; do
+            source=${try%%:*}
+            wait=${try#*:}
+
+            if [ "$wait" -gt 0 ]; then
+              echo "Maven download failed: trying $source in $wait seconds"
+              sleep "$wait"
+            fi
+
+            if [ "$source" = mirror ]; then
+              if MVNW_REPOURL=$MIRROR ./mvnw -B -v; then
+                echo "MVNW_REPOURL=$MIRROR" >> "$GITHUB_ENV"
+                exit 0
+              fi
+            elif ./mvnw -B -v; then
+              exit 0
+            fi
+          done
+
+          exit 1
 
       - uses: actions/download-artifact@v4
         with:
@@ -236,7 +360,7 @@ jobs:
   result:
     name: CI result
     if: always()
-    needs: [unit, client-changes, rrd, e2e]
+    needs: [unit, client-changes, warm, rrd, e2e]
     runs-on: ubuntu-latest
     steps:
       - name: Fail when a job failed or was cancelled
