@@ -1488,7 +1488,7 @@ int main(void)
 	header(1, RR_NET_FRAME_PING, 0, 1, 8);
 	header(1, RR_NET_FRAME_SERVER_HELLO, 0, 0x80000000u, 36);
 	header(1, 0, 0, 0, 0);
-	header(1, 9, 0, 0, 0);
+	header(1, 11, 0, 0, 0);
 	header(1, 15, 0, 0, 0);
 	header(1, 77, 0, 0, 0);
 	header(1, 255, 0, 0, 0);

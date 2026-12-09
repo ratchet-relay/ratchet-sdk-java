@@ -2,4 +2,4 @@
 # without the "###" and without the commit field (an entry says "(this commit)" until that is filled
 # in). CI fails while the server commit in ratchet-server.ref has a newer entry. Update this line in
 # the same pull request as the SDK work for that entry.
-2026-12-07 · Protocol, C API: flag `NOT_HOSTED` in drop and alter replies
+2026-12-08 · Server behavior: a node that lost its cluster group
