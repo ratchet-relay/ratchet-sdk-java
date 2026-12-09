@@ -396,6 +396,14 @@ final class SubscriptionImpl implements Subscription {
                     break;
                 case FrameType.ERROR:
                     c.close();
+
+                    if (node == null
+                            && WireErrorCodes.fromWire(ErrorFrame.decode(r.body()).code())
+                                    == ErrorCode.NO_LEADER) {
+                        // Opened to the primary node first: the next try asks another node.
+                        router.noLeaderAt(c.address());
+                    }
+
                     throw Router.refusal(r.node(), what, r.body());
                 default:
                     c.close();
