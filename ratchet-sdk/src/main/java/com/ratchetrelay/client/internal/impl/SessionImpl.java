@@ -227,6 +227,16 @@ final class SessionImpl implements Session {
                     // Nothing is open on the server. Like any failed publish, it ends the
                     // transaction.
                     state = State.NONE;
+
+                    if (target == null
+                            && WireErrorCodes.fromWire(ErrorFrame.decode(r.body()).code())
+                                    == ErrorCode.NO_LEADER) {
+                        // Sent to the primary node, or any node, with no leader known: the next
+                        // BEGIN asks another node, on a new connection.
+                        router.noLeaderAt(c.address());
+                        lose(c);
+                    }
+
                     throw refused(c, what, r.body());
                 default:
                     throw protocolError(c, what, FrameType.BEGIN, r.type());

@@ -45,7 +45,10 @@ import javax.net.ssl.SSLContext;
  * <p>One connection is kept per node and opened when first needed, also again after it was lost.
  * Requests that any node answers go to the primary node: the first of the builder's nodes that took
  * a connection. Requests for the cluster group leader go to the last node known to lead it (learnt
- * from redirects and answers), else to the primary node, which redirects them.
+ * from redirects and answers), else to the primary node, which redirects them. When the primary
+ * node answers {@code NO_LEADER} to a request sent to it as the primary ({@link #noLeaderAt}), the
+ * next of the builder's nodes becomes the primary, so the caller's retry asks another node: a node
+ * that lost its cluster group stays up and answers {@code NO_LEADER} to every such request.
  *
  * <p>Publishes go to the leader of the topic's data group. The router remembers that node per topic
  * (learnt from redirects and answers) and else sends to the primary node, which redirects. A
@@ -163,6 +166,10 @@ public final class Router implements FrameHandler {
 
     private final AtomicInteger nextId = new AtomicInteger(1);
     private volatile NodeAddress primary;
+
+    /** Where the builder's nodes are tried from: moved past a primary that has no leader. */
+    private volatile int seedStart;
+
     private volatile NodeAddress clusterLeader;
     private volatile boolean closed;
     private volatile ServerHello firstHello;
@@ -332,9 +339,10 @@ public final class Router implements FrameHandler {
 
         for (; ; ) {
             Connection c;
+            boolean toPrimary = target == null;
 
             try {
-                c = target == null ? primaryConnection() : connectionTo(target);
+                c = toPrimary ? primaryConnection() : connectionTo(target);
             } catch (ConnectionException e) {
                 if (!fromHint) {
                     throw e;
@@ -395,7 +403,13 @@ public final class Router implements FrameHandler {
 
                     break;
                 case FrameType.ERROR:
-                    throw refused(c.address(), what, ErrorFrame.decode(r.body));
+                    ErrorFrame error = ErrorFrame.decode(r.body);
+
+                    if (toPrimary && WireErrorCodes.fromWire(error.code()) == ErrorCode.NO_LEADER) {
+                        noLeaderAt(c.address());
+                    }
+
+                    throw refused(c.address(), what, error);
                 default:
                     c.close();
                     throw new ConnectionException(
@@ -469,6 +483,40 @@ public final class Router implements FrameHandler {
      */
     public int maxRedirects() {
         return maxRedirects;
+    }
+
+    /**
+     * Tells the router that a node answered {@code NO_LEADER} to a request sent to it as the primary
+     * node, or on a connection opened to it first ({@link #openSessionConnection} with no node).
+     * When that node is the primary and the builder named more than one node, the next of the
+     * builder's nodes becomes the primary: the next request that any node answers goes there, and
+     * it connects when first needed. Nothing is sent again here.
+     *
+     * @param node the node that answered
+     */
+    public void noLeaderAt(NodeAddress node) {
+        if (seeds.size() < 2) {
+            return;
+        }
+
+        openLock.lock();
+
+        try {
+            if (!node.equals(currentPrimary())) {
+                return;
+            }
+
+            int next = (seeds.indexOf(node) + 1) % seeds.size();
+            seedStart = next;
+            primary = null;
+            LOG.log(
+                    System.Logger.Level.INFO,
+                    "{0} has no leader: the primary node is now the next one, {1}",
+                    node,
+                    seeds.get(next));
+        } finally {
+            openLock.unlock();
+        }
     }
 
     /**
@@ -714,7 +762,7 @@ public final class Router implements FrameHandler {
             order.add(p);
         }
 
-        for (NodeAddress s : seeds) {
+        for (NodeAddress s : seedOrder()) {
             if (!s.equals(p)) {
                 order.add(s);
             }
@@ -898,11 +946,37 @@ public final class Router implements FrameHandler {
         }
     }
 
+    /** The primary node, or before it connects again after a move, the node that it will try first. */
+    private NodeAddress currentPrimary() {
+        NodeAddress p = primary;
+        return p != null ? p : seeds.get(seedStart);
+    }
+
+    /** The builder's nodes, from the one after a primary that had no leader, around to the rest. */
+    private List<NodeAddress> seedOrder() {
+        int start = seedStart;
+        List<NodeAddress> order = new ArrayList<>(seeds.size());
+
+        for (int i = 0; i < seeds.size(); i++) {
+            order.add(seeds.get((start + i) % seeds.size()));
+        }
+
+        return order;
+    }
+
     /** Called with the open lock held. */
     private Connection connectSeeds() {
         ConnectionException last = null;
 
-        for (NodeAddress node : seeds) {
+        for (NodeAddress node : seedOrder()) {
+            Connection open = connections.get(node);
+
+            if (open != null && open.isOpen()) {
+                // Already connected, for example as the cluster leader.
+                primary = node;
+                return open;
+            }
+
             try {
                 Connection c = open(node);
                 primary = node;

@@ -180,7 +180,9 @@ public interface RatchetClient extends AutoCloseable {
 
         /**
          * Adds a node to connect to. Any node can answer: redirects find the right one. More than one
-         * helps only when a node is down at start; they are tried in the order given.
+         * helps when a node is down, and when the node in use answers {@code NO_LEADER} (for example
+         * one that lost its saved state): the request still throws, as retryable, and the next node
+         * in the order given takes the next one.
          *
          * @param hostPort {@code host:port}, or {@code [ipv6]:port}
          * @return this builder
