@@ -28,6 +28,15 @@
 # runners share addresses, and it refused whole runs with 429 for minutes. The wrapper takes it
 # through MVNW_REPOURL (it still checks the zip against distributionSha256Sum); the build through a
 # settings.xml mirror of central. The release workflow keeps Central.
+#
+# Only a change to code runs the build and the tests: "code changed" looks for one, and when it
+# finds none, the unit tests, rrd, "all tests" and the cache warming are skipped, on the pull
+# request, in the queue and on main. Code is anything under a src folder (sources, resources,
+# tests, the C vector generator), any pom.xml, java, xml and properties files, the Maven wrapper,
+# and the server commit in .github/ratchet-server.ref. Everything else skips: docs, the README,
+# and the workflows, this one included: test a workflow change in full with a run started by hand
+# ("Run workflow" on the branch), which runs the unit tests, rrd and "all tests". "client changes"
+# always runs. When the files cannot be listed, or on a run started by hand, everything runs.
 name: CI
 
 on:
@@ -36,6 +45,7 @@ on:
   pull_request:
   merge_group:
     types: [checks_requested]
+  workflow_dispatch:
 
 env:
   MVNW_REPOURL: https://maven-central.storage-download.googleapis.com/maven2
@@ -48,9 +58,48 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  changes:
+    name: code changed
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.list.outputs.code }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # The pull request's merge commit, the queue's commit or the pushed commit, against the base
+      # it goes onto (for a push, the commit main was at before). Any failed step leaves code
+      # true, so everything runs.
+      - name: List the changed files
+        id: list
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: >-
+            ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha
+            || github.event.before }}
+        run: |
+          code=true
+
+          if [ "$EVENT" != workflow_dispatch ] && [ -n "$BASE" ] \
+            && git fetch --no-tags --depth=1 origin "$BASE" \
+            && files=$(git diff --name-only "$BASE" HEAD); then
+            printf '%s\n' "$files"
+            code_files='(^|/)src/|(^|/)pom\.xml$|\.(java|xml|properties)$'
+            code_files+='|^mvnw(\.cmd)?$|^\.mvn/|^\.github/ratchet-server\.ref$'
+            found=$(printf '%s\n' "$files" | grep -E "$code_files" || true)
+
+            if [ -n "$files" ] && [ -z "$found" ]; then
+              code=false
+            fi
+          fi
+
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "code: $code"
+
   unit:
     name: unit (Java ${{ matrix.java }}${{ matrix.profile && format(', {0}', matrix.profile) || '' }})
-    if: github.event_name != 'merge_group'
+    needs: changes
+    if: github.event_name != 'merge_group' && needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -118,7 +167,8 @@ jobs:
 
   warm:
     name: warm the container caches
-    if: github.event_name == 'push'
+    needs: changes
+    if: github.event_name == 'push' && needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # The image of "all tests": a cache made here is one its jobs can restore.
@@ -191,7 +241,10 @@ jobs:
 
   rrd:
     name: build rrd
-    if: github.event_name == 'merge_group'
+    needs: changes
+    if: >-
+      (github.event_name == 'merge_group' || github.event_name == 'workflow_dispatch')
+      && needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # The server needs OpenSSL 3.5: Debian trixie has it, the Ubuntu runner does not.
@@ -288,7 +341,7 @@ jobs:
   e2e:
     name: all tests (Java ${{ matrix.java }}${{ matrix.profile && format(', {0}', matrix.profile) || '' }})
     needs: rrd
-    if: github.event_name == 'merge_group'
+    if: github.event_name == 'merge_group' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     # Same image as the rrd build, so the binaries find the OpenSSL they were linked against.
@@ -396,7 +449,7 @@ jobs:
   result:
     name: CI result
     if: always()
-    needs: [unit, client-changes, warm, rrd, e2e]
+    needs: [changes, unit, client-changes, warm, rrd, e2e]
     runs-on: ubuntu-latest
     steps:
       - name: Fail when a job failed or was cancelled
