@@ -68,6 +68,8 @@ public interface RatchetClient extends AutoCloseable {
      * Opens a named subscription to a topic with the server's batch sizes. The server keeps the
      * cursor by name: a new name starts at the first message left in the topic, a known one resumes
      * after its last ack. It connects and subscribes before it returns, on a connection of its own.
+     * A node that cannot answer from current state yet refuses with {@code NO_LEADER} or {@code
+     * BUSY}: those refusals are tried again, with backoff, until the request timeout has passed.
      * When another consumer of the name is active, this one waits as a standby: {@link
      * Subscription#take()} blocks until it takes over.
      *
@@ -76,7 +78,9 @@ public interface RatchetClient extends AutoCloseable {
      * @return the subscription; close it when done
      * @throws IllegalArgumentException when a name is not valid
      * @throws com.ratchetrelay.client.exception.ServerException with {@code DENIED} without the
-     *         {@code consume} right, {@code UNKNOWN_TOPIC}, {@code BAD_REQUEST} or {@code LIMIT}
+     *         {@code consume} right, {@code UNKNOWN_TOPIC}, {@code BAD_REQUEST} or {@code LIMIT};
+     *         {@code NO_LEADER} or {@code BUSY} (retryable) when still refused after the request
+     *         timeout
      * @throws com.ratchetrelay.client.exception.ConnectionException when no node can be reached
      * @throws IllegalStateException    when the client is closed
      */
@@ -92,7 +96,9 @@ public interface RatchetClient extends AutoCloseable {
      * @return the subscription; close it when done
      * @throws IllegalArgumentException when a name is not valid
      * @throws com.ratchetrelay.client.exception.ServerException with {@code DENIED} without the
-     *         {@code consume} right, {@code UNKNOWN_TOPIC}, {@code BAD_REQUEST} or {@code LIMIT}
+     *         {@code consume} right, {@code UNKNOWN_TOPIC}, {@code BAD_REQUEST} or {@code LIMIT};
+     *         {@code NO_LEADER} or {@code BUSY} (retryable) when still refused after the request
+     *         timeout
      * @throws com.ratchetrelay.client.exception.ConnectionException when no node can be reached
      * @throws IllegalStateException    when the client is closed
      */

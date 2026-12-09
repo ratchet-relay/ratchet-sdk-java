@@ -472,6 +472,15 @@ public final class Router implements FrameHandler {
     }
 
     /**
+     * The time to wait for the reply to a request.
+     *
+     * @return the timeout from the builder
+     */
+    public Duration requestTimeout() {
+        return requestTimeout;
+    }
+
+    /**
      * The node last known to lead the data group of a topic.
      *
      * @param topic the topic

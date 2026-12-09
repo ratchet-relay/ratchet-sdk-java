@@ -92,10 +92,13 @@ final class SubscriptionImpl implements Subscription {
     }
 
     /**
-     * Opens a subscription: connects and subscribes before it returns.
+     * Opens a subscription: connects and subscribes before it returns. A refusal with
+     * {@code NO_LEADER} or {@code BUSY} (a node that cannot answer from current state yet) is tried
+     * again with backoff until the request timeout has passed.
      *
      * @param onDone told once when the subscription is closed or ends; not told when this throws
-     * @throws ServerException     when the server refuses
+     * @throws ServerException     when the server refuses, or still refuses with {@code NO_LEADER}
+     *                             or {@code BUSY} after the request timeout
      * @throws ConnectionException when no node answers
      */
     static SubscriptionImpl open(
@@ -105,8 +108,41 @@ final class SubscriptionImpl implements Subscription {
             SubscribeOptions options,
             Consumer<SubscriptionImpl> onDone) {
         SubscriptionImpl s = new SubscriptionImpl(router, topic, name, options, onDone);
-        s.subscribe();
-        return s;
+        long deadline = System.nanoTime() + router.requestTimeout().toNanos();
+        long backoff = BACKOFF_FIRST_NANOS;
+
+        for (; ; ) {
+            try {
+                s.subscribe();
+                return s;
+            } catch (ServerException e) {
+                long left = deadline - System.nanoTime();
+
+                if (!triedAgainAtOpen(e.errorCode()) || left <= 0) {
+                    throw e;
+                }
+
+                LOG.log(
+                        System.Logger.Level.DEBUG,
+                        "{0} cannot subscribe yet: {1}",
+                        s,
+                        e.getMessage());
+
+                try {
+                    TimeUnit.NANOSECONDS.sleep(Math.min(backoff, left));
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                    throw e;
+                }
+
+                backoff = Math.min(backoff * 2, BACKOFF_MAX_NANOS);
+            }
+        }
+    }
+
+    /** The refusals of the first {@code SUBSCRIBE} that {@link #open} tries again. */
+    private static boolean triedAgainAtOpen(ErrorCode code) {
+        return code == ErrorCode.NO_LEADER || code == ErrorCode.BUSY;
     }
 
     /** True once closed or ended. */

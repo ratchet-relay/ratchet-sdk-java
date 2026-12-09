@@ -42,6 +42,7 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
@@ -348,6 +349,87 @@ class SubscribeTest {
         }
     }
 
+    /** A subscription connection that refuses the SUBSCRIBE with this code. */
+    private static FakeServer.Script refuseSubscribe(ErrorCode code, AtomicInteger refused) {
+        return p -> {
+            hello(p);
+            int id = Protocol.requestId(read(p, FrameType.SUBSCRIBE).body);
+            p.send(FrameType.ERROR, error(id, code));
+            refused.incrementAndGet();
+            untilClosed(p);
+        };
+    }
+
+    @Test
+    void aSubscribeRefusedWithNoLeaderOrBusyIsTriedAgain() throws Exception {
+        AtomicInteger refused = new AtomicInteger();
+
+        try (FakeServer server =
+                        server(
+                                SubscribeTest::idle,
+                                refuseSubscribe(ErrorCode.NO_LEADER, refused),
+                                refuseSubscribe(ErrorCode.BUSY, refused),
+                                p -> {
+                                    hello(p);
+                                    subscribeOk(p, 5, 1);
+                                    batch(p, 5, 1, 0, 1);
+                                    ack(p, 5, 1, 1);
+                                    untilClosed(p);
+                                });
+                RatchetClient client = client(server).build();
+                Subscription sub = client.subscribe("orders", "billing")) {
+            assertEquals(2, refused.get());
+            Batch b = sub.take();
+            assertEquals(Arrays.asList(1L), sequences(b));
+            b.ack();
+            sub.close();
+            client.close();
+            server.done.get(5, TimeUnit.SECONDS);
+        }
+    }
+
+    @Test
+    void aSubscribeStillRefusedAfterTheRequestTimeoutThrows() throws Exception {
+        AtomicInteger refused = new AtomicInteger();
+        FakeServer.Script[] scripts = new FakeServer.Script[21];
+        scripts[0] = SubscribeTest::idle;
+        Arrays.fill(scripts, 1, scripts.length, refuseSubscribe(ErrorCode.BUSY, refused));
+        Duration timeout = Duration.ofMillis(400);
+
+        // The server is not waited for: the client stops before it has used every script.
+        try (FakeServer server = server(scripts);
+                RatchetClient client = client(server).requestTimeout(timeout).build()) {
+            long start = System.nanoTime();
+            ServerException e =
+                    assertThrows(
+                            ServerException.class, () -> client.subscribe("orders", "billing"));
+            Duration took = Duration.ofNanos(System.nanoTime() - start);
+            assertEquals(ErrorCode.BUSY, e.errorCode());
+            assertTrue(e.isRetryable());
+            assertTrue(refused.get() >= 2, "refused " + refused.get() + " times");
+            assertTrue(took.compareTo(timeout) >= 0, "gave up after " + took);
+        }
+    }
+
+    @Test
+    void aSubscribeRefusedWithAnotherRetryableCodeThrowsAtOnce() throws Exception {
+        AtomicInteger refused = new AtomicInteger();
+
+        try (FakeServer server =
+                        server(
+                                SubscribeTest::idle,
+                                refuseSubscribe(ErrorCode.NOT_CAUGHT_UP, refused));
+                RatchetClient client = client(server).build()) {
+            ServerException e =
+                    assertThrows(
+                            ServerException.class, () -> client.subscribe("orders", "billing"));
+            assertEquals(ErrorCode.NOT_CAUGHT_UP, e.errorCode());
+            assertEquals(1, refused.get());
+            client.close();
+            server.done.get(5, TimeUnit.SECONDS);
+        }
+    }
+
     @Test
     void namesAreCheckedBeforeSending() throws Exception {
         try (FakeServer server = server(SubscribeTest::idle);
@@ -443,6 +525,47 @@ class SubscribeTest {
             assertTrue(first.deliveries().get(0).redelivered(), "the batch of the restart");
             assertEquals(Arrays.asList(3L, 4L), sequences(sub.take()));
             noBatch(sub);
+            sub.close();
+            client.close();
+            server.done.get(5, TimeUnit.SECONDS);
+        }
+    }
+
+    @Test
+    void aRestartAtAHigherGenerationReplacesWhatIsQueuedAndOldAcksDoNothing() throws Exception {
+        CountDownLatch taken = new CountDownLatch(1);
+        CountDownLatch synced = new CountDownLatch(1);
+
+        try (FakeServer server =
+                        server(
+                                SubscribeTest::idle,
+                                p -> {
+                                    hello(p);
+                                    subscribeOk(p, 5, 1);
+                                    batch(p, 5, 1, 0, 1, 2);
+                                    batch(p, 5, 1, 0, 3, 4);
+                                    assertTrue(taken.await(5, TimeUnit.SECONDS));
+                                    // The server fenced this consumer and gave it the role again:
+                                    // delivery starts again at the cursor, one generation higher,
+                                    // with no SUBSCRIBE_OK.
+                                    batch(p, 5, 2, 0, 1, 2);
+                                    sync(p);
+                                    synced.countDown();
+                                    // The ack of the batch of generation 1 sends nothing.
+                                    ack(p, 5, 2, 2);
+                                    untilClosed(p);
+                                });
+                RatchetClient client = client(server).build();
+                Subscription sub = client.subscribe("orders", "billing")) {
+            Batch old = sub.take();
+            assertEquals(Arrays.asList(1L, 2L), sequences(old));
+            taken.countDown();
+            assertTrue(synced.await(5, TimeUnit.SECONDS));
+            old.ack();
+            Batch again = sub.take();
+            assertEquals(Arrays.asList(1L, 2L), sequences(again));
+            noBatch(sub);
+            again.ack();
             sub.close();
             client.close();
             server.done.get(5, TimeUnit.SECONDS);
