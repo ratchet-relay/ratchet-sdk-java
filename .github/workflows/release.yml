@@ -91,8 +91,24 @@ jobs:
           key: maven-wrapper-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
 
       - name: Get Maven
-        # On a cache miss the wrapper downloads Maven from Central: try again on a network failure.
-        run: for i in 1 2 3; do ./mvnw -B -v && exit 0; sleep 10; done; exit 1
+        # On a cache miss the wrapper downloads Maven from Central: try again on a failure, after 30
+        # then 60 seconds, so a short refusal from Central passes. Verbose, so a failed download
+        # shows wget's error; a cache hit downloads nothing and prints little.
+        env:
+          MVNW_VERBOSE: true
+        run: |
+          for wait in 30 60 0; do
+            if ./mvnw -B -v; then
+              exit 0
+            fi
+
+            if [ "$wait" -gt 0 ]; then
+              echo "Maven download failed: trying again in $wait seconds"
+              sleep "$wait"
+            fi
+          done
+
+          exit 1
 
       - name: Set the version
         run: >-
@@ -169,8 +185,24 @@ jobs:
           key: maven-wrapper-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
 
       - name: Get Maven
-        # On a cache miss the wrapper downloads Maven from Central: try again on a network failure.
-        run: for i in 1 2 3; do ./mvnw -B -v && exit 0; sleep 10; done; exit 1
+        # On a cache miss the wrapper downloads Maven from Central: try again on a failure, after 30
+        # then 60 seconds, so a short refusal from Central passes. Verbose, so a failed download
+        # shows wget's error; a cache hit downloads nothing and prints little.
+        env:
+          MVNW_VERBOSE: true
+        run: |
+          for wait in 30 60 0; do
+            if ./mvnw -B -v; then
+              exit 0
+            fi
+
+            if [ "$wait" -gt 0 ]; then
+              echo "Maven download failed: trying again in $wait seconds"
+              sleep "$wait"
+            fi
+          done
+
+          exit 1
 
       - name: Open the pull request to the next SNAPSHOT
         env:
