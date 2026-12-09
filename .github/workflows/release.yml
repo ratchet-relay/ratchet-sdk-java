@@ -91,20 +91,31 @@ jobs:
           key: maven-wrapper-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
 
       - name: Get Maven
-        # On a cache miss the wrapper downloads Maven from Central: try again on a failure, after 30
-        # then 60 seconds, so a short refusal from Central passes. Verbose, so a failed download
-        # shows wget's error; a cache hit downloads nothing and prints little.
+        # On a cache miss the wrapper downloads Maven from Central, which answers 429 when the
+        # runner's shared address has asked too often. The second try asks Google's copy of
+        # Central; the wrapper checks the zip against distributionSha256Sum either way. The wrapper
+        # keeps each source's download in its own folder, so the later steps keep the source that
+        # worked. Verbose, so a failed download shows the error; a cache hit downloads nothing.
         env:
           MVNW_VERBOSE: true
+          MIRROR: https://maven-central.storage-download.googleapis.com/maven2
         run: |
-          for wait in 30 60 0; do
-            if ./mvnw -B -v; then
-              exit 0
-            fi
+          for try in central:0 mirror:10 central:60; do
+            source=${try%%:*}
+            wait=${try#*:}
 
             if [ "$wait" -gt 0 ]; then
-              echo "Maven download failed: trying again in $wait seconds"
+              echo "Maven download failed: trying $source in $wait seconds"
               sleep "$wait"
+            fi
+
+            if [ "$source" = mirror ]; then
+              if MVNW_REPOURL=$MIRROR ./mvnw -B -v; then
+                echo "MVNW_REPOURL=$MIRROR" >> "$GITHUB_ENV"
+                exit 0
+              fi
+            elif ./mvnw -B -v; then
+              exit 0
             fi
           done
 
@@ -185,20 +196,31 @@ jobs:
           key: maven-wrapper-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
 
       - name: Get Maven
-        # On a cache miss the wrapper downloads Maven from Central: try again on a failure, after 30
-        # then 60 seconds, so a short refusal from Central passes. Verbose, so a failed download
-        # shows wget's error; a cache hit downloads nothing and prints little.
+        # On a cache miss the wrapper downloads Maven from Central, which answers 429 when the
+        # runner's shared address has asked too often. The second try asks Google's copy of
+        # Central; the wrapper checks the zip against distributionSha256Sum either way. The wrapper
+        # keeps each source's download in its own folder, so the later steps keep the source that
+        # worked. Verbose, so a failed download shows the error; a cache hit downloads nothing.
         env:
           MVNW_VERBOSE: true
+          MIRROR: https://maven-central.storage-download.googleapis.com/maven2
         run: |
-          for wait in 30 60 0; do
-            if ./mvnw -B -v; then
-              exit 0
-            fi
+          for try in central:0 mirror:10 central:60; do
+            source=${try%%:*}
+            wait=${try#*:}
 
             if [ "$wait" -gt 0 ]; then
-              echo "Maven download failed: trying again in $wait seconds"
+              echo "Maven download failed: trying $source in $wait seconds"
               sleep "$wait"
+            fi
+
+            if [ "$source" = mirror ]; then
+              if MVNW_REPOURL=$MIRROR ./mvnw -B -v; then
+                echo "MVNW_REPOURL=$MIRROR" >> "$GITHUB_ENV"
+                exit 0
+              fi
+            elif ./mvnw -B -v; then
+              exit 0
             fi
           done
 
