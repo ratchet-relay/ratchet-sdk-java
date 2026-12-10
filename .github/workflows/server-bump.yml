@@ -51,7 +51,13 @@ jobs:
 
           # A rewritten server history leaves the old ref with no common ancestor: compare fails.
           if compare=$(gh api "repos/ratchet-relay/ratchet-server/compare/$old...$new" 2>/dev/null); then
-            commits=$(jq -r '.commits[] | "- `\(.sha[0:7])` \(.commit.message | split("\n")[0])"' <<< "$compare")
+            # A "#65" in a server commit title would link to issue or pull request 65 of this
+            # repository: make it a link to the server's. /issues/N also finds a pull request.
+            commits=$(jq -r --arg url https://github.com/ratchet-relay/ratchet-server/issues '
+              .commits[]
+              | (.commit.message | split("\n")[0]
+                 | gsub("(?<![A-Za-z0-9])#(?<n>[0-9]+)"; "[\(.n)](\($url)/\(.n))")) as $title
+              | "- `\(.sha[0:7])` \($title)"' <<< "$compare")
             if jq -e '.files[]? | select(.filename == "CLIENT-CHANGES.md")' <<< "$compare" > /dev/null; then
               changes='**`CLIENT-CHANGES.md` changed**: read the new entries before merging.'
             else
