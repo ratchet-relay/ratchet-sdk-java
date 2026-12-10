@@ -50,7 +50,7 @@ public interface Subscription extends AutoCloseable {
      * @return the batch, or empty when none came in time
      * @throws com.ratchetrelay.client.exception.SubscriptionEndedException as {@link #take()}
      */
-    Optional<Batch> take(Duration timeout);
+    Optional<Batch> poll(Duration timeout);
 
     /**
      * Moves the subscription: the next batch starts at the position. Batches taken or buffered before

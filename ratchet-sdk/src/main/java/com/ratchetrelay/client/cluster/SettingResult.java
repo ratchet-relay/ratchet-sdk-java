@@ -24,7 +24,7 @@ public final class SettingResult {
      *
      * @return {@code true} when every node must be restarted to use the value
      */
-    public boolean restartRequired() {
+    public boolean isRestartRequired() {
         return restartRequired;
     }
 

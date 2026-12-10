@@ -136,9 +136,9 @@ class PrimaryNodeTest {
                         });
                 RatchetClient client = client(a, b).build()) {
             // Thrown as before: the SDK does not try again by itself.
-            assertNoLeader(() -> client.admin().topics().drop("t"));
+            assertNoLeader(() -> client.admin().topics().delete("t"));
             // The retry goes to the next node.
-            client.admin().topics().drop("t");
+            client.admin().topics().delete("t");
             client.close();
             a.done.get(5, TimeUnit.SECONDS);
             b.done.get(5, TimeUnit.SECONDS);
@@ -162,9 +162,9 @@ class PrimaryNodeTest {
                             untilClosed(p);
                         });
                 RatchetClient client = client(a, b).build()) {
-            assertNoLeader(() -> client.admin().topics().drop("t"));
-            assertNoLeader(() -> client.admin().topics().drop("t"));
-            client.admin().topics().drop("t");
+            assertNoLeader(() -> client.admin().topics().delete("t"));
+            assertNoLeader(() -> client.admin().topics().delete("t"));
+            client.admin().topics().delete("t");
             client.close();
             a.done.get(5, TimeUnit.SECONDS);
             b.done.get(5, TimeUnit.SECONDS);
@@ -181,8 +181,8 @@ class PrimaryNodeTest {
                             untilClosed(p);
                         });
                 RatchetClient client = client(a).build()) {
-            assertNoLeader(() -> client.admin().topics().drop("t"));
-            client.admin().topics().drop("t");
+            assertNoLeader(() -> client.admin().topics().delete("t"));
+            client.admin().topics().delete("t");
             client.close();
             a.done.get(5, TimeUnit.SECONDS);
         }
@@ -232,7 +232,8 @@ class PrimaryNodeTest {
 
     @Test
     void aBeginRefusedWithNoLeaderByThePrimaryIsSentToTheNextNode() throws Exception {
-        Message m = Message.of(MessageId.from("m", "1"), "hello".getBytes(StandardCharsets.UTF_8));
+        Message m =
+                Message.of(MessageId.fromParts("m", "1"), "hello".getBytes(StandardCharsets.UTF_8));
 
         try (FakeServer b =
                         server(p -> {

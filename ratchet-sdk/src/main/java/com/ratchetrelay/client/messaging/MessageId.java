@@ -13,13 +13,13 @@ import java.util.UUID;
  * already stored is not stored again. The caller chooses it, so a message sent again after a failure
  * keeps its id. Never all zeros.
  *
- * <p>{@link #random()} makes a new id. {@link #from(String...)} makes a stable id from the parts
+ * <p>{@link #random()} makes a new id. {@link #fromParts(String...)} makes a stable id from the parts
  * that identify the message in the application (an order number and an event name, for example), so
  * that a process that starts again sends the same id for the same event.
  */
 public final class MessageId {
 
-    /** The tag hashed before the parts of {@link #from(String...)}: version 1 of the algorithm. */
+    /** The tag hashed before the parts of {@link #fromParts(String...)}: version 1 of the algorithm. */
     private static final byte[] FROM_TAG = "ratchet.message-id.v1".getBytes(StandardCharsets.UTF_8);
 
     private static final int BYTES = 16;
@@ -91,11 +91,11 @@ public final class MessageId {
      * @throws IllegalArgumentException when there is no part
      * @throws NullPointerException     when a part is null
      */
-    public static MessageId from(String... parts) {
+    public static MessageId fromParts(String... parts) {
         Objects.requireNonNull(parts, "parts");
 
         if (parts.length == 0) {
-            throw new IllegalArgumentException("MessageId.from needs at least one part");
+            throw new IllegalArgumentException("MessageId.fromParts needs at least one part");
         }
 
         MessageDigest sha;

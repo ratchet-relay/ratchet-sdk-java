@@ -113,7 +113,7 @@ class MessagingTest {
     }
 
     private static Message message(String text) {
-        return Message.of(MessageId.from(text), text.getBytes(StandardCharsets.UTF_8));
+        return Message.of(MessageId.fromParts(text), text.getBytes(StandardCharsets.UTF_8));
     }
 
     private static void begin(FakeServer.Peer p, String topic) throws IOException {
@@ -282,14 +282,14 @@ class MessagingTest {
                                 });
                 RatchetClient client = client(server).build();
                 Session session = client.openSession()) {
-            assertFalse(session.inTransaction());
+            assertFalse(session.isInTransaction());
             session.begin();
-            assertTrue(session.inTransaction());
+            assertTrue(session.isInTransaction());
             assertEquals(
                     Arrays.asList(PublishResult.PUBLISHED, PublishResult.DUPLICATE),
                     session.publish("orders", Arrays.asList(a, a)));
             session.commit();
-            assertFalse(session.inTransaction());
+            assertFalse(session.isInTransaction());
             session.close();
             client.close();
             server.done.get(5, TimeUnit.SECONDS);
@@ -348,7 +348,7 @@ class MessagingTest {
                 session.begin();
                 session.publish("orders", message("2"));
                 session.rollback();
-                assertFalse(session.inTransaction());
+                assertFalse(session.isInTransaction());
                 assertTrue(sessionDone.await(5, TimeUnit.SECONDS));
             }
 
@@ -383,7 +383,7 @@ class MessagingTest {
                             TransactionLostException.class,
                             () -> session.publish("orders", message("a")));
             assertTrue(e.isRetryable());
-            assertFalse(session.inTransaction());
+            assertFalse(session.isInTransaction());
             assertThrows(IllegalStateException.class, session::commit);
             client.close();
             server.done.get(5, TimeUnit.SECONDS);
@@ -421,12 +421,12 @@ class MessagingTest {
                             TransactionLostException.class,
                             () -> session.publish("orders", message("a")));
             assertTrue(e.getMessage().contains("transaction timeout"), e.getMessage());
-            assertFalse(session.inTransaction());
+            assertFalse(session.isInTransaction());
 
             session.begin();
             session.publish("orders", message("a"));
             assertThrows(TransactionLostException.class, session::commit);
-            assertFalse(session.inTransaction());
+            assertFalse(session.isInTransaction());
             session.close();
             client.close();
             server.done.get(5, TimeUnit.SECONDS);
@@ -462,7 +462,7 @@ class MessagingTest {
             assertEquals(0x80000007L, e.code());
             assertEquals("field 3: wrong wire type", e.text());
             assertFalse(e.isRetryable());
-            assertFalse(session.inTransaction());
+            assertFalse(session.isInTransaction());
             session.close();
             client.close();
             server.done.get(5, TimeUnit.SECONDS);
@@ -499,14 +499,14 @@ class MessagingTest {
                     assertThrows(
                             ServerException.class, () -> session.publish("audit", message("b")));
             assertEquals(ErrorCode.TXN_GROUPS, e.errorCode());
-            assertFalse(session.inTransaction());
+            assertFalse(session.isInTransaction());
 
             session.begin();
             ServerException unknown =
                     assertThrows(
                             ServerException.class, () -> session.publish("gone", message("c")));
             assertEquals(ErrorCode.UNKNOWN_TOPIC, unknown.errorCode());
-            assertFalse(session.inTransaction());
+            assertFalse(session.isInTransaction());
             session.close();
             client.close();
             server.done.get(5, TimeUnit.SECONDS);
@@ -531,7 +531,7 @@ class MessagingTest {
             session.publish("orders", message("a"));
             ConnectionException e = assertThrows(ConnectionException.class, session::commit);
             assertTrue(e.getMessage().contains("outcome is unknown"), e.getMessage());
-            assertFalse(session.inTransaction());
+            assertFalse(session.isInTransaction());
             client.close();
             server.done.get(5, TimeUnit.SECONDS);
         }
@@ -555,7 +555,7 @@ class MessagingTest {
                             TransactionLostException.class,
                             () -> session.publish("orders", message("a")));
             assertTrue(e.getCause() instanceof ConnectionException);
-            assertFalse(session.inTransaction());
+            assertFalse(session.isInTransaction());
             client.close();
             server.done.get(5, TimeUnit.SECONDS);
         }
@@ -584,7 +584,7 @@ class MessagingTest {
             ServerException e = assertThrows(ServerException.class, session::commit);
             assertEquals(ErrorCode.BUSY, e.errorCode());
             assertTrue(e.isRetryable());
-            assertFalse(session.inTransaction());
+            assertFalse(session.isInTransaction());
             session.close();
             client.close();
             server.done.get(5, TimeUnit.SECONDS);
@@ -629,7 +629,7 @@ class MessagingTest {
                 session.begin();
                 session.publish("orders", message("a"));
                 id = session.prepare();
-                assertFalse(session.inTransaction());
+                assertFalse(session.isInTransaction());
             }
 
             assertEquals("020000800807060504030201", id.toString());
@@ -681,7 +681,7 @@ class MessagingTest {
             session.begin();
             assertThrows(IllegalStateException.class, session::begin);
             assertThrows(IllegalStateException.class, session::prepare, "nothing published yet");
-            assertTrue(session.inTransaction());
+            assertTrue(session.isInTransaction());
             assertEquals(0, session.publish("orders", new ArrayList<Message>()).size());
             assertThrows(
                     IllegalArgumentException.class,
@@ -692,10 +692,10 @@ class MessagingTest {
                                             MessageId.random(),
                                             new byte[(int) HELLO.maxMessageBytes() + 1])));
             assertTrue(
-                    session.inTransaction(),
+                    session.isInTransaction(),
                     "a message refused before it was sent changes nothing");
             session.commit(); // nothing published: no request, so no session connection either
-            assertFalse(session.inTransaction());
+            assertFalse(session.isInTransaction());
             session.close();
             client.close();
             server.done.get(5, TimeUnit.SECONDS);
@@ -763,7 +763,7 @@ class MessagingTest {
                             TransactionLostException.class,
                             () -> session.publish("orders", message("a")));
             assertTrue(e.getMessage().contains("no reply"), e.getMessage());
-            assertFalse(session.inTransaction());
+            assertFalse(session.isInTransaction());
             release.countDown();
             client.close();
             server.done.get(5, TimeUnit.SECONDS);

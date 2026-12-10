@@ -8,7 +8,7 @@ public enum AclAction {
     PUBLISH,
     /** Subscribe and sample. */
     CONSUME,
-    /** Create, alter and drop topics, and change ACL rules. */
+    /** Create, update and delete topics, and change ACL rules. */
     ADMIN,
     /** Read health and the node list. */
     MONITOR

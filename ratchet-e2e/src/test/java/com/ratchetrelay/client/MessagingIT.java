@@ -86,7 +86,7 @@ class MessagingIT {
     }
 
     private static Message message(String text) {
-        return Message.of(MessageId.from(text), text.getBytes(StandardCharsets.UTF_8));
+        return Message.of(MessageId.fromParts(text), text.getBytes(StandardCharsets.UTF_8));
     }
 
     /** Waits for a count that a publish with no reply will reach. */
@@ -115,7 +115,7 @@ class MessagingIT {
                     session.publish(t, Arrays.asList(message("c1"), message("c2"), message("c1"))));
             assertEquals(0L, count(t), "nothing is visible before the commit");
             session.commit();
-            assertFalse(session.inTransaction());
+            assertFalse(session.isInTransaction());
         }
 
         assertEquals(2L, count(t));
@@ -147,7 +147,7 @@ class MessagingIT {
         session.begin();
         session.publish(t, message("x1"));
         session.rollback();
-        assertFalse(session.inTransaction());
+        assertFalse(session.isInTransaction());
         session.begin();
         session.publish(t, message("x2"));
         session.close();
@@ -175,7 +175,7 @@ class MessagingIT {
             session.begin();
             session.publish(t, Arrays.asList(message("p1"), message("p2")));
             id = session.prepare();
-            assertFalse(session.inTransaction());
+            assertFalse(session.isInTransaction());
         }
 
         assertEquals(24, id.toString().length());
@@ -221,7 +221,7 @@ class MessagingIT {
             TransactionLostException e =
                     assertThrows(TransactionLostException.class, session::commit);
             assertTrue(e.isRetryable());
-            assertFalse(session.inTransaction());
+            assertFalse(session.isInTransaction());
 
             // The same session and connection go on.
             session.begin();
@@ -239,7 +239,7 @@ class MessagingIT {
                 .topics()
                 .create(
                         "sdk-msg-other-group",
-                        TopicOptions.builder().createGroup("sdk-msg-g2").build());
+                        TopicOptions.builder().newGroup("sdk-msg-g2").build());
 
         try (Session session = client.openSession()) {
             session.begin();
@@ -248,7 +248,7 @@ class MessagingIT {
                             ServerException.class,
                             () -> session.publish("sdk-msg.missing", message("u1")));
             assertEquals(ErrorCode.UNKNOWN_TOPIC, unknown.errorCode());
-            assertFalse(session.inTransaction());
+            assertFalse(session.isInTransaction());
 
             session.begin();
             session.publish(t, message("g1"));
@@ -258,7 +258,7 @@ class MessagingIT {
                             ServerException.class,
                             () -> session.publish("sdk-msg-other-group", message("g2")));
             assertEquals(ErrorCode.DENIED, e.errorCode());
-            assertFalse(session.inTransaction());
+            assertFalse(session.isInTransaction());
             assertThrows(IllegalStateException.class, session::commit);
         }
 
@@ -269,7 +269,7 @@ class MessagingIT {
     void aTransactionMayNotSpanDataGroups() {
         String a = topic("group-a");
         String b = "sdk-msg.group-b";
-        client.admin().topics().create(b, TopicOptions.builder().createGroup("sdk-msg-g3").build());
+        client.admin().topics().create(b, TopicOptions.builder().newGroup("sdk-msg-g3").build());
 
         try (Session session = client.openSession()) {
             session.begin();
@@ -277,7 +277,7 @@ class MessagingIT {
             ServerException e =
                     assertThrows(ServerException.class, () -> session.publish(b, message("gb")));
             assertEquals(ErrorCode.TXN_GROUPS, e.errorCode());
-            assertFalse(session.inTransaction());
+            assertFalse(session.isInTransaction());
 
             // A transaction on the other group alone works.
             session.begin();

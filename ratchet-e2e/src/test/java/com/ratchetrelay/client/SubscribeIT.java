@@ -93,7 +93,7 @@ class SubscribeIT {
         try (Session s = client.openSession()) {
             for (String t : texts) {
                 s.begin();
-                s.publish(topic, Message.of(MessageId.from(topic, t), text(t)));
+                s.publish(topic, Message.of(MessageId.fromParts(topic, t), text(t)));
                 s.commit();
             }
         }
@@ -104,7 +104,7 @@ class SubscribeIT {
         List<Delivery> out = new ArrayList<>();
 
         while (out.size() < n) {
-            Optional<Batch> b = sub.take(WAIT);
+            Optional<Batch> b = sub.poll(WAIT);
             assertTrue(b.isPresent(), "got " + out.size() + " of " + n + " messages");
             batches.add(b.get());
             out.addAll(b.get().deliveries());
@@ -153,8 +153,8 @@ class SubscribeIT {
             for (int i = 0; i < 3; i++) {
                 Delivery d = ds.get(i);
                 assertEquals(i + 1, d.sequence());
-                assertEquals(MessageId.from(t, values(ds).get(i)), d.messageId());
-                assertFalse(d.redelivered());
+                assertEquals(MessageId.fromParts(t, values(ds).get(i)), d.messageId());
+                assertFalse(d.isRedelivered());
                 assertTrue(d.isTransactionStart(), "each message is a transaction of its own");
                 assertTrue(d.isTransactionEnd(), "each message is a transaction of its own");
                 assertEquals(0, d.schemaVersion());
@@ -190,13 +190,13 @@ class SubscribeIT {
 
         try (Subscription sub = client.subscribe(t, "billing")) {
             List<Delivery> ds = take(sub, 2);
-            assertFalse(ds.get(0).redelivered());
+            assertFalse(ds.get(0).isRedelivered());
         }
 
         try (Subscription sub = client.subscribe(t, "billing")) {
             List<Delivery> ds = take(sub, 2);
             assertEquals(Arrays.asList("a", "b"), values(ds));
-            assertTrue(ds.get(0).redelivered(), "sent before by this node");
+            assertTrue(ds.get(0).isRedelivered(), "sent before by this node");
         }
     }
 
@@ -235,7 +235,7 @@ class SubscribeIT {
             assertEquals(Arrays.asList("d", "e"), values(take(sub, 2)));
 
             sub.seek(SeekPosition.latest());
-            assertEquals(Optional.empty(), sub.take(Duration.ofMillis(500)));
+            assertEquals(Optional.empty(), sub.poll(Duration.ofMillis(500)));
             publish(t, "f");
             List<Delivery> f = take(sub, 1);
             assertEquals(Arrays.asList("f"), values(f));
@@ -274,7 +274,7 @@ class SubscribeIT {
             take(active, 2);
 
             try (Subscription standby = client.subscribe(t, "billing")) {
-                assertEquals(Optional.empty(), standby.take(Duration.ofMillis(500)));
+                assertEquals(Optional.empty(), standby.poll(Duration.ofMillis(500)));
                 ServerException e =
                         assertThrows(
                                 ServerException.class, () -> standby.seek(SeekPosition.earliest()));
@@ -293,13 +293,13 @@ class SubscribeIT {
 
         try (Subscription sub = client.subscribe(t, "billing")) {
             take(sub, 1);
-            client.admin().topics().drop(t);
+            client.admin().topics().delete(t);
             long deadline = System.nanoTime() + WAIT.toNanos();
             SubscriptionEndedException e = null;
 
             while (e == null && System.nanoTime() < deadline) {
                 try {
-                    sub.take(Duration.ofMillis(200));
+                    sub.poll(Duration.ofMillis(200));
                 } catch (SubscriptionEndedException ended) {
                     e = ended;
                 }
@@ -343,8 +343,8 @@ class SubscribeIT {
             s.publish(
                     t,
                     Arrays.asList(
-                            Message.of(MessageId.from("empty"), new byte[0]),
-                            Message.of(MessageId.from("big"), big)));
+                            Message.of(MessageId.fromParts("empty"), new byte[0]),
+                            Message.of(MessageId.fromParts("big"), big)));
             s.commit();
         }
 

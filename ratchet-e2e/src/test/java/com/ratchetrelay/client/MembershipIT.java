@@ -104,7 +104,7 @@ class MembershipIT {
 
             assertTrue(promoted.isVoting(), promoted.toString());
             assertFalse(promoted.isReadOnly(), promoted.toString());
-            assertEquals(4, client.cluster().listGroups().get(0).voters().size());
+            assertEquals(4, client.cluster().groups().list().get(0).voters().size());
 
             nodes.remove(n);
             assertEquals(null, row(nodes.list(), n), nodes.list().toString());
@@ -154,7 +154,7 @@ class MembershipIT {
             NodeAddress n = cluster.node(3).address();
             NodeInfo added = client.cluster().nodes().add(n, WaitFor.VOTER);
             assertTrue(added.isVoting(), added + "\n" + cluster.logs());
-            assertTrue(row(client.cluster().listNodes(), n).isVoting());
+            assertTrue(row(client.cluster().nodes().list(), n).isVoting());
 
             ServerException again =
                     assertThrows(ServerException.class, () -> client.cluster().nodes().add(n));
@@ -167,15 +167,15 @@ class MembershipIT {
         try (LocalCluster cluster = founded(3);
                 RatchetClient client = clientOf(cluster, cluster.node(2), Duration.ofSeconds(30))) {
             SettingResult min = client.cluster().settings().setMinVoters(2);
-            assertFalse(min.restartRequired());
+            assertFalse(min.isRestartRequired());
             SettingResult frame = client.cluster().settings().setMaxFrameBytes(1 << 20, WAIT);
-            assertTrue(frame.restartRequired());
+            assertTrue(frame.isRestartRequired());
             SettingResult groups = client.cluster().settings().setMaxGroups(32);
-            assertFalse(groups.restartRequired());
+            assertFalse(groups.isRestartRequired());
             SettingResult appends = client.cluster().settings().setMaxInflightAppends(8);
-            assertFalse(appends.restartRequired());
+            assertFalse(appends.isRestartRequired());
 
-            ClusterSettings now = client.cluster().getSettings();
+            ClusterSettings now = client.cluster().settings().get();
             assertEquals(
                     ClusterSettings.builder()
                             .minVoters(2)
@@ -198,7 +198,7 @@ class MembershipIT {
         try (LocalCluster cluster = founded(3);
                 RatchetClient client = clientOf(cluster, cluster.node(0), Duration.ofSeconds(30))) {
             NodeAddress leader =
-                    client.cluster().listGroups().get(0).leader().orElseThrow().address();
+                    client.cluster().groups().list().get(0).leader().orElseThrow().address();
             NodeAddress follower = null;
 
             for (LocalRrd n : cluster.nodes()) {
@@ -259,7 +259,7 @@ class MembershipIT {
             NodeAddress leader;
 
             try (RatchetClient c = clientOf(cluster, cluster.node(0), Duration.ofSeconds(30))) {
-                leader = c.cluster().listGroups().get(0).leader().orElseThrow().address();
+                leader = c.cluster().groups().list().get(0).leader().orElseThrow().address();
             }
 
             LocalRrd follower = null;
@@ -324,12 +324,12 @@ class MembershipIT {
                                 NodeHoldsMemberListException.class,
                                 () -> c.cluster().nodes().add(joiner.address()));
                 assertEquals(joiner.address(), held.node());
-                assertEquals(3, c.cluster().listNodes().size());
+                assertEquals(3, c.cluster().nodes().list().size());
 
                 joiner.wipe();
                 NodeInfo added = c.cluster().nodes().add(joiner.address(), WaitFor.VOTER);
                 assertTrue(added.isVoting(), added + "\n" + joiner.log());
-                assertEquals(4, c.cluster().listNodes().size());
+                assertEquals(4, c.cluster().nodes().list().size());
             }
         }
     }

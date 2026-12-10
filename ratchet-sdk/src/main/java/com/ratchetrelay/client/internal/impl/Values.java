@@ -7,8 +7,7 @@ import com.ratchetrelay.client.admin.AclAction;
 import com.ratchetrelay.client.admin.AclChange;
 import com.ratchetrelay.client.admin.AclRule;
 import com.ratchetrelay.client.admin.AclTable;
-import com.ratchetrelay.client.admin.AlterImpact;
-import com.ratchetrelay.client.admin.DropImpact;
+import com.ratchetrelay.client.admin.DeleteImpact;
 import com.ratchetrelay.client.admin.ExtensionChange;
 import com.ratchetrelay.client.admin.ExtensionImpact;
 import com.ratchetrelay.client.admin.ExtensionReply;
@@ -17,6 +16,7 @@ import com.ratchetrelay.client.admin.SampledMessage;
 import com.ratchetrelay.client.admin.TopicChange;
 import com.ratchetrelay.client.admin.TopicInfo;
 import com.ratchetrelay.client.admin.TopicSetting;
+import com.ratchetrelay.client.admin.UpdateImpact;
 import com.ratchetrelay.client.cluster.ClusterHealth;
 import com.ratchetrelay.client.cluster.ClusterSettings;
 import com.ratchetrelay.client.cluster.DataGroupInfo;
@@ -80,10 +80,10 @@ public final class Values {
                 List<String> extensions);
     }
 
-    /** Makes a {@link DropImpact}. */
+    /** Makes a {@link DeleteImpact}. */
     @FunctionalInterface
-    public interface DropImpactFactory {
-        DropImpact create(
+    public interface DeleteImpactFactory {
+        DeleteImpact create(
                 long topicId,
                 int partitions,
                 long messageCount,
@@ -93,8 +93,8 @@ public final class Values {
                 long cursors,
                 long stagedTransactions,
                 long preparedTransactions,
-                String droppedGroup,
-                long droppedGroupBytes,
+                String deletedGroup,
+                long deletedGroupBytes,
                 boolean measured);
     }
 
@@ -134,10 +134,10 @@ public final class Values {
         long segmentBytes(TopicChange change);
     }
 
-    /** Makes an {@link AlterImpact}. */
+    /** Makes an {@link UpdateImpact}. */
     @FunctionalInterface
-    public interface AlterImpactFactory {
-        AlterImpact create(
+    public interface UpdateImpactFactory {
+        UpdateImpact create(
                 long topicId,
                 long settingsVersion,
                 Set<TopicSetting> changed,
@@ -344,13 +344,13 @@ public final class Values {
 
     private static final Slot<ServerLimitsFactory> SERVER_LIMITS = new Slot<>(ServerLimits.class);
     private static final Slot<TopicInfoFactory> TOPIC_INFO = new Slot<>(TopicInfo.class);
-    private static final Slot<DropImpactFactory> DROP_IMPACT = new Slot<>(DropImpact.class);
+    private static final Slot<DeleteImpactFactory> DELETE_IMPACT = new Slot<>(DeleteImpact.class);
     private static final Slot<AclRuleFactory> ACL_RULE = new Slot<>(AclRule.class);
     private static final Slot<AclTableFactory> ACL_TABLE = new Slot<>(AclTable.class);
     private static final Slot<AclChangeReader> ACL_CHANGE = new Slot<>(AclChange.class);
     private static final Slot<TransactionIdCodec> TRANSACTION_ID = new Slot<>(TransactionId.class);
     private static final Slot<TopicChangeReader> TOPIC_CHANGE = new Slot<>(TopicChange.class);
-    private static final Slot<AlterImpactFactory> ALTER_IMPACT = new Slot<>(AlterImpact.class);
+    private static final Slot<UpdateImpactFactory> UPDATE_IMPACT = new Slot<>(UpdateImpact.class);
     private static final Slot<ExtensionChangeReader> EXTENSION_CHANGE =
             new Slot<>(ExtensionChange.class);
     private static final Slot<ExtensionImpactFactory> EXTENSION_IMPACT =
@@ -397,9 +397,9 @@ public final class Values {
         TOPIC_INFO.register(factory);
     }
 
-    /** Called by {@link DropImpact} when its class is initialized. */
-    public static void registerDropImpact(DropImpactFactory factory) {
-        DROP_IMPACT.register(factory);
+    /** Called by {@link DeleteImpact} when its class is initialized. */
+    public static void registerDeleteImpact(DeleteImpactFactory factory) {
+        DELETE_IMPACT.register(factory);
     }
 
     /** Called by {@link AclRule} when its class is initialized. */
@@ -427,9 +427,9 @@ public final class Values {
         TOPIC_CHANGE.register(reader);
     }
 
-    /** Called by {@link AlterImpact} when its class is initialized. */
-    public static void registerAlterImpact(AlterImpactFactory factory) {
-        ALTER_IMPACT.register(factory);
+    /** Called by {@link UpdateImpact} when its class is initialized. */
+    public static void registerUpdateImpact(UpdateImpactFactory factory) {
+        UPDATE_IMPACT.register(factory);
     }
 
     /** Called by {@link ExtensionChange} when its class is initialized. */
@@ -533,8 +533,8 @@ public final class Values {
         return TOPIC_INFO.get();
     }
 
-    static DropImpactFactory dropImpact() {
-        return DROP_IMPACT.get();
+    static DeleteImpactFactory deleteImpact() {
+        return DELETE_IMPACT.get();
     }
 
     static AclRuleFactory aclRule() {
@@ -557,8 +557,8 @@ public final class Values {
         return TOPIC_CHANGE.get();
     }
 
-    static AlterImpactFactory alterImpact() {
-        return ALTER_IMPACT.get();
+    static UpdateImpactFactory updateImpact() {
+        return UPDATE_IMPACT.get();
     }
 
     static ExtensionChangeReader extensionChange() {

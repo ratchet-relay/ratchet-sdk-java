@@ -26,7 +26,7 @@ public interface Topics {
      *                                                           is taken, {@code DENIED} without
      *                                                           admin on the name
      * @throws com.ratchetrelay.client.exception.CreatedButNotReadException when the topic was created
-     *                                                                     but dropped before it
+     *                                                                     but deleted before it
      *                                                                     could be read back
      */
     TopicInfo create(String name, TopicOptions options);
@@ -60,26 +60,26 @@ public interface Topics {
     List<TopicInfo> list(String pattern);
 
     /**
-     * Drops a topic and its messages. A data group that loses its last topic goes with it.
+     * Deletes a topic and its messages. A data group that loses its last topic goes with it.
      *
      * @param name the topic name
-     * @return what the drop removed
+     * @return what the delete removed
      * @throws com.ratchetrelay.client.exception.ServerException with {@code UNKNOWN_TOPIC} when there is
      *                                                           no such topic
      */
-    DropImpact drop(String name);
+    DeleteImpact delete(String name);
 
     /**
-     * Reports what {@link #drop(String)} would remove, and changes nothing.
+     * Reports what {@link #delete(String)} would remove, and changes nothing.
      *
      * @param name the topic name
-     * @return what a drop would remove now
+     * @return what a delete would remove now
      */
-    DropImpact previewDrop(String name);
+    DeleteImpact previewDelete(String name);
 
     /**
      * Changes settings of a topic. A reduction (a shorter retention, a smaller max message or segment)
-     * is applied without a confirmation step; {@link #previewAlter(TopicChange)} shows what it would do.
+     * is applied without a confirmation step; {@link #previewUpdate(TopicChange)} shows what it would do.
      *
      * @param change the change, with at least one setting
      * @return what the change did
@@ -91,16 +91,16 @@ public interface Topics {
      *                                                           no such topic, {@code DENIED} without
      *                                                           admin on the name
      */
-    AlterImpact alter(TopicChange change);
+    UpdateImpact update(TopicChange change);
 
     /**
-     * Reports what {@link #alter(TopicChange)} would do, and changes nothing.
+     * Reports what {@link #update(TopicChange)} would do, and changes nothing.
      *
      * @param change the change, with at least one setting
      * @return what the change would do now
      * @throws IllegalArgumentException when the change sets nothing
      */
-    AlterImpact previewAlter(TopicChange change);
+    UpdateImpact previewUpdate(TopicChange change);
 
     /**
      * Enables or disables extensions on a topic.

@@ -138,7 +138,7 @@ class SubscribeTest {
                             1733400000000000L + s,
                             0,
                             0,
-                            MessageId.from("m", Long.toString(s)).toBytes(),
+                            MessageId.fromParts("m", Long.toString(s)).toBytes(),
                             Long.toString(s).getBytes(StandardCharsets.UTF_8)));
         }
 
@@ -175,7 +175,7 @@ class SubscribeTest {
     }
 
     private static void noBatch(Subscription s) {
-        assertEquals(Optional.empty(), s.take(Duration.ofMillis(200)));
+        assertEquals(Optional.empty(), s.poll(Duration.ofMillis(200)));
     }
 
     @Test
@@ -209,10 +209,10 @@ class SubscribeTest {
             Batch b = sub.take();
             assertEquals(Arrays.asList(1L, 2L), sequences(b));
             Delivery d = b.deliveries().get(0);
-            assertEquals(MessageId.from("m", "1"), d.messageId());
+            assertEquals(MessageId.fromParts("m", "1"), d.messageId());
             assertArrayEquals("1".getBytes(StandardCharsets.UTF_8), d.value());
             assertEquals(Instant.ofEpochSecond(1733400000L, 1000L), d.commitTime());
-            assertFalse(d.redelivered());
+            assertFalse(d.isRedelivered());
             b.ack();
             sub.close();
             client.close();
@@ -236,14 +236,14 @@ class SubscribeTest {
                                                             1,
                                                             BatchFrame.TXN_FIRST,
                                                             3,
-                                                            MessageId.from("a").toBytes(),
+                                                            MessageId.fromParts("a").toBytes(),
                                                             new byte[0]),
                                                     new BatchFrame.Entry(
                                                             8,
                                                             1,
                                                             BatchFrame.TXN_LAST,
                                                             0,
-                                                            MessageId.from("b").toBytes(),
+                                                            MessageId.fromParts("b").toBytes(),
                                                             new byte[0]));
                                     p.send(
                                             FrameType.BATCH,
@@ -259,8 +259,8 @@ class SubscribeTest {
             assertEquals(3, ds.get(0).schemaVersion());
             assertFalse(ds.get(1).isTransactionStart());
             assertTrue(ds.get(1).isTransactionEnd());
-            assertTrue(ds.get(0).redelivered(), "the batch flag marks every message");
-            assertTrue(ds.get(1).redelivered(), "the batch flag marks every message");
+            assertTrue(ds.get(0).isRedelivered(), "the batch flag marks every message");
+            assertTrue(ds.get(1).isRedelivered(), "the batch flag marks every message");
             sub.close();
             client.close();
             server.done.get(5, TimeUnit.SECONDS);
@@ -522,7 +522,7 @@ class SubscribeTest {
             assertTrue(synced.await(5, TimeUnit.SECONDS));
             Batch first = sub.take();
             assertEquals(Arrays.asList(1L, 2L), sequences(first));
-            assertTrue(first.deliveries().get(0).redelivered(), "the batch of the restart");
+            assertTrue(first.deliveries().get(0).isRedelivered(), "the batch of the restart");
             assertEquals(Arrays.asList(3L, 4L), sequences(sub.take()));
             noBatch(sub);
             sub.close();
@@ -595,7 +595,7 @@ class SubscribeTest {
             assertFalse(e.isRetryable());
             ServerException cause = assertInstanceOf(ServerException.class, e.getCause());
             assertEquals(ErrorCode.TOPIC_DELETED, cause.errorCode());
-            assertThrows(SubscriptionEndedException.class, () -> sub.take(Duration.ofMillis(10)));
+            assertThrows(SubscriptionEndedException.class, () -> sub.poll(Duration.ofMillis(10)));
             assertThrows(SubscriptionEndedException.class, () -> sub.seek(SeekPosition.earliest()));
             client.close();
             server.done.get(5, TimeUnit.SECONDS);
@@ -624,7 +624,7 @@ class SubscribeTest {
                 Subscription sub = client.subscribe("orders", "billing")) {
             Batch b = sub.take();
             assertEquals(Arrays.asList(1L), sequences(b));
-            assertTrue(b.deliveries().get(0).redelivered());
+            assertTrue(b.deliveries().get(0).isRedelivered());
             b.ack();
             sub.close();
             client.close();
@@ -661,7 +661,7 @@ class SubscribeTest {
             taken.countDown();
             Batch again = sub.take();
             assertEquals(Arrays.asList(1L, 2L), sequences(again));
-            assertTrue(again.deliveries().get(0).redelivered());
+            assertTrue(again.deliveries().get(0).isRedelivered());
             old.ack();
             again.ack();
             sub.close();
@@ -777,10 +777,10 @@ class SubscribeTest {
                 RatchetClient client = client(server).build();
                 Subscription sub = client.subscribe("orders", "billing")) {
             long start = System.nanoTime();
-            assertEquals(Optional.empty(), sub.take(Duration.ofMillis(150)));
+            assertEquals(Optional.empty(), sub.poll(Duration.ofMillis(150)));
             assertTrue(System.nanoTime() - start >= TimeUnit.MILLISECONDS.toNanos(150));
-            assertEquals(Optional.empty(), sub.take(Duration.ZERO));
-            assertEquals(Optional.empty(), sub.take(Duration.ofMillis(-1)));
+            assertEquals(Optional.empty(), sub.poll(Duration.ZERO));
+            assertEquals(Optional.empty(), sub.poll(Duration.ofMillis(-1)));
             sub.close();
             client.close();
             server.done.get(5, TimeUnit.SECONDS);

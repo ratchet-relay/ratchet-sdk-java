@@ -5,16 +5,16 @@ import com.ratchetrelay.client.internal.protocol.TopicAlter;
 import java.util.Objects;
 
 /**
- * A change of a topic's settings, applied by {@link Topics#alter(TopicChange)}. Built from a snapshot
+ * A change of a topic's settings, applied by {@link Topics#update(TopicChange)}. Built from a snapshot
  * of the topic; the server refuses it with {@link com.ratchetrelay.client.exception.StaleVersionException}
  * once the settings have changed since. A reduction (a shorter retention, a smaller max message or
- * segment) is applied without a confirmation step: use {@link Topics#previewAlter(TopicChange)} to see
+ * segment) is applied without a confirmation step: use {@link Topics#previewUpdate(TopicChange)} to see
  * what it would do first. Immutable: each method returns a new change.
  *
  * <pre>{@code
  * TopicChange change = TopicChange.from(admin.topics().get("orders").orElseThrow())
  *     .retention(Retention.of(Duration.ofDays(7)));
- * AlterImpact impact = admin.topics().alter(change);
+ * UpdateImpact impact = admin.topics().update(change);
  * }</pre>
  */
 public final class TopicChange {

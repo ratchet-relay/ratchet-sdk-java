@@ -52,7 +52,7 @@ class ClusterIT {
     }
 
     private static Optional<DataGroupInfo> group(String name) {
-        for (DataGroupInfo g : client.cluster().listGroups()) {
+        for (DataGroupInfo g : client.cluster().groups().list()) {
             if (g.name().equals(name)) {
                 return Optional.of(g);
             }
@@ -84,7 +84,7 @@ class ClusterIT {
 
     @Test
     void aStandaloneNodeLeadsTheGroupsItHosts() {
-        for (DataGroupInfo g : client.cluster().listGroups()) {
+        for (DataGroupInfo g : client.cluster().groups().list()) {
             if (!g.isHostedByAnsweringNode()) {
                 continue;
             }
@@ -106,7 +106,7 @@ class ClusterIT {
             assertTrue(g.tagFilters().isEmpty());
         }
 
-        assertTrue(client.cluster().listGroups().get(0).isHostedByAnsweringNode());
+        assertTrue(client.cluster().groups().list().get(0).isHostedByAnsweringNode());
     }
 
     @Test
@@ -114,20 +114,20 @@ class ClusterIT {
         Topics topics = client.admin().topics();
         topics.create(
                 "sdk-cluster-it.grouped",
-                TopicOptions.builder().createGroup("sdk-cluster-it-group").build());
+                TopicOptions.builder().newGroup("sdk-cluster-it-group").build());
 
         try {
             DataGroupInfo g = group("sdk-cluster-it-group").orElseThrow(AssertionError::new);
             assertEquals(1L, g.topicCount());
             assertFalse(g.isClusterGroup());
             assertFalse(g.isDefaultGroup());
-            List<DataGroupInfo> groups = client.cluster().listGroups();
+            List<DataGroupInfo> groups = client.cluster().groups().list();
 
             for (int i = 0; i < 2; i++) {
                 assertFalse(groups.get(i).name().equals("sdk-cluster-it-group"), groups.toString());
             }
         } finally {
-            topics.drop("sdk-cluster-it.grouped");
+            topics.delete("sdk-cluster-it.grouped");
         }
 
         assertEquals(Optional.empty(), group("sdk-cluster-it-group"));
@@ -135,21 +135,21 @@ class ClusterIT {
 
     @Test
     void theDefaultGroupCountsItsTopics() {
-        long before = client.cluster().listGroups().get(1).topicCount();
+        long before = client.cluster().groups().list().get(1).topicCount();
         client.admin().topics().create("sdk-cluster-it.plain", TopicOptions.defaults());
 
         try {
-            assertEquals(before + 1, client.cluster().listGroups().get(1).topicCount());
+            assertEquals(before + 1, client.cluster().groups().list().get(1).topicCount());
         } finally {
-            client.admin().topics().drop("sdk-cluster-it.plain");
+            client.admin().topics().delete("sdk-cluster-it.plain");
         }
 
-        assertEquals(before, client.cluster().listGroups().get(1).topicCount());
+        assertEquals(before, client.cluster().groups().list().get(1).topicCount());
     }
 
     @Test
     void aStandaloneNodeListsItself() {
-        List<NodeInfo> nodes = client.cluster().listNodes();
+        List<NodeInfo> nodes = client.cluster().nodes().list();
         assertEquals(1, nodes.size(), nodes.toString());
         NodeInfo self = nodes.get(0);
         assertTrue(self.isAnsweringNode());
@@ -160,7 +160,7 @@ class ClusterIT {
         assertEquals(Optional.of(Duration.ZERO), self.healthReportAge());
         assertEquals(nodes, client.cluster().nodes().list());
         // The same node as in the group list.
-        assertEquals(self.id(), client.cluster().listGroups().get(0).members().get(0).id());
+        assertEquals(self.id(), client.cluster().groups().list().get(0).members().get(0).id());
     }
 
     @Test
@@ -172,8 +172,8 @@ class ClusterIT {
 
     @Test
     void aNodeAnswersForItselfAtTheAddressItAdvertises() {
-        NodeInfo self = client.cluster().listNodes().get(0);
-        NodeHealth h = client.cluster().health(self.address());
+        NodeInfo self = client.cluster().nodes().list().get(0);
+        NodeHealth h = client.cluster().nodes().health(self.address());
         assertEquals(HealthState.OK, h.state());
         assertTrue(h.reasons().isEmpty());
         assertEquals(0L, h.unknownReasonBits());
@@ -182,7 +182,7 @@ class ClusterIT {
 
     @Test
     void aStandaloneNodeUsesTheDefaultSettings() {
-        ClusterSettings s = client.cluster().getSettings();
+        ClusterSettings s = client.cluster().settings().get();
         assertEquals(ClusterSettings.defaults(), s);
         assertEquals(s, client.cluster().settings().get());
     }

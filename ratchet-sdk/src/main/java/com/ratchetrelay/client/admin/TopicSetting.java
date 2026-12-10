@@ -1,7 +1,7 @@
 package com.ratchetrelay.client.admin;
 
 /**
- * A topic setting that {@link Topics#alter(TopicChange)} can change.
+ * A topic setting that {@link Topics#update(TopicChange)} can change.
  */
 public enum TopicSetting {
     /** How long messages are kept. */

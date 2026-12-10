@@ -63,7 +63,7 @@ public final class TopicInfo {
     }
 
     /**
-     * The id the cluster gave the topic. A topic made again after a drop gets a new id.
+     * The id the cluster gave the topic. A topic made again after a delete gets a new id.
      *
      * @return the id, 1 to 4294967295
      */
@@ -124,7 +124,7 @@ public final class TopicInfo {
      *
      * @return {@code true} when encrypted
      */
-    public boolean encrypted() {
+    public boolean isEncrypted() {
         return encrypted;
     }
 
@@ -158,7 +158,7 @@ public final class TopicInfo {
 
     /**
      * The data group that holds the topic: {@code default} for the default group, else the name it
-     * was made with ({@link TopicOptions.Builder#createGroup(String)}). Empty only in the rare case
+     * was made with ({@link TopicOptions.Builder#newGroup(String)}). Empty only in the rare case
      * where the answering node has no name for the group yet.
      *
      * @return the group name

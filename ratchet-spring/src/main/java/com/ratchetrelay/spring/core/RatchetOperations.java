@@ -14,7 +14,7 @@ import com.ratchetrelay.client.messaging.MessageId;
  * commits, or rolled back after it rolls back. The last is best effort: when the Ratchet commit fails
  * after the other transaction committed, the exception reaches the caller of that commit.
  *
- * <p>The message id is the server's idempotency key: give a stable one ({@code MessageId.from(...)}) to
+ * <p>The message id is the server's idempotency key: give a stable one ({@code MessageId.fromParts(...)}) to
  * make a repeat harmless; the methods without one use {@link MessageId#random()}.
  */
 public interface RatchetOperations {

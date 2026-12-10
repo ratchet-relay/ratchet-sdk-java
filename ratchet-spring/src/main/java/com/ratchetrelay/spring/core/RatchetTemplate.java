@@ -268,7 +268,7 @@ public class RatchetTemplate implements RatchetOperations {
     }
 
     private static void rollbackAfter(Session session, Throwable cause) {
-        if (!session.inTransaction()) {
+        if (!session.isInTransaction()) {
             return;
         }
 
@@ -324,7 +324,7 @@ public class RatchetTemplate implements RatchetOperations {
         protected void processResourceAfterCommit(RatchetResourceHolder resourceHolder) {
             Session session = resourceHolder.session();
 
-            if (!session.inTransaction()) {
+            if (!session.isInTransaction()) {
                 return;
             }
 
@@ -341,7 +341,7 @@ public class RatchetTemplate implements RatchetOperations {
             try {
                 Session session = holder.session();
 
-                if (session.inTransaction()) {
+                if (session.isInTransaction()) {
                     if (status == TransactionSynchronization.STATUS_COMMITTED
                             && !holder.isRollbackOnly()) {
                         // Another synchronization's afterCommit failed before this one ran.

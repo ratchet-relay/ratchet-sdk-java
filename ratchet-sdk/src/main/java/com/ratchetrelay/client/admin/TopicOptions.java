@@ -33,7 +33,7 @@ public final class TopicOptions {
     private final Retention retention;
     private final Encryption encryption;
     private final String group;
-    private final boolean createsGroup;
+    private final boolean newGroup;
     private final List<String> extensions;
 
     private TopicOptions(Builder b) {
@@ -43,7 +43,7 @@ public final class TopicOptions {
         this.retention = b.retention;
         this.encryption = b.encryption;
         this.group = b.group;
-        this.createsGroup = b.createsGroup;
+        this.newGroup = b.newGroup;
         this.extensions = Collections.unmodifiableList(new ArrayList<>(b.extensions));
     }
 
@@ -111,7 +111,7 @@ public final class TopicOptions {
     }
 
     /**
-     * The data group the topic joins, or makes when {@link #createsGroup()}.
+     * The data group the topic joins, or makes when {@link #isNewGroup()}.
      *
      * @return the group name, or empty for the default group
      */
@@ -122,10 +122,10 @@ public final class TopicOptions {
     /**
      * Tells whether the create makes the data group.
      *
-     * @return {@code true} when set with {@link Builder#createGroup(String)}
+     * @return {@code true} when set with {@link Builder#newGroup(String)}
      */
-    public boolean createsGroup() {
-        return createsGroup;
+    public boolean isNewGroup() {
+        return newGroup;
     }
 
     /**
@@ -151,8 +151,8 @@ public final class TopicOptions {
                 + encryption
                 + ", group="
                 + group
-                + ", createsGroup="
-                + createsGroup
+                + ", newGroup="
+                + newGroup
                 + ", extensions="
                 + extensions
                 + "}";
@@ -169,7 +169,7 @@ public final class TopicOptions {
         private Retention retention = Retention.serverDefault();
         private Encryption encryption = Encryption.SERVER_DEFAULT;
         private String group;
-        private boolean createsGroup;
+        private boolean newGroup;
         private List<String> extensions = Collections.emptyList();
 
         private Builder() {}
@@ -248,7 +248,7 @@ public final class TopicOptions {
          *
          * @param name the group name (the topic name rule)
          * @return this builder
-         * @throws IllegalStateException when {@link #createGroup(String)} was called
+         * @throws IllegalStateException when {@link #newGroup(String)} was called
          */
         public Builder group(String name) {
             setGroup(name, false);
@@ -263,7 +263,7 @@ public final class TopicOptions {
          * @return this builder
          * @throws IllegalStateException when {@link #group(String)} was called
          */
-        public Builder createGroup(String name) {
+        public Builder newGroup(String name) {
             setGroup(name, true);
             return this;
         }
@@ -271,13 +271,13 @@ public final class TopicOptions {
         private void setGroup(String name, boolean create) {
             Names.topicName("group name", name);
 
-            if (group != null && createsGroup != create) {
+            if (group != null && newGroup != create) {
                 throw new IllegalStateException(
-                        "set either group(name) or createGroup(name), not both");
+                        "set either group(name) or newGroup(name), not both");
             }
 
             this.group = name;
-            this.createsGroup = create;
+            this.newGroup = create;
         }
 
         /**

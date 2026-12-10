@@ -91,7 +91,7 @@ public interface ProtobufSchemas {
      * @param topic the topic
      * @return the version, or empty when there is none
      */
-    Optional<ProtobufSchema> show(String topic);
+    Optional<ProtobufSchema> get(String topic);
 
     /**
      * Reads one version.
@@ -100,7 +100,7 @@ public interface ProtobufSchemas {
      * @param version the version number, 1 or more
      * @return the version, or empty when there is no such version or it was purged
      */
-    Optional<ProtobufSchema> show(String topic, long version);
+    Optional<ProtobufSchema> get(String topic, long version);
 
     /**
      * Marks a version deprecated. Values valid under it are still accepted. Nothing happens when it

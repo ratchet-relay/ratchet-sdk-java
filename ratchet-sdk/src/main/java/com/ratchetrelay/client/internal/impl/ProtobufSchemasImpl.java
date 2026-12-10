@@ -107,12 +107,12 @@ final class ProtobufSchemasImpl implements ProtobufSchemas {
     }
 
     @Override
-    public Optional<ProtobufSchema> show(String topic) {
+    public Optional<ProtobufSchema> get(String topic) {
         return show(topic, 0L, "show");
     }
 
     @Override
-    public Optional<ProtobufSchema> show(String topic, long version) {
+    public Optional<ProtobufSchema> get(String topic, long version) {
         checkVersion(version);
         return show(topic, version, "show");
     }

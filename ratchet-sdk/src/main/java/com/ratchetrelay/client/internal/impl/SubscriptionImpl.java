@@ -179,7 +179,7 @@ final class SubscriptionImpl implements Subscription {
     }
 
     @Override
-    public Optional<Batch> take(Duration timeout) {
+    public Optional<Batch> poll(Duration timeout) {
         Objects.requireNonNull(timeout, "timeout");
         long left = timeout.isNegative() ? 0 : saturatedNanos(timeout);
         lock.lock();

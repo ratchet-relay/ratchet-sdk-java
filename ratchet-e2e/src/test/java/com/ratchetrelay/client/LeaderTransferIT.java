@@ -97,7 +97,7 @@ class LeaderTransferIT {
                 boolean defaultLed = false;
 
                 try {
-                    List<DataGroupInfo> groups = client.cluster().listGroups();
+                    List<DataGroupInfo> groups = client.cluster().groups().list();
                     last = groups.toString();
 
                     for (DataGroupInfo g : groups) {
@@ -162,7 +162,7 @@ class LeaderTransferIT {
     }
 
     private static DataGroupInfo group(RatchetClient client, String name) {
-        for (DataGroupInfo g : client.cluster().listGroups()) {
+        for (DataGroupInfo g : client.cluster().groups().list()) {
             if (g.name().equals(name)) {
                 return g;
             }

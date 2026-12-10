@@ -111,7 +111,7 @@ class ConsumeValuesTest {
         assertEquals(id, d.messageId());
         assertSame(value, d.value(), "not copied");
         assertEquals(2, d.schemaVersion());
-        assertTrue(d.redelivered());
+        assertTrue(d.isRedelivered());
         assertTrue(d.isTransactionStart());
         assertFalse(d.isTransactionEnd());
 

@@ -10,7 +10,7 @@ import com.ratchetrelay.client.admin.AclAction;
 import com.ratchetrelay.client.admin.AclChange;
 import com.ratchetrelay.client.admin.AclRule;
 import com.ratchetrelay.client.admin.AclTable;
-import com.ratchetrelay.client.admin.DropImpact;
+import com.ratchetrelay.client.admin.DeleteImpact;
 import com.ratchetrelay.client.admin.Retention;
 import com.ratchetrelay.client.admin.TopicInfo;
 import com.ratchetrelay.client.admin.TopicOptions;
@@ -167,7 +167,7 @@ class AdminTest {
                                     TopicOptions.builder()
                                             .partitions(3)
                                             .retention(Retention.of(Duration.ofDays(7)))
-                                            .createGroup("g1")
+                                            .newGroup("g1")
                                             .build());
             assertEquals("orders", t.name());
             assertEquals(3L, t.id());
@@ -359,7 +359,7 @@ class AdminTest {
             assertTrue(exists.getMessage().contains("create topic 't'"), exists.getMessage());
 
             ServerException noLeader =
-                    assertThrows(ServerException.class, () -> client.admin().topics().drop("t"));
+                    assertThrows(ServerException.class, () -> client.admin().topics().delete("t"));
             assertEquals(ErrorCode.NO_LEADER, noLeader.errorCode());
             assertTrue(noLeader.isRetryable());
 
@@ -405,13 +405,13 @@ class AdminTest {
                                                 ? leader.address()
                                                 : a)
                                 .build()) {
-            DropImpact d = client.admin().topics().drop("t");
+            DeleteImpact d = client.admin().topics().delete("t");
             assertEquals(3L, d.topicId());
-            assertEquals(Optional.of("g"), d.droppedGroup());
-            assertEquals(8192L, d.droppedGroupBytes());
-            assertTrue(d.measured());
-            DropImpact second = client.admin().topics().drop("t");
-            assertFalse(second.droppedGroup().isPresent());
+            assertEquals(Optional.of("g"), d.deletedGroup());
+            assertEquals(8192L, d.deletedGroupBytes());
+            assertTrue(d.isMeasured());
+            DeleteImpact second = client.admin().topics().delete("t");
+            assertFalse(second.deletedGroup().isPresent());
             leader.done.get(5, TimeUnit.SECONDS);
             primaryDone.countDown();
         }
@@ -432,14 +432,14 @@ class AdminTest {
                                             .encode());
                         });
                 RatchetClient client = client(server).build()) {
-            DropImpact d = client.admin().topics().drop("t");
-            assertFalse(d.measured());
+            DeleteImpact d = client.admin().topics().delete("t");
+            assertFalse(d.isMeasured());
             assertEquals(3L, d.topicId());
             assertEquals(2, d.partitions());
             assertEquals(1L, d.aclRules());
-            assertEquals(Optional.of("g"), d.droppedGroup());
+            assertEquals(Optional.of("g"), d.deletedGroup());
             assertEquals(0L, d.messageCount());
-            assertEquals(0L, d.droppedGroupBytes());
+            assertEquals(0L, d.deletedGroupBytes());
             assertTrue(d.toString().contains("measured=false"), d.toString());
             server.done.get(5, TimeUnit.SECONDS);
         }
@@ -474,9 +474,9 @@ class AdminTest {
                         });
                 RatchetClient client =
                         client(primary).requestTimeout(Duration.ofSeconds(2)).build()) {
-            DropImpact preview = client.admin().topics().previewDrop("t");
+            DeleteImpact preview = client.admin().topics().previewDelete("t");
             assertEquals(3L, preview.topicId());
-            DropImpact d = client.admin().topics().drop("t");
+            DeleteImpact d = client.admin().topics().delete("t");
             assertEquals(3L, d.topicId());
             primaryDone.countDown();
             primary.done.get(5, TimeUnit.SECONDS);
@@ -512,13 +512,13 @@ class AdminTest {
                         });
                 RatchetClient client =
                         client(primary).connectTimeout(Duration.ofSeconds(2)).build()) {
-            client.admin().topics().drop("t");
+            client.admin().topics().delete("t");
             leader.done.get(5, TimeUnit.SECONDS);
             leader.close();
             // Let the reader thread see the leader's close, so the client does not write to a dead
             // socket.
             Thread.sleep(300);
-            client.admin().topics().drop("t");
+            client.admin().topics().delete("t");
             primaryDone.countDown();
         }
     }
@@ -575,10 +575,10 @@ class AdminTest {
                         client(server).requestTimeout(Duration.ofMillis(300)).build()) {
             ConnectionException e =
                     assertThrows(
-                            ConnectionException.class, () -> client.admin().topics().drop("t"));
+                            ConnectionException.class, () -> client.admin().topics().delete("t"));
             assertTrue(e.getMessage().contains("outcome is unknown"), e.getMessage());
             // The late reply to the first drop must not answer the preview.
-            DropImpact preview = client.admin().topics().previewDrop("t");
+            DeleteImpact preview = client.admin().topics().previewDelete("t");
             assertEquals(3L, preview.topicId());
             server.done.get(5, TimeUnit.SECONDS);
         }
@@ -602,9 +602,9 @@ class AdminTest {
                 RatchetClient client = client(server).build()) {
             ConnectionException e =
                     assertThrows(
-                            ConnectionException.class, () -> client.admin().topics().drop("t"));
+                            ConnectionException.class, () -> client.admin().topics().delete("t"));
             assertTrue(e.isRetryable());
-            assertEquals(3L, client.admin().topics().drop("t").topicId());
+            assertEquals(3L, client.admin().topics().delete("t").topicId());
             server.done.get(5, TimeUnit.SECONDS);
         }
     }
@@ -622,7 +622,7 @@ class AdminTest {
                 RatchetClient client = client(server).build()) {
             ConnectionException e =
                     assertThrows(
-                            ConnectionException.class, () -> client.admin().topics().drop("t"));
+                            ConnectionException.class, () -> client.admin().topics().delete("t"));
             assertTrue(e.getMessage().contains("protocol error"), e.getMessage());
         }
     }

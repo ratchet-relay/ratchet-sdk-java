@@ -34,7 +34,7 @@ class DefaultRatchetSessionFactoryTest {
         session.close();
         assertThat(fake.calls).endsWith("rollback");
         Session again = factory.createSession();
-        assertThat(again.inTransaction()).isFalse();
+        assertThat(again.isInTransaction()).isFalse();
         again.begin();
     }
 
@@ -44,7 +44,7 @@ class DefaultRatchetSessionFactoryTest {
         session.close();
         session.close();
         assertThat(factory.idleCount()).isEqualTo(1);
-        assertThat(session.inTransaction()).isFalse();
+        assertThat(session.isInTransaction()).isFalse();
         assertThatThrownBy(session::begin)
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("closed");

@@ -30,7 +30,7 @@ public interface Settings {
 
     /**
      * Sets the largest frame between nodes, in bytes (65,536 to 8,388,608). Saved at once; each node
-     * uses it after its next restart ({@link SettingResult#restartRequired()}). Waits up to the
+     * uses it after its next restart ({@link SettingResult#isRestartRequired()}). Waits up to the
      * default wait.
      *
      * @param bytes the value

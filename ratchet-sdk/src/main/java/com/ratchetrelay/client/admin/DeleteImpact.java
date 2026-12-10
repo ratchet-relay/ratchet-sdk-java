@@ -5,15 +5,15 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * What a topic drop removed, or would remove for {@link Topics#previewDrop(String)}. The counts are
- * measured on the serving node just before the drop. A drop is served by the cluster leader; when it
- * does not run the topic's group, it cannot read the group's files, and {@link #measured()} is false:
- * then the topic id, partitions, ACL rules and dropped group are given, and the other counts are 0.
+ * What deleting a topic removed, or would remove for {@link Topics#previewDelete(String)}. The counts are
+ * measured on the serving node just before the delete. A delete is served by the cluster leader; when it
+ * does not run the topic's group, it cannot read the group's files, and {@link #isMeasured()} is false:
+ * then the topic id, partitions, ACL rules and deleted group are given, and the other counts are 0.
  */
-public final class DropImpact {
+public final class DeleteImpact {
 
     static {
-        Values.registerDropImpact(DropImpact::new);
+        Values.registerDeleteImpact(DeleteImpact::new);
     }
 
     private final long topicId;
@@ -25,11 +25,11 @@ public final class DropImpact {
     private final long cursors;
     private final long stagedTransactions;
     private final long preparedTransactions;
-    private final String droppedGroup;
-    private final long droppedGroupBytes;
+    private final String deletedGroup;
+    private final long deletedGroupBytes;
     private final boolean measured;
 
-    private DropImpact(
+    private DeleteImpact(
             long topicId,
             int partitions,
             long messageCount,
@@ -39,8 +39,8 @@ public final class DropImpact {
             long cursors,
             long stagedTransactions,
             long preparedTransactions,
-            String droppedGroup,
-            long droppedGroupBytes,
+            String deletedGroup,
+            long deletedGroupBytes,
             boolean measured) {
         this.topicId = topicId;
         this.partitions = partitions;
@@ -51,8 +51,8 @@ public final class DropImpact {
         this.cursors = cursors;
         this.stagedTransactions = stagedTransactions;
         this.preparedTransactions = preparedTransactions;
-        this.droppedGroup = droppedGroup;
-        this.droppedGroupBytes = droppedGroupBytes;
+        this.deletedGroup = deletedGroup;
+        this.deletedGroupBytes = deletedGroupBytes;
         this.measured = measured;
     }
 
@@ -75,7 +75,7 @@ public final class DropImpact {
     }
 
     /**
-     * The messages the topic held. 0, not measured, when {@link #measured()} is false.
+     * The messages the topic held. 0, not measured, when {@link #isMeasured()} is false.
      *
      * @return the count
      */
@@ -84,7 +84,7 @@ public final class DropImpact {
     }
 
     /**
-     * The size of the topic's files. 0, not measured, when {@link #measured()} is false.
+     * The size of the topic's files. 0, not measured, when {@link #isMeasured()} is false.
      *
      * @return the size in bytes
      */
@@ -93,7 +93,7 @@ public final class DropImpact {
     }
 
     /**
-     * The ACL rules whose topic pattern is exactly the topic name. The drop removes them; rules with
+     * The ACL rules whose topic pattern is exactly the topic name. The delete removes them; rules with
      * a pattern that ends in {@code *} stay.
      *
      * @return the count
@@ -104,7 +104,7 @@ public final class DropImpact {
 
     /**
      * The subscriptions of the topic that had an owner: a consumer holding the active role. 0, not
-     * measured, when {@link #measured()} is false.
+     * measured, when {@link #isMeasured()} is false.
      *
      * @return the count
      */
@@ -113,7 +113,7 @@ public final class DropImpact {
     }
 
     /**
-     * The subscription cursors of the topic. 0, not measured, when {@link #measured()} is false.
+     * The subscription cursors of the topic. 0, not measured, when {@link #isMeasured()} is false.
      *
      * @return the count
      */
@@ -123,7 +123,7 @@ public final class DropImpact {
 
     /**
      * The open transactions with messages staged for the topic. 0, not measured, when {@link
-     * #measured()} is false.
+     * #isMeasured()} is false.
      *
      * @return the count
      */
@@ -133,7 +133,7 @@ public final class DropImpact {
 
     /**
      * The prepared transactions that hold messages for the topic. 0, not measured, when {@link
-     * #measured()} is false.
+     * #isMeasured()} is false.
      *
      * @return the count
      */
@@ -146,30 +146,30 @@ public final class DropImpact {
      *
      * @return the group name, or empty when the group stays
      */
-    public Optional<String> droppedGroup() {
-        return droppedGroup.isEmpty() ? Optional.empty() : Optional.of(droppedGroup);
+    public Optional<String> deletedGroup() {
+        return deletedGroup.isEmpty() ? Optional.empty() : Optional.of(deletedGroup);
     }
 
     /**
-     * The size of all files of {@link #droppedGroup()} on the serving node. 0, not measured, when
-     * {@link #measured()} is false.
+     * The size of all files of {@link #deletedGroup()} on the serving node. 0, not measured, when
+     * {@link #isMeasured()} is false.
      *
      * @return the size in bytes, 0 when the group stays
      */
-    public long droppedGroupBytes() {
-        return droppedGroupBytes;
+    public long deletedGroupBytes() {
+        return deletedGroupBytes;
     }
 
     /**
      * Whether the serving node read the counts. False when it does not run the topic's group: then
      * {@link #messageCount()}, {@link #bytes()}, {@link #activeConsumers()}, {@link #cursors()},
      * {@link #stagedTransactions()}, {@link #preparedTransactions()} and {@link
-     * #droppedGroupBytes()} are 0, not measured. Always true for a preview, which the group's leader
+     * #deletedGroupBytes()} are 0, not measured. Always true for a preview, which the group's leader
      * answers.
      *
      * @return true when the counts were measured
      */
-    public boolean measured() {
+    public boolean isMeasured() {
         return measured;
     }
 
@@ -179,11 +179,11 @@ public final class DropImpact {
             return true;
         }
 
-        if (!(o instanceof DropImpact)) {
+        if (!(o instanceof DeleteImpact)) {
             return false;
         }
 
-        DropImpact other = (DropImpact) o;
+        DeleteImpact other = (DeleteImpact) o;
         return topicId == other.topicId
                 && partitions == other.partitions
                 && messageCount == other.messageCount
@@ -193,9 +193,9 @@ public final class DropImpact {
                 && cursors == other.cursors
                 && stagedTransactions == other.stagedTransactions
                 && preparedTransactions == other.preparedTransactions
-                && droppedGroupBytes == other.droppedGroupBytes
+                && deletedGroupBytes == other.deletedGroupBytes
                 && measured == other.measured
-                && droppedGroup.equals(other.droppedGroup);
+                && deletedGroup.equals(other.deletedGroup);
     }
 
     @Override
@@ -210,14 +210,14 @@ public final class DropImpact {
                 cursors,
                 stagedTransactions,
                 preparedTransactions,
-                droppedGroup,
-                droppedGroupBytes,
+                deletedGroup,
+                deletedGroupBytes,
                 measured);
     }
 
     @Override
     public String toString() {
-        return "DropImpact{topicId="
+        return "DeleteImpact{topicId="
                 + topicId
                 + ", partitions="
                 + partitions
@@ -235,10 +235,10 @@ public final class DropImpact {
                 + stagedTransactions
                 + ", preparedTransactions="
                 + preparedTransactions
-                + ", droppedGroup="
-                + droppedGroup
-                + ", droppedGroupBytes="
-                + droppedGroupBytes
+                + ", deletedGroup="
+                + deletedGroup
+                + ", deletedGroupBytes="
+                + deletedGroupBytes
                 + ", measured="
                 + measured
                 + "}";

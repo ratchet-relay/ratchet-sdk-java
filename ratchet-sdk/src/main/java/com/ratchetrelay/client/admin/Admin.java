@@ -7,7 +7,7 @@ package com.ratchetrelay.client.admin;
 public interface Admin {
 
     /**
-     * Topics: create, read, change, drop and sample.
+     * Topics: create, read, update, delete and sample.
      *
      * @return the topic calls
      */
