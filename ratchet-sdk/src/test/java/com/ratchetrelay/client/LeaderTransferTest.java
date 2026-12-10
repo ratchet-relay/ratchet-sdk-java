@@ -390,7 +390,7 @@ class LeaderTransferTest {
                             group(p, 2, 1, HOSTED);
                         });
                 RatchetClient client = client(node)) {
-            List<DataGroupInfo> groups = client.cluster().listGroups();
+            List<DataGroupInfo> groups = client.cluster().groups().list();
             assertTrue(groups.get(0).isLeaderTransferRunning());
             assertFalse(groups.get(1).isLeaderTransferRunning());
             assertTrue(groups.get(0).toString().contains("leaderTransferRunning=true"));

@@ -10,7 +10,7 @@ import com.ratchetrelay.client.admin.AclChange;
 import com.ratchetrelay.client.admin.AclRule;
 import com.ratchetrelay.client.admin.AclTable;
 import com.ratchetrelay.client.admin.Acls;
-import com.ratchetrelay.client.admin.DropImpact;
+import com.ratchetrelay.client.admin.DeleteImpact;
 import com.ratchetrelay.client.admin.Encryption;
 import com.ratchetrelay.client.admin.Retention;
 import com.ratchetrelay.client.admin.TopicInfo;
@@ -89,7 +89,7 @@ class AdminIT {
         assertTrue(t.id() > 0);
         assertEquals(2, t.partitions());
         assertEquals(Retention.of(Duration.ofDays(1)), t.retention());
-        assertFalse(t.encrypted());
+        assertFalse(t.isEncrypted());
         assertEquals(0L, t.messageCount());
         assertEquals(1L, t.settingsVersion());
         assertEquals("default", t.group());
@@ -117,23 +117,23 @@ class AdminIT {
                         () -> topics.create("sdk-it.orders", TopicOptions.defaults()));
         assertEquals(ErrorCode.TOPIC_EXISTS, exists.errorCode());
 
-        DropImpact preview = topics.previewDrop("sdk-it.orders");
+        DeleteImpact preview = topics.previewDelete("sdk-it.orders");
         assertEquals(t.id(), preview.topicId());
         assertEquals(2, preview.partitions());
-        assertTrue(preview.measured(), "one node runs every group");
+        assertTrue(preview.isMeasured(), "one node runs every group");
         assertTrue(topics.get("sdk-it.orders").isPresent(), "a preview changes nothing");
 
-        DropImpact dropped = topics.drop("sdk-it.orders");
+        DeleteImpact dropped = topics.delete("sdk-it.orders");
         assertEquals(t.id(), dropped.topicId());
-        assertTrue(dropped.measured(), "one node runs every group");
-        assertFalse(dropped.droppedGroup().isPresent());
+        assertTrue(dropped.isMeasured(), "one node runs every group");
+        assertFalse(dropped.deletedGroup().isPresent());
         assertFalse(topics.get("sdk-it.orders").isPresent());
         ServerException gone =
-                assertThrows(ServerException.class, () -> topics.drop("sdk-it.orders"));
+                assertThrows(ServerException.class, () -> topics.delete("sdk-it.orders"));
         assertEquals(ErrorCode.UNKNOWN_TOPIC, gone.errorCode());
 
-        topics.drop("sdk-it.audit");
-        topics.drop("sdk-it-other");
+        topics.delete("sdk-it.audit");
+        topics.delete("sdk-it-other");
     }
 
     @Test
@@ -141,8 +141,7 @@ class AdminIT {
         Topics topics = client.admin().topics();
         TopicInfo made =
                 topics.create(
-                        "sdk-it-grouped",
-                        TopicOptions.builder().createGroup("sdk-it-group").build());
+                        "sdk-it-grouped", TopicOptions.builder().newGroup("sdk-it-group").build());
         assertEquals("sdk-it-group", made.group());
         TopicInfo joined =
                 topics.create(
@@ -153,13 +152,13 @@ class AdminIT {
                 List.of(
                         topics.get("sdk-it-grouped").orElseThrow().group(),
                         topics.list("sdk-it-grouped2").get(0).group()));
-        assertFalse(topics.drop("sdk-it-grouped2").droppedGroup().isPresent());
+        assertFalse(topics.delete("sdk-it-grouped2").deletedGroup().isPresent());
 
-        DropImpact preview = topics.previewDrop("sdk-it-grouped");
-        assertEquals(Optional.of("sdk-it-group"), preview.droppedGroup());
-        DropImpact dropped = topics.drop("sdk-it-grouped");
-        assertEquals(Optional.of("sdk-it-group"), dropped.droppedGroup());
-        assertTrue(dropped.measured(), "one node runs every group");
+        DeleteImpact preview = topics.previewDelete("sdk-it-grouped");
+        assertEquals(Optional.of("sdk-it-group"), preview.deletedGroup());
+        DeleteImpact dropped = topics.delete("sdk-it-grouped");
+        assertEquals(Optional.of("sdk-it-group"), dropped.deletedGroup());
+        assertTrue(dropped.isMeasured(), "one node runs every group");
     }
 
     @Test

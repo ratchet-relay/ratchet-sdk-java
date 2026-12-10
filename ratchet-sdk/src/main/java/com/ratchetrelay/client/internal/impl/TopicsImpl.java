@@ -1,8 +1,7 @@
 package com.ratchetrelay.client.internal.impl;
 
 import com.ratchetrelay.client.NodeAddress;
-import com.ratchetrelay.client.admin.AlterImpact;
-import com.ratchetrelay.client.admin.DropImpact;
+import com.ratchetrelay.client.admin.DeleteImpact;
 import com.ratchetrelay.client.admin.Encryption;
 import com.ratchetrelay.client.admin.ExtensionChange;
 import com.ratchetrelay.client.admin.ExtensionImpact;
@@ -13,6 +12,7 @@ import com.ratchetrelay.client.admin.TopicInfo;
 import com.ratchetrelay.client.admin.TopicOptions;
 import com.ratchetrelay.client.admin.TopicSetting;
 import com.ratchetrelay.client.admin.Topics;
+import com.ratchetrelay.client.admin.UpdateImpact;
 import com.ratchetrelay.client.exception.ConnectionException;
 import com.ratchetrelay.client.exception.CreatedButNotReadException;
 import com.ratchetrelay.client.exception.ListChangedException;
@@ -73,7 +73,7 @@ final class TopicsImpl implements Topics {
                                         retentionMs(options.retention()),
                                         encryption(options.encryption()),
                                         options.group().orElse(""),
-                                        options.createsGroup(),
+                                        options.isNewGroup(),
                                         options.extensions()),
                         FrameType.TOPIC_CREATE_OK);
         long topicId = TopicCreate.decodeOkTopicId(reply.body());
@@ -122,16 +122,16 @@ final class TopicsImpl implements Topics {
     }
 
     @Override
-    public DropImpact drop(String name) {
-        return drop(name, false);
+    public DeleteImpact delete(String name) {
+        return delete(name, false);
     }
 
     @Override
-    public DropImpact previewDrop(String name) {
-        return drop(name, true);
+    public DeleteImpact previewDelete(String name) {
+        return delete(name, true);
     }
 
-    private DropImpact drop(String name, boolean dryRun) {
+    private DeleteImpact delete(String name, boolean dryRun) {
         Names.topicName("topic name", name);
         String what =
                 dryRun ? "preview the drop of topic '" + name + "'" : "drop topic '" + name + "'";
@@ -148,7 +148,7 @@ final class TopicsImpl implements Topics {
             throw protocolError(reply.node(), "answered " + what + " with dry run " + d.dryRun());
         }
 
-        return Values.dropImpact()
+        return Values.deleteImpact()
                 .create(
                         d.topicId(),
                         partitions(reply.node(), d.partitions()),
@@ -165,16 +165,16 @@ final class TopicsImpl implements Topics {
     }
 
     @Override
-    public AlterImpact alter(TopicChange change) {
-        return alter(change, false);
+    public UpdateImpact update(TopicChange change) {
+        return update(change, false);
     }
 
     @Override
-    public AlterImpact previewAlter(TopicChange change) {
-        return alter(change, true);
+    public UpdateImpact previewUpdate(TopicChange change) {
+        return update(change, true);
     }
 
-    private AlterImpact alter(TopicChange change, boolean dryRun) {
+    private UpdateImpact update(TopicChange change, boolean dryRun) {
         Objects.requireNonNull(change, "change");
         Values.TopicChangeReader c = Values.topicChange();
         String name = c.name(change);
@@ -222,7 +222,7 @@ final class TopicsImpl implements Topics {
                             + a.changed());
         }
 
-        return Values.alterImpact()
+        return Values.updateImpact()
                 .create(
                         a.topicId(),
                         a.settingsVersion(),

@@ -5,15 +5,15 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * What a settings change did, or would do for {@link Topics#previewAlter(TopicChange)}. Each setting
+ * What a settings change did, or would do for {@link Topics#previewUpdate(TopicChange)}. Each setting
  * has its value before and after; a setting the change leaves alone has the same value in both. A
  * change is served by the cluster leader; when it does not run the topic's group, it cannot read the
- * group's files, and {@link #measured()} is false: then the removed counts are 0.
+ * group's files, and {@link #isMeasured()} is false: then the removed counts are 0.
  */
-public final class AlterImpact {
+public final class UpdateImpact {
 
     static {
-        Values.registerAlterImpact(AlterImpact::new);
+        Values.registerUpdateImpact(UpdateImpact::new);
     }
 
     private final long topicId;
@@ -31,7 +31,7 @@ public final class AlterImpact {
     private final long removedMessages;
     private final boolean measured;
 
-    private AlterImpact(
+    private UpdateImpact(
             long topicId,
             long settingsVersion,
             Set<TopicSetting> changed,
@@ -155,7 +155,7 @@ public final class AlterImpact {
 
     /**
      * The segment files that a retention pass would remove under the new retention, measured on the
-     * serving node. 0 unless the retention is cut, and 0, not measured, when {@link #measured()} is
+     * serving node. 0 unless the retention is cut, and 0, not measured, when {@link #isMeasured()} is
      * false.
      *
      * @return the count
@@ -165,7 +165,7 @@ public final class AlterImpact {
     }
 
     /**
-     * The bytes of {@link #removedFiles()}. 0, not measured, when {@link #measured()} is false.
+     * The bytes of {@link #removedFiles()}. 0, not measured, when {@link #isMeasured()} is false.
      *
      * @return the size in bytes
      */
@@ -174,7 +174,7 @@ public final class AlterImpact {
     }
 
     /**
-     * The messages in {@link #removedFiles()}. 0, not measured, when {@link #measured()} is false.
+     * The messages in {@link #removedFiles()}. 0, not measured, when {@link #isMeasured()} is false.
      *
      * @return the count
      */
@@ -189,7 +189,7 @@ public final class AlterImpact {
      *
      * @return true when the removed counts were measured
      */
-    public boolean measured() {
+    public boolean isMeasured() {
         return measured;
     }
 
@@ -199,11 +199,11 @@ public final class AlterImpact {
             return true;
         }
 
-        if (!(o instanceof AlterImpact)) {
+        if (!(o instanceof UpdateImpact)) {
             return false;
         }
 
-        AlterImpact other = (AlterImpact) o;
+        UpdateImpact other = (UpdateImpact) o;
         return topicId == other.topicId
                 && settingsVersion == other.settingsVersion
                 && changed.equals(other.changed)
@@ -241,7 +241,7 @@ public final class AlterImpact {
 
     @Override
     public String toString() {
-        return "AlterImpact{topicId="
+        return "UpdateImpact{topicId="
                 + topicId
                 + ", settingsVersion="
                 + settingsVersion

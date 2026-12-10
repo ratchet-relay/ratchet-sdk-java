@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.ratchetrelay.client.admin.AlterImpact;
 import com.ratchetrelay.client.admin.ExtensionChange;
 import com.ratchetrelay.client.admin.ExtensionImpact;
 import com.ratchetrelay.client.admin.ExtensionReply;
@@ -15,6 +14,7 @@ import com.ratchetrelay.client.admin.SampledMessage;
 import com.ratchetrelay.client.admin.TopicChange;
 import com.ratchetrelay.client.admin.TopicInfo;
 import com.ratchetrelay.client.admin.TopicSetting;
+import com.ratchetrelay.client.admin.UpdateImpact;
 import com.ratchetrelay.client.exception.ConnectionException;
 import com.ratchetrelay.client.exception.ErrorCode;
 import com.ratchetrelay.client.exception.ExtensionCommandException;
@@ -208,7 +208,7 @@ class ExtensionAdminTest {
                     TopicChange.from(ORDERS)
                             .retention(Retention.of(Duration.ofHours(1)))
                             .segmentBytes(1L << 20);
-            AlterImpact impact = client.admin().topics().alter(change);
+            UpdateImpact impact = client.admin().topics().update(change);
             assertEquals(3L, impact.topicId());
             assertEquals(5L, impact.settingsVersion());
             assertEquals(
@@ -222,20 +222,20 @@ class ExtensionAdminTest {
             assertEquals(2L, impact.removedFiles());
             assertEquals(4096L, impact.removedBytes());
             assertEquals(77L, impact.removedMessages());
-            assertTrue(impact.measured());
+            assertTrue(impact.isMeasured());
 
-            AlterImpact preview =
+            UpdateImpact preview =
                     client.admin()
                             .topics()
-                            .previewAlter(TopicChange.from(ORDERS).retention(Retention.forever()));
+                            .previewUpdate(TopicChange.from(ORDERS).retention(Retention.forever()));
             assertTrue(preview.changed().isEmpty());
-            assertTrue(preview.measured());
+            assertTrue(preview.isMeasured());
 
-            assertThrows(StaleVersionException.class, () -> client.admin().topics().alter(change));
-            assertThrows(ConnectionException.class, () -> client.admin().topics().alter(change));
+            assertThrows(StaleVersionException.class, () -> client.admin().topics().update(change));
+            assertThrows(ConnectionException.class, () -> client.admin().topics().update(change));
             assertThrows(
                     IllegalArgumentException.class,
-                    () -> client.admin().topics().alter(TopicChange.from(ORDERS)));
+                    () -> client.admin().topics().update(TopicChange.from(ORDERS)));
         }
     }
 
@@ -269,13 +269,13 @@ class ExtensionAdminTest {
                                             .encode());
                         });
                 RatchetClient client = client(server)) {
-            AlterImpact impact =
+            UpdateImpact impact =
                     client.admin()
                             .topics()
-                            .alter(
+                            .update(
                                     TopicChange.from(ORDERS)
                                             .retention(Retention.of(Duration.ofHours(1))));
-            assertFalse(impact.measured());
+            assertFalse(impact.isMeasured());
             assertEquals(3L, impact.topicId());
             assertEquals(EnumSet.of(TopicSetting.RETENTION), impact.changed());
             assertEquals(Optional.of(Duration.ofHours(1)), impact.newRetention().duration());
@@ -588,12 +588,12 @@ class ExtensionAdminTest {
             assertEquals(SchemaState.RETIRED, versions.get(0).state());
             assertEquals(SchemaState.DEPRECATED, versions.get(1).state());
 
-            ProtobufSchema newest = pb.show("orders").orElseThrow(AssertionError::new);
+            ProtobufSchema newest = pb.get("orders").orElseThrow(AssertionError::new);
             assertEquals(3L, newest.version());
             assertEquals(SchemaState.DEPRECATED, newest.state());
             assertEquals("shop.v1.Order", newest.rootMessage());
             assertEquals(files, newest.files());
-            assertFalse(pb.show("orders", 9).isPresent());
+            assertFalse(pb.get("orders", 9).isPresent());
 
             pb.deprecate("orders", 3);
             ExtensionCommandException conflict =
@@ -610,10 +610,10 @@ class ExtensionAdminTest {
 
             // show of version 3 answered as version 3, then a list whose count does not match its
             // bytes.
-            assertTrue(pb.show("orders", 3).isPresent());
+            assertTrue(pb.get("orders", 3).isPresent());
             assertThrows(ConnectionException.class, () -> pb.list("orders"));
 
-            assertThrows(IllegalArgumentException.class, () -> pb.show("orders", 0));
+            assertThrows(IllegalArgumentException.class, () -> pb.get("orders", 0));
             assertThrows(
                     IllegalArgumentException.class, () -> pb.deprecate("orders", 0x100000000L));
             assertThrows(IllegalArgumentException.class, () -> pb.register("orders", "", files));

@@ -21,7 +21,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 /**
- * {@link MessageId}, {@link Message} and {@link TransactionId}. The {@link MessageId#from(String...)}
+ * {@link MessageId}, {@link Message} and {@link TransactionId}. The {@link MessageId#fromParts(String...)}
  * vectors come from a separate implementation of the algorithm (see {@code spec/message-id.md}).
  */
 class MessagingValuesTest {
@@ -108,7 +108,7 @@ class MessagingValuesTest {
         Set<String> ids = new HashSet<>();
 
         for (Vector v : vectors) {
-            MessageId id = MessageId.from(v.parts);
+            MessageId id = MessageId.fromParts(v.parts);
             assertEquals(v.id, id.toString(), String.join("|", v.parts));
             UUID u = id.toUuid();
             assertEquals(8, u.version());
@@ -121,12 +121,12 @@ class MessagingValuesTest {
 
     @Test
     void fromKeepsPartsApartAndChecksItsArguments() {
-        assertNotEquals(MessageId.from("ab", "c"), MessageId.from("a", "bc"));
-        assertNotEquals(MessageId.from(""), MessageId.from("", ""));
-        assertEquals(MessageId.from("order", "1"), MessageId.from("order", "1"));
-        assertThrows(IllegalArgumentException.class, () -> MessageId.from());
-        assertThrows(NullPointerException.class, () -> MessageId.from("a", null));
-        assertThrows(NullPointerException.class, () -> MessageId.from((String[]) null));
+        assertNotEquals(MessageId.fromParts("ab", "c"), MessageId.fromParts("a", "bc"));
+        assertNotEquals(MessageId.fromParts(""), MessageId.fromParts("", ""));
+        assertEquals(MessageId.fromParts("order", "1"), MessageId.fromParts("order", "1"));
+        assertThrows(IllegalArgumentException.class, () -> MessageId.fromParts());
+        assertThrows(NullPointerException.class, () -> MessageId.fromParts("a", null));
+        assertThrows(NullPointerException.class, () -> MessageId.fromParts((String[]) null));
     }
 
     @Test
@@ -167,7 +167,7 @@ class MessagingValuesTest {
     @Test
     void messageKeepsTheValueArray() {
         byte[] value = {1, 2, 3};
-        MessageId id = MessageId.from("m");
+        MessageId id = MessageId.fromParts("m");
         Message m = Message.of(id, value);
         assertSame(value, m.value());
         assertSame(id, m.id());

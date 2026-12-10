@@ -46,7 +46,7 @@ public final class FakeSubscription implements Subscription {
         return TestValues.delivery(
                 sequence,
                 Instant.ofEpochSecond(1_700_000_000L, sequence * 1000),
-                MessageId.from("fake", Long.toString(sequence)),
+                MessageId.fromParts("fake", Long.toString(sequence)),
                 value.getBytes(StandardCharsets.UTF_8),
                 0,
                 false,
@@ -96,7 +96,7 @@ public final class FakeSubscription implements Subscription {
     }
 
     @Override
-    public Optional<Batch> take(Duration timeout) {
+    public Optional<Batch> poll(Duration timeout) {
         try {
             Object next = queue.poll(timeout.toMillis(), TimeUnit.MILLISECONDS);
             return next == null ? Optional.empty() : Optional.of(answer(next));

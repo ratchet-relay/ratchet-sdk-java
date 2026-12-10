@@ -8,7 +8,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.ratchetrelay.client.admin.AclAction;
 import com.ratchetrelay.client.admin.AclChange;
-import com.ratchetrelay.client.admin.AlterImpact;
 import com.ratchetrelay.client.admin.ExtensionChange;
 import com.ratchetrelay.client.admin.ExtensionImpact;
 import com.ratchetrelay.client.admin.ExtensionReply;
@@ -18,6 +17,7 @@ import com.ratchetrelay.client.admin.TopicChange;
 import com.ratchetrelay.client.admin.TopicInfo;
 import com.ratchetrelay.client.admin.TopicOptions;
 import com.ratchetrelay.client.admin.TopicSetting;
+import com.ratchetrelay.client.admin.UpdateImpact;
 import com.ratchetrelay.client.exception.ErrorCode;
 import com.ratchetrelay.client.exception.ExtensionCommandException;
 import com.ratchetrelay.client.exception.RejectedException;
@@ -135,7 +135,7 @@ class ExtensionIT {
                         .retention(Retention.of(Duration.ofHours(1)))
                         .maxMessageBytes(t.maxMessageBytes() / 2);
 
-        AlterImpact preview = client.admin().topics().previewAlter(change);
+        UpdateImpact preview = client.admin().topics().previewUpdate(change);
         assertEquals(
                 EnumSet.of(TopicSetting.RETENTION, TopicSetting.MAX_MESSAGE_BYTES),
                 preview.changed());
@@ -143,12 +143,12 @@ class ExtensionIT {
         assertEquals(Optional.of(Duration.ofDays(1)), preview.oldRetention().duration());
         assertEquals(Optional.of(Duration.ofHours(1)), preview.newRetention().duration());
         assertEquals(t.settingsVersion(), preview.settingsVersion());
-        assertTrue(preview.measured(), "one node runs every group");
+        assertTrue(preview.isMeasured(), "one node runs every group");
         assertEquals(t, client.admin().topics().get(t.name()).get(), "a preview changes nothing");
 
-        AlterImpact done = client.admin().topics().alter(change);
+        UpdateImpact done = client.admin().topics().update(change);
         assertEquals(preview.changed(), done.changed());
-        assertTrue(done.measured(), "the retention cut was measured: one node runs every group");
+        assertTrue(done.isMeasured(), "the retention cut was measured: one node runs every group");
         TopicInfo after = client.admin().topics().get(t.name()).get();
         assertEquals(Optional.of(Duration.ofHours(1)), after.retention().duration());
         assertEquals(t.maxMessageBytes() / 2, after.maxMessageBytes());
@@ -156,12 +156,12 @@ class ExtensionIT {
         assertTrue(after.settingsVersion() > t.settingsVersion());
 
         // The same change again was built from the old snapshot.
-        assertThrows(StaleVersionException.class, () -> client.admin().topics().alter(change));
+        assertThrows(StaleVersionException.class, () -> client.admin().topics().update(change));
 
-        AlterImpact forever =
+        UpdateImpact forever =
                 client.admin()
                         .topics()
-                        .alter(TopicChange.from(after).retention(Retention.forever()));
+                        .update(TopicChange.from(after).retention(Retention.forever()));
         assertTrue(forever.newRetention().isForever());
         assertTrue(forever.reductions().isEmpty());
         assertTrue(client.admin().topics().get(t.name()).get().retention().isForever());
@@ -224,14 +224,14 @@ class ExtensionIT {
                 () -> client.admin().topics().changeExtensions(enable));
 
         assertEquals(Collections.<SchemaVersion>emptyList(), pb.list(name));
-        assertFalse(pb.show(name).isPresent());
+        assertFalse(pb.get(name).isPresent());
         RejectedException noSchema =
                 assertThrows(RejectedException.class, () -> publish(name, VALID));
         assertEquals("rr_protobuf", noSchema.extension());
 
         long v1 = pb.register(name, "shop.v1.Order", files());
         assertEquals(1L, v1);
-        ProtobufSchema shown = pb.show(name).get();
+        ProtobufSchema shown = pb.get(name).get();
         assertEquals(v1, shown.version());
         assertEquals(SchemaState.ACTIVE, shown.state());
         assertEquals("shop.v1.Order", shown.rootMessage());
@@ -262,7 +262,7 @@ class ExtensionIT {
         assertEquals(2, versions.size());
         assertEquals(SchemaState.DEPRECATED, versions.get(0).state());
         assertEquals(SchemaState.ACTIVE, versions.get(1).state());
-        assertEquals(v2, pb.show(name).get().version());
+        assertEquals(v2, pb.get(name).get().version());
 
         ExtensionCommandException notRetired =
                 assertThrows(ExtensionCommandException.class, () -> pb.purge(name, v1));
@@ -272,7 +272,7 @@ class ExtensionIT {
                 assertThrows(ExtensionCommandException.class, () -> pb.deprecate(name, v1));
         assertEquals(ProtobufSchemas.CODE_REFUSED, restore.code());
         pb.purge(name, v1);
-        assertFalse(pb.show(name, v1).isPresent());
+        assertFalse(pb.get(name, v1).isPresent());
         assertEquals(SchemaState.RETIRED, pb.list(name).get(0).state());
         ExtensionCommandException none =
                 assertThrows(ExtensionCommandException.class, () -> pb.retire(name, 99));

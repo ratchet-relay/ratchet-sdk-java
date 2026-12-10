@@ -101,7 +101,7 @@ class RatchetAutoConfigurationIT {
                     assertThat(context).hasNotFailed();
                     RatchetClient client = context.getBean(RatchetClient.class);
                     assertThat(((LazyRatchetClient) client).isConnected()).isTrue();
-                    assertThat(client.cluster().listNodes()).hasSize(1);
+                    assertThat(client.cluster().nodes().list()).hasSize(1);
                     assertThat(context.getBean(RatchetAdmin.class).describeTopics("boot-orders"))
                             .containsKey("boot-orders");
 
@@ -135,7 +135,7 @@ class RatchetAutoConfigurationIT {
 
                     rrd.restart();
                     Thread.sleep(1100);
-                    assertThat(client.cluster().listNodes()).hasSize(1);
+                    assertThat(client.cluster().nodes().list()).hasSize(1);
                     assertThat(((LazyRatchetClient) client).isConnected()).isTrue();
                     assertThat(context.getBean(RatchetHealthIndicator.class).health().getStatus())
                             .isEqualTo(Status.UP);
@@ -233,7 +233,7 @@ class RatchetAutoConfigurationIT {
                             context.getBean(RatchetListenersHealthIndicator.class);
                     assertThat(health.health().getStatus()).isEqualTo(Status.UP);
 
-                    client.admin().topics().drop("boot-events");
+                    client.admin().topics().delete("boot-events");
                     RatchetListenerContainer container =
                             context.getBean(RatchetListenerEndpointRegistry.class)
                                     .getListenerContainer("boot-events/app")

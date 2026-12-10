@@ -87,7 +87,7 @@ public class MessagingRatchetMessageConverter implements RatchetMessageConverter
                         .setHeader(RatchetHeaders.SEQUENCE, delivery.sequence())
                         .setHeader(RatchetHeaders.COMMIT_TIME, delivery.commitTime())
                         .setHeader(RatchetHeaders.SCHEMA_VERSION, delivery.schemaVersion())
-                        .setHeader(RatchetHeaders.REDELIVERED, delivery.redelivered())
+                        .setHeader(RatchetHeaders.REDELIVERED, delivery.isRedelivered())
                         .setHeader(RatchetHeaders.TRANSACTION_START, delivery.isTransactionStart())
                         .setHeader(RatchetHeaders.TRANSACTION_END, delivery.isTransactionEnd());
 

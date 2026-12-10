@@ -50,7 +50,7 @@ class AdminValuesTest {
         assertEquals(Retention.serverDefault(), d.retention());
         assertEquals(Encryption.SERVER_DEFAULT, d.encryption());
         assertFalse(d.group().isPresent());
-        assertFalse(d.createsGroup());
+        assertFalse(d.isNewGroup());
         assertTrue(d.extensions().isEmpty());
     }
 
@@ -68,7 +68,7 @@ class AdminValuesTest {
                         .build();
         assertEquals(4, o.partitions());
         assertEquals(Optional.of("g"), o.group());
-        assertFalse(o.createsGroup());
+        assertFalse(o.isNewGroup());
         assertEquals(Arrays.asList("rr_protobuf", "a"), o.extensions());
         assertThrows(UnsupportedOperationException.class, () -> o.extensions().clear());
 
@@ -83,13 +83,11 @@ class AdminValuesTest {
         assertThrows(
                 IllegalArgumentException.class,
                 () -> b.extensions("a", "b", "c", "d", "e", "f", "g", "h", "i"));
-        assertTrue(TopicOptions.builder().createGroup("g").build().createsGroup());
+        assertTrue(TopicOptions.builder().newGroup("g").build().isNewGroup());
         assertThrows(
-                IllegalStateException.class,
-                () -> TopicOptions.builder().group("g").createGroup("h"));
+                IllegalStateException.class, () -> TopicOptions.builder().group("g").newGroup("h"));
         assertThrows(
-                IllegalStateException.class,
-                () -> TopicOptions.builder().createGroup("g").group("h"));
+                IllegalStateException.class, () -> TopicOptions.builder().newGroup("g").group("h"));
     }
 
     @Test
@@ -128,18 +126,18 @@ class AdminValuesTest {
 
     @Test
     void impactsThatDifferOnlyInMeasuredAreNotEqual() {
-        DropImpact drop = TestValues.dropImpact(true);
-        assertEquals(drop, TestValues.dropImpact(true));
-        assertEquals(drop.hashCode(), TestValues.dropImpact(true).hashCode());
-        assertNotEquals(drop, TestValues.dropImpact(false));
-        assertNotEquals(drop.hashCode(), TestValues.dropImpact(false).hashCode());
+        DeleteImpact drop = TestValues.deleteImpact(true);
+        assertEquals(drop, TestValues.deleteImpact(true));
+        assertEquals(drop.hashCode(), TestValues.deleteImpact(true).hashCode());
+        assertNotEquals(drop, TestValues.deleteImpact(false));
+        assertNotEquals(drop.hashCode(), TestValues.deleteImpact(false).hashCode());
         assertTrue(drop.toString().contains("measured=true"), drop.toString());
 
-        AlterImpact alter = TestValues.alterImpact(true);
-        assertEquals(alter, TestValues.alterImpact(true));
-        assertEquals(alter.hashCode(), TestValues.alterImpact(true).hashCode());
-        assertNotEquals(alter, TestValues.alterImpact(false));
-        assertNotEquals(alter.hashCode(), TestValues.alterImpact(false).hashCode());
+        UpdateImpact alter = TestValues.updateImpact(true);
+        assertEquals(alter, TestValues.updateImpact(true));
+        assertEquals(alter.hashCode(), TestValues.updateImpact(true).hashCode());
+        assertNotEquals(alter, TestValues.updateImpact(false));
+        assertNotEquals(alter.hashCode(), TestValues.updateImpact(false).hashCode());
         assertTrue(alter.toString().contains("measured=true"), alter.toString());
     }
 

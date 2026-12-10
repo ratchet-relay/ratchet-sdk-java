@@ -58,8 +58,8 @@ final class CachedSession implements Session {
     }
 
     @Override
-    public boolean inTransaction() {
-        return !closed && target.inTransaction();
+    public boolean isInTransaction() {
+        return !closed && target.isInTransaction();
     }
 
     /** Rolls back an open transaction, then gives the session back to the factory. */
@@ -71,7 +71,7 @@ final class CachedSession implements Session {
 
         closed = true;
 
-        if (target.inTransaction()) {
+        if (target.isInTransaction()) {
             try {
                 target.rollback();
             } catch (RuntimeException e) {

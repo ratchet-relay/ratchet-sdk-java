@@ -712,7 +712,7 @@ class MembershipTest {
                         });
                 RatchetClient client = client(leader)) {
             SettingResult r = client.cluster().settings().setMinVoters(3);
-            assertFalse(r.restartRequired());
+            assertFalse(r.isRestartRequired());
             leader.done.get(5, TimeUnit.SECONDS);
         }
 
@@ -743,7 +743,7 @@ class MembershipTest {
                         });
                 RatchetClient client = client(leader)) {
             SettingResult r = client.cluster().settings().setMaxFrameBytes(1 << 20, WAIT);
-            assertTrue(r.restartRequired());
+            assertTrue(r.isRestartRequired());
             leader.done.get(5, TimeUnit.SECONDS);
         }
     }

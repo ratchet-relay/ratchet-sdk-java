@@ -160,7 +160,7 @@ class ClusterTest {
                             p.send(FrameType.GROUP_INFO, g1(expect(p, 2), 3, 2));
                         });
                 RatchetClient client = client(server)) {
-            List<DataGroupInfo> groups = client.cluster().listGroups();
+            List<DataGroupInfo> groups = client.cluster().groups().list();
             assertEquals(3, groups.size());
             assertThrows(UnsupportedOperationException.class, () -> groups.remove(0));
 
@@ -265,7 +265,8 @@ class ClusterTest {
                         });
                 RatchetClient client = client(server)) {
             ListChangedException e =
-                    assertThrows(ListChangedException.class, () -> client.cluster().listGroups());
+                    assertThrows(
+                            ListChangedException.class, () -> client.cluster().groups().list());
             assertTrue(e.isRetryable());
         }
     }
@@ -294,7 +295,7 @@ class ClusterTest {
                             p.send(FrameType.GROUP_INFO, defaults(expect(p, 1), 2));
                         });
                 RatchetClient client = client(server)) {
-            DataGroupInfo c = client.cluster().listGroups().get(0);
+            DataGroupInfo c = client.cluster().groups().list().get(0);
             assertEquals(Optional.empty(), c.leader());
             assertEquals(1, c.members().size());
         }
@@ -314,7 +315,7 @@ class ClusterTest {
                         });
                 RatchetClient client = client(server)) {
             ServerException e =
-                    assertThrows(ServerException.class, () -> client.cluster().listGroups());
+                    assertThrows(ServerException.class, () -> client.cluster().groups().list());
             assertEquals(ErrorCode.DENIED, e.errorCode());
         }
     }
@@ -328,7 +329,7 @@ class ClusterTest {
                         });
                 RatchetClient client = client(server)) {
             ConnectionException e =
-                    assertThrows(ConnectionException.class, () -> client.cluster().listGroups());
+                    assertThrows(ConnectionException.class, () -> client.cluster().groups().list());
             assertTrue(e.getMessage().contains("group count of 1"), e.getMessage());
         }
     }
@@ -341,7 +342,7 @@ class ClusterTest {
                             p.send(FrameType.GROUP_INFO, cluster(expect(p, 0), 258));
                         });
                 RatchetClient client = client(server)) {
-            assertThrows(ConnectionException.class, () -> client.cluster().listGroups());
+            assertThrows(ConnectionException.class, () -> client.cluster().groups().list());
         }
     }
 
@@ -355,7 +356,7 @@ class ClusterTest {
                         });
                 RatchetClient client = client(server)) {
             ConnectionException e =
-                    assertThrows(ConnectionException.class, () -> client.cluster().listGroups());
+                    assertThrows(ConnectionException.class, () -> client.cluster().groups().list());
             assertTrue(e.getMessage().contains("index 1 with index 2"), e.getMessage());
         }
     }
@@ -385,7 +386,7 @@ class ClusterTest {
                                             .encode());
                         });
                 RatchetClient client = client(server)) {
-            assertThrows(ConnectionException.class, () -> client.cluster().listGroups());
+            assertThrows(ConnectionException.class, () -> client.cluster().groups().list());
         }
     }
 
@@ -421,7 +422,7 @@ class ClusterTest {
                         });
                 RatchetClient client = client(server)) {
             ConnectionException e =
-                    assertThrows(ConnectionException.class, () -> client.cluster().listGroups());
+                    assertThrows(ConnectionException.class, () -> client.cluster().groups().list());
             assertTrue(e.getMessage().contains("port must be 1 to 65535"), e.getMessage());
         }
     }
@@ -463,7 +464,7 @@ class ClusterTest {
                                     nodes(expectType(p, FrameType.NODE_LIST), N1));
                         });
                 RatchetClient client = client(server)) {
-            List<NodeInfo> nodes = client.cluster().listNodes();
+            List<NodeInfo> nodes = client.cluster().nodes().list();
             assertEquals(3, nodes.size());
             assertThrows(UnsupportedOperationException.class, () -> nodes.remove(0));
 
@@ -560,7 +561,7 @@ class ClusterTest {
                                     nodes(expectType(p, FrameType.NODE_LIST)));
                         });
                 RatchetClient client = client(server)) {
-            ClusterSettings s = client.cluster().getSettings();
+            ClusterSettings s = client.cluster().settings().get();
             assertEquals(1048577L, s.maxFrameBytes());
             assertEquals(1024, s.maxInflightAppends());
             assertEquals(5, s.minVoters());
@@ -618,7 +619,7 @@ class ClusterTest {
                         });
                 RatchetClient client = client(server)) {
             ConnectionException e =
-                    assertThrows(ConnectionException.class, () -> client.cluster().listNodes());
+                    assertThrows(ConnectionException.class, () -> client.cluster().nodes().list());
             assertTrue(e.getMessage().contains("port must be 1 to 65535"), e.getMessage());
         }
     }
@@ -672,7 +673,8 @@ class ClusterTest {
                                     .encode());
                 },
                 client -> {
-                    NodeHealth h = client.cluster().health(NodeAddress.of("n2.example", 7444));
+                    NodeHealth h =
+                            client.cluster().nodes().health(NodeAddress.of("n2.example", 7444));
                     assertEquals(HealthState.UNHEALTHY, h.state());
                     assertEquals(EnumSet.of(HealthReason.EXTENSION_MISSING), h.reasons());
                     assertEquals(0x100L, h.unknownReasonBits());
@@ -701,6 +703,7 @@ class ClusterTest {
                                     ServerException.class,
                                     () ->
                                             client.cluster()
+                                                    .nodes()
                                                     .health(NodeAddress.of("n2.example", 7444)));
                     assertEquals(ErrorCode.BUSY, e.errorCode());
                     assertTrue(e.isRetryable());
@@ -723,6 +726,7 @@ class ClusterTest {
                                     ConnectionException.class,
                                     () ->
                                             client.cluster()
+                                                    .nodes()
                                                     .health(NodeAddress.of("n2.example", 7444)));
                     assertTrue(e.getMessage().contains("redirected"), e.getMessage());
                 });
@@ -749,7 +753,10 @@ class ClusterTest {
                 ConnectionException e =
                         assertThrows(
                                 ConnectionException.class,
-                                () -> client.cluster().health(NodeAddress.of("127.0.0.1", port)));
+                                () ->
+                                        client.cluster()
+                                                .nodes()
+                                                .health(NodeAddress.of("127.0.0.1", port)));
                 assertTrue(e.isRetryable());
             } finally {
                 primaryDone.countDown();

@@ -86,7 +86,7 @@ public final class RatchetTopic {
                 && a.retention().equals(b.retention())
                 && a.encryption() == b.encryption()
                 && a.group().equals(b.group())
-                && a.createsGroup() == b.createsGroup()
+                && a.isNewGroup() == b.isNewGroup()
                 && a.extensions().equals(b.extensions());
     }
 

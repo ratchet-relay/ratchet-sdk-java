@@ -101,7 +101,7 @@ public final class Delivery {
      *
      * @return {@code true} when it may be a repeat
      */
-    public boolean redelivered() {
+    public boolean isRedelivered() {
         return redelivered;
     }
 

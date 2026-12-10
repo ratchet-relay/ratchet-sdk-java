@@ -234,8 +234,8 @@ public class RatchetAdmin implements ApplicationContextAware, SmartInitializingS
         }
 
         if (wanted.encryption() != Encryption.SERVER_DEFAULT
-                && (wanted.encryption() == Encryption.ON) != info.encrypted()) {
-            out.add("encrypted " + info.encrypted() + " (bean " + wanted.encryption() + ")");
+                && (wanted.encryption() == Encryption.ON) != info.isEncrypted()) {
+            out.add("encrypted " + info.isEncrypted() + " (bean " + wanted.encryption() + ")");
         }
 
         if (!wanted.extensions().isEmpty()

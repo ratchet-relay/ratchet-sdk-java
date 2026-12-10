@@ -5,7 +5,7 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * One schema version of a topic with its source, as {@link ProtobufSchemas#show(String, long)} reads
+ * One schema version of a topic with its source, as {@link ProtobufSchemas#get(String, long)} reads
  * it: the root message that a value must be, and the {@code .proto} files that define it.
  */
 public final class ProtobufSchema {

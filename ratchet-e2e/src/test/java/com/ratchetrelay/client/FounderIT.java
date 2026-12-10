@@ -66,9 +66,9 @@ class FounderIT {
             }
 
             try (RatchetClient client = cluster.client()) {
-                assertEquals(settings, client.cluster().getSettings());
-                assertEquals(4, client.cluster().listNodes().size());
-                DataGroupInfo c = client.cluster().listGroups().get(0);
+                assertEquals(settings, client.cluster().settings().get());
+                assertEquals(4, client.cluster().nodes().list().size());
+                DataGroupInfo c = client.cluster().groups().list().get(0);
                 assertTrue(c.isClusterGroup());
                 assertTrue(c.leader().isPresent(), c.toString());
                 assertEquals(3, c.voters().size(), c.toString());

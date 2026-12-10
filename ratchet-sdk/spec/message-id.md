@@ -1,4 +1,4 @@
-# Stable message ids: `MessageId.from(String... parts)`
+# Stable message ids: `MessageId.fromParts(String... parts)`
 
 The server uses the 16-byte message id as its idempotency key: it does not store a message whose id it already has. `MessageId.from` makes the id from the parts that identify a message in the application, so a process that starts again sends the same id for the same event. Every Ratchet SDK must give the same id for the same parts. This page is the specification.
 

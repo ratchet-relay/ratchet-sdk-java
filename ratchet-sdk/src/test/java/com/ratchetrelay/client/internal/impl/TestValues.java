@@ -2,13 +2,13 @@ package com.ratchetrelay.client.internal.impl;
 
 import com.ratchetrelay.client.admin.AclRule;
 import com.ratchetrelay.client.admin.AclTable;
-import com.ratchetrelay.client.admin.AlterImpact;
-import com.ratchetrelay.client.admin.DropImpact;
+import com.ratchetrelay.client.admin.DeleteImpact;
 import com.ratchetrelay.client.admin.ExtensionChange;
 import com.ratchetrelay.client.admin.Retention;
 import com.ratchetrelay.client.admin.TopicChange;
 import com.ratchetrelay.client.admin.TopicInfo;
 import com.ratchetrelay.client.admin.TopicSetting;
+import com.ratchetrelay.client.admin.UpdateImpact;
 import com.ratchetrelay.client.messaging.Batch;
 import com.ratchetrelay.client.messaging.Delivery;
 import com.ratchetrelay.client.messaging.MessageId;
@@ -47,13 +47,13 @@ public final class TestValues {
     }
 
     /** A drop of a topic with fixed fields, its counts measured or not. */
-    public static DropImpact dropImpact(boolean measured) {
-        return Values.dropImpact().create(3, 2, 0, 0, 1, 0, 0, 0, 0, "orders", 0, measured);
+    public static DeleteImpact deleteImpact(boolean measured) {
+        return Values.deleteImpact().create(3, 2, 0, 0, 1, 0, 0, 0, 0, "orders", 0, measured);
     }
 
     /** A retention cut with fixed fields, its removed counts measured or not. */
-    public static AlterImpact alterImpact(boolean measured) {
-        return Values.alterImpact()
+    public static UpdateImpact updateImpact(boolean measured) {
+        return Values.updateImpact()
                 .create(
                         3,
                         5,

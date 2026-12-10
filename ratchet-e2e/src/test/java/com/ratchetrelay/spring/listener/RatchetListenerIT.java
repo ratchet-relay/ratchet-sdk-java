@@ -90,7 +90,7 @@ class RatchetListenerIT {
                 session.publish(
                         topic,
                         Message.of(
-                                MessageId.from(topic, value),
+                                MessageId.fromParts(topic, value),
                                 value.getBytes(StandardCharsets.UTF_8)));
             }
 
@@ -252,11 +252,11 @@ class RatchetListenerIT {
         try (AnnotationConfigApplicationContext context = context(DeadLetters.class);
                 Subscription dlt = client.subscribe("it-dead.dlt", "check")) {
             Wait.until(() -> SEEN.contains("good2"), "the batch handled");
-            Optional<Batch> batch = dlt.take(Duration.ofSeconds(30));
+            Optional<Batch> batch = dlt.poll(Duration.ofSeconds(30));
             assertThat(batch).isPresent();
             Delivery dead = batch.get().deliveries().get(0);
             assertThat(new String(dead.value(), StandardCharsets.UTF_8)).isEqualTo("bad1");
-            assertThat(dead.messageId()).isEqualTo(MessageId.from("it-dead", "bad1"));
+            assertThat(dead.messageId()).isEqualTo(MessageId.fromParts("it-dead", "bad1"));
             assertThat(
                             context.getBean(RatchetListenerEndpointRegistry.class)
                                     .getListenerContainer("it-dead/d")

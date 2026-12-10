@@ -141,7 +141,7 @@ public final class FakeClient {
                             open.set(false);
                             calls.add(name);
                             return null;
-                        case "inTransaction":
+                        case "isInTransaction":
                             return open.get();
                         case "publish":
                             if (!open.get()) {

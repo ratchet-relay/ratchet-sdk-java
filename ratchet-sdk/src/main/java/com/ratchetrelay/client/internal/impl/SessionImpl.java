@@ -450,7 +450,7 @@ final class SessionImpl implements Session {
     }
 
     @Override
-    public boolean inTransaction() {
+    public boolean isInTransaction() {
         return state != State.NONE;
     }
 

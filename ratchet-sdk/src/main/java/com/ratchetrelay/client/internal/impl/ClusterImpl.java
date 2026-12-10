@@ -1,17 +1,11 @@
 package com.ratchetrelay.client.internal.impl;
 
-import com.ratchetrelay.client.NodeAddress;
 import com.ratchetrelay.client.cluster.Cluster;
 import com.ratchetrelay.client.cluster.ClusterHealth;
-import com.ratchetrelay.client.cluster.ClusterSettings;
-import com.ratchetrelay.client.cluster.DataGroupInfo;
 import com.ratchetrelay.client.cluster.DataGroups;
-import com.ratchetrelay.client.cluster.NodeHealth;
-import com.ratchetrelay.client.cluster.NodeInfo;
 import com.ratchetrelay.client.cluster.Nodes;
 import com.ratchetrelay.client.cluster.Settings;
 import com.ratchetrelay.client.internal.routing.Router;
-import java.util.List;
 
 /**
  * {@link Cluster}: the cluster calls of one client.
@@ -44,27 +38,7 @@ final class ClusterImpl implements Cluster {
     }
 
     @Override
-    public List<NodeInfo> listNodes() {
-        return nodes.list();
-    }
-
-    @Override
     public ClusterHealth health() {
         return nodes.clusterHealth();
-    }
-
-    @Override
-    public NodeHealth health(NodeAddress node) {
-        return nodes.health(node);
-    }
-
-    @Override
-    public List<DataGroupInfo> listGroups() {
-        return groups.list();
-    }
-
-    @Override
-    public ClusterSettings getSettings() {
-        return settings.get();
     }
 }

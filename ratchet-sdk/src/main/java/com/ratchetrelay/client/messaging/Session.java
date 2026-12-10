@@ -15,7 +15,7 @@ import java.util.List;
  * commits across groups.
  *
  * <p>A publish that fails ends the transaction: the server dropped what it staged, and
- * {@link #inTransaction()} is {@code false}. A
+ * {@link #isInTransaction()} is {@code false}. A
  * {@link com.ratchetrelay.client.exception.TransactionLostException} says it was lost (a timeout, a
  * leader change, or the connection); publish the same messages, with the same ids, in a new
  * transaction. A commit or prepare whose reply does not come throws a
@@ -26,7 +26,7 @@ import java.util.List;
  * <pre>{@code
  * try (Session session = client.openSession()) {
  *     session.begin();
- *     session.publish("orders", Message.of(MessageId.from("order", orderNo, "created"), bytes));
+ *     session.publish("orders", Message.of(MessageId.fromParts("order", orderNo, "created"), bytes));
  *     session.commit();
  * }
  * }</pre>
@@ -118,7 +118,7 @@ public interface Session extends AutoCloseable {
      *
      * @return {@code true} from {@link #begin()} until it ends
      */
-    boolean inTransaction();
+    boolean isInTransaction();
 
     /**
      * Rolls back an open transaction and closes the connection of the session. Does nothing when the

@@ -100,7 +100,7 @@ class RatchetTemplateIT {
                 assertThat(System.nanoTime())
                         .as("the end marker of " + topic + " in time")
                         .isLessThan(deadline);
-                Optional<Batch> batch = sub.take(Duration.ofSeconds(1));
+                Optional<Batch> batch = sub.poll(Duration.ofSeconds(1));
 
                 if (batch.isPresent()) {
                     for (Delivery delivery : batch.get().deliveries()) {
@@ -126,7 +126,7 @@ class RatchetTemplateIT {
             long deadline = System.nanoTime() + Duration.ofSeconds(30).toNanos();
 
             while (values.size() < 2 && System.nanoTime() < deadline) {
-                sub.take(Duration.ofSeconds(1))
+                sub.poll(Duration.ofSeconds(1))
                         .ifPresent(batch -> {
                             batch.deliveries()
                                     .forEach(d ->
@@ -161,7 +161,7 @@ class RatchetTemplateIT {
     @Test
     void anIdAlreadySentIsDroppedSoARepeatIsHarmless() {
         String topic = newTopic();
-        MessageId id = MessageId.from(topic, "order-1");
+        MessageId id = MessageId.fromParts(topic, "order-1");
         template.executeInTransaction(ops -> {
             ops.send(topic, id, "first");
             ops.send(topic, id, "same transaction");

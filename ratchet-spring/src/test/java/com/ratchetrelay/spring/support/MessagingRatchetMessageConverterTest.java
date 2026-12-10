@@ -96,7 +96,7 @@ class MessagingRatchetMessageConverterTest {
         return TestValues.delivery(
                 7,
                 Instant.ofEpochSecond(1_700_000_000L),
-                MessageId.from("fake", "7"),
+                MessageId.fromParts("fake", "7"),
                 value,
                 schemaVersion,
                 false,

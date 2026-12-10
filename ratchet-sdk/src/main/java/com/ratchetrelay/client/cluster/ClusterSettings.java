@@ -6,7 +6,7 @@ import java.util.Objects;
 
 /**
  * The cluster-wide settings: the ones every node must share. The cluster saves them in its log, not
- * in {@code rr.conf}. Read them with {@link Cluster#getSettings()}; build them for
+ * in {@code rr.conf}. Read them with {@link Settings#get()}; build them for
  * {@link ClusterFounder} with {@link #builder()}.
  */
 public final class ClusterSettings {
