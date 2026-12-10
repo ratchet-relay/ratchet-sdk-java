@@ -1,6 +1,6 @@
 # Ratchet Java SDK
 
-[![ratchet-server main](https://github.com/ratchet-relay/ratchet-sdk-java/actions/workflows/server-compatibility.yml/badge.svg)](https://github.com/ratchet-relay/ratchet-sdk-java/actions/workflows/server-compatibility.yml)
+[![Ratchet server compatibility](https://github.com/ratchet-relay/ratchet-sdk-java/actions/workflows/server-compatibility.yml/badge.svg)](https://github.com/ratchet-relay/ratchet-sdk-java/actions/workflows/server-compatibility.yml)
 
 The Java client for Ratchet Relay. It speaks the Ratchet wire protocol directly over TLS 1.3. It needs no
 native library and has no runtime dependencies.

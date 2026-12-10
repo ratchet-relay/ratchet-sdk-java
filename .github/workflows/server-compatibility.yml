@@ -1,5 +1,5 @@
-# The README's "ratchet-server main" badge: does the SDK pass its tests against the newest commit of
-# the server's main? The badge shows the result of this workflow's last run.
+# The README's "Ratchet server compatibility" badge: does the SDK pass its tests against the newest
+# commit of the server's main? The badge shows the result of this workflow's last run.
 #
 # No test runs here. The tests against a server commit run in the merge queue, on a temporary
 # branch that no badge can name, so each run works the answer out again from what the repository
@@ -15,7 +15,7 @@
 #
 # It runs when the answer can change: a merge that moves the server commit, the end of every CI
 # run and of every "Bump ratchet-server" run, and by hand.
-name: ratchet-server main
+name: Ratchet server compatibility
 
 on:
   push:
