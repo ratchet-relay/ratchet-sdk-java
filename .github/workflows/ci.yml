@@ -17,6 +17,10 @@
 # queue cancels and rebuilds its runs whenever a pull request ahead fails) and stays out of
 # "CI result", so a comment that cannot be posted never blocks a merge.
 #
+# The two calls to GitHub made here by hand ("client changes" reads the server's CLIENT-CHANGES.md,
+# "report" posts its comment) are tried up to three times: one failed call would fail the required
+# check, or lose the comment.
+#
 # A push to main (each merge) runs the unit tests and "warm the container caches". Its only use
 # is the caches: a run restores caches of its own branch or of main, never of another pull request
 # or queue branch, so without a run on main every pull request and queue run downloads Maven and
@@ -333,8 +337,32 @@ jobs:
           # forks too.
           GH_TOKEN: ${{ github.token }}
         run: |
+          # Runs a command up to three times, 20 and then 40 seconds apart, and prints only the
+          # output of the try that passed: gh prints the error body of a failed call on stdout.
+          # The same function as in server-bump.yml.
+          retry() {
+            local try out
+
+            for try in 1 2 3; do
+              if out=$("$@"); then
+                if [ -n "$out" ]; then
+                  printf '%s\n' "$out"
+                fi
+
+                return 0
+              fi
+
+              if [ "$try" -lt 3 ]; then
+                echo "::warning::try $try of 3 failed: $1 $2 $3" >&2
+                sleep $((try * 20))
+              fi
+            done
+
+            return 1
+          }
+
           sha=$(tr -d '[:space:]' < .github/ratchet-server.ref)
-          gh api -H 'Accept: application/vnd.github.raw' \
+          retry gh api -H 'Accept: application/vnd.github.raw' \
             "repos/ratchet-relay/ratchet-server/contents/CLIENT-CHANGES.md?ref=$sha" > CLIENT-CHANGES.md
           python3 .github/scripts/check-client-changes.py CLIENT-CHANGES.md .github/client-changes.reviewed
 
@@ -479,6 +507,30 @@ jobs:
           CLIENT_CHANGES: ${{ needs.client-changes.result }}
           E2E: ${{ needs.e2e.result }}
         run: |
+          # Runs a command up to three times, 20 and then 40 seconds apart, and prints only the
+          # output of the try that passed: gh prints the error body of a failed call on stdout.
+          # The same function as in server-bump.yml.
+          retry() {
+            local try out
+
+            for try in 1 2 3; do
+              if out=$("$@"); then
+                if [ -n "$out" ]; then
+                  printf '%s\n' "$out"
+                fi
+
+                return 0
+              fi
+
+              if [ "$try" -lt 3 ]; then
+                echo "::warning::try $try of 3 failed: $1 $2 $3" >&2
+                sleep $((try * 20))
+              fi
+            done
+
+            return 1
+          }
+
           number=$(printf '%s' "$HEAD_REF" | sed -nE 's#.*/pr-([0-9]+)-[0-9a-f]+$#\1#p')
 
           if [ -z "$number" ]; then
@@ -508,4 +560,4 @@ jobs:
             echo "Run: $RUN_URL"
           } > comment.md
 
-          gh pr comment "$number" --repo "$REPO" --body-file comment.md
+          retry gh pr comment "$number" --repo "$REPO" --body-file comment.md
