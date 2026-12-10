@@ -3,6 +3,10 @@
 # can also be run by hand. The pull request goes through the unit check and the merge queue's
 # integration tests, so a server change that breaks the SDK does not land.
 #
+# The pull request merges by itself: each run turns auto-merge on, so it enters the merge queue when
+# its required check passes. A bump that needs SDK work stays open: the client changes check fails
+# until .github/client-changes.reviewed moves, in a pull request of its own.
+#
 # A failure of this workflow itself (before any pull request exists, so no check reports it) opens
 # an issue labelled server-bump in this repo: "report" runs after "bump" with only issues: write.
 # While such an issue is open, a later failure comments on it instead of opening another, and the
@@ -59,7 +63,7 @@ jobs:
                  | gsub("(?<![A-Za-z0-9])#(?<n>[0-9]+)"; "[\(.n)](\($url)/\(.n))")) as $title
               | "- `\(.sha[0:7])` \($title)"' <<< "$compare")
             if jq -e '.files[]? | select(.filename == "CLIENT-CHANGES.md")' <<< "$compare" > /dev/null; then
-              changes='**`CLIENT-CHANGES.md` changed**: read the new entries before merging.'
+              changes='**`CLIENT-CHANGES.md` changed**: this merges by itself unless an entry is newer than `.github/client-changes.reviewed`; then the client changes check fails until the SDK work is done.'
             else
               changes='`CLIENT-CHANGES.md` did not change.'
             fi
@@ -71,7 +75,7 @@ jobs:
           body=$(printf '%s\n\n%s\n\n%s\n\n%s\n\n%s\n' \
             "Moves \`$REF_FILE\` from \`${old:0:7}\` to \`${new:0:7}\` ([compare](https://github.com/ratchet-relay/ratchet-server/compare/$old...$new))." \
             "$changes" \
-            "Do not commit on this branch: every run rebuilds it from main and force-pushes. If a check fails, do the SDK work in a pull request of its own that also moves \`$REF_FILE\` (and \`.github/client-changes.reviewed\`), then close this one." \
+            "Auto-merge is on: this enters the merge queue when its check passes. Do not commit on this branch: every run rebuilds it from main and force-pushes. If a check fails, do the SDK work in a pull request of its own that also moves \`$REF_FILE\` (and \`.github/client-changes.reviewed\`), then close this one." \
             "Server commits:" \
             "$commits")
 
@@ -88,6 +92,10 @@ jobs:
           else
             gh pr create --base main --head "$BRANCH" --title "$title" --body "$body"
           fi
+
+          # On every run, not only when the pull request is new: a force-push can turn auto-merge
+          # off. The merge queue sets the method; --squash is what gh needs to run unattended.
+          gh pr merge "$BRANCH" --auto --squash
 
   report:
     name: report the bump on an issue
