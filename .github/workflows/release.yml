@@ -17,6 +17,10 @@
 # direct push. Not GITHUB_TOKEN: a pull request it opens starts no workflow, so the required check
 # would never run.
 #
+# The calls to GitHub after the upload (the draft release, the push of the SNAPSHOT branch, its
+# pull request and auto-merge) are tried up to three times: GitHub fails now and then, and a failed
+# call would leave a release half done. The upload to Central is never tried again by itself.
+#
 # The integration tests (ratchet-e2e) do not run here: the merge queue ran them on every commit of
 # main.
 name: Release
@@ -160,6 +164,30 @@ jobs:
           TAG: ${{ github.ref_name }}
           VERSION: ${{ needs.publish.outputs.version }}
         run: |
+          # Runs a command up to three times, 20 and then 40 seconds apart, and prints only the
+          # output of the try that passed: gh prints the error body of a failed call on stdout.
+          # The same function as in server-bump.yml.
+          retry() {
+            local try out
+
+            for try in 1 2 3; do
+              if out=$("$@"); then
+                if [ -n "$out" ]; then
+                  printf '%s\n' "$out"
+                fi
+
+                return 0
+              fi
+
+              if [ "$try" -lt 3 ]; then
+                echo "::warning::try $try of 3 failed: $1 $2 $3" >&2
+                sleep $((try * 20))
+              fi
+            done
+
+            return 1
+          }
+
           # A run again by hand on the tag keeps the release made the first time.
           if gh release view "$TAG" > /dev/null 2>&1; then
             echo "::notice::a release of $TAG exists: left as it is"
@@ -169,7 +197,18 @@ jobs:
           if [[ "$VERSION" == *-* ]]; then
             flags+=(--prerelease)
           fi
-          gh release create "$TAG" "${flags[@]}"
+
+          # One unit to try again: a create that failed after GitHub made the release finds it at
+          # the next try.
+          create_release() {
+            if gh release view "$TAG" > /dev/null 2>&1; then
+              return 0
+            fi
+
+            gh release create "$TAG" "${flags[@]}"
+          }
+
+          retry create_release
 
   bump:
     name: next SNAPSHOT on main
@@ -232,6 +271,30 @@ jobs:
           GH_TOKEN: ${{ secrets.RATCHET_CI_TOKEN }}
           BRANCH: bot/next-snapshot
         run: |
+          # Runs a command up to three times, 20 and then 40 seconds apart, and prints only the
+          # output of the try that passed: gh prints the error body of a failed call on stdout.
+          # The same function as in server-bump.yml.
+          retry() {
+            local try out
+
+            for try in 1 2 3; do
+              if out=$("$@"); then
+                if [ -n "$out" ]; then
+                  printf '%s\n' "$out"
+                fi
+
+                return 0
+              fi
+
+              if [ "$try" -lt 3 ]; then
+                echo "::warning::try $try of 3 failed: $1 $2 $3" >&2
+                sleep $((try * 20))
+              fi
+            done
+
+            return 1
+          }
+
           current=$(./mvnw -B -ntp -q org.apache.maven.plugins:maven-help-plugin:3.5.1:evaluate \
             -Dexpression=project.version -DforceStdout)
           if [[ "$current" != "$RELEASED-SNAPSHOT" ]]; then
@@ -247,8 +310,23 @@ jobs:
           title="Start $next after releasing $RELEASED"
           git switch -C "$BRANCH"
           git commit -am "$title"
-          git push --force origin "$BRANCH"
-          gh pr create --base main --head "$BRANCH" --title "$title" \
-            --body "Moves every module from $RELEASED-SNAPSHOT to $next. Made by the release of v$RELEASED."
+          retry git push --force origin "$BRANCH"
+
+          # One unit to try again: a create that failed after GitHub made the pull request finds
+          # it at the next try.
+          open_pull_request() {
+            local number
+            number=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty') \
+              || return 1
+
+            if [[ -n "$number" ]]; then
+              return 0
+            fi
+
+            gh pr create --base main --head "$BRANCH" --title "$title" \
+              --body "Moves every module from $RELEASED-SNAPSHOT to $next. Made by the release of v$RELEASED."
+          }
+
+          retry open_pull_request
           # Joins the merge queue once the pull request's check passes.
-          gh pr merge "$BRANCH" --auto
+          retry gh pr merge "$BRANCH" --auto
