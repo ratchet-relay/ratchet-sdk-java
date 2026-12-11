@@ -70,6 +70,8 @@ final class SubscriptionImpl implements Subscription {
     // Guarded by lock.
     private final Deque<Queued> queue = new ArrayDeque<>();
     private long epoch;
+    // The epoch whose connection was told to drop before it was installed; 0 for none.
+    private long droppedEpoch;
     private Connection connection;
     private long subscriptionId = UNKNOWN;
     private long generation = UNKNOWN;
@@ -370,12 +372,18 @@ final class SubscriptionImpl implements Subscription {
                         throw ex;
                     }
 
-                    if (install(listener, c, ok)) {
-                        return;
+                    switch (install(listener, c, ok)) {
+                        case CURRENT:
+                            return;
+                        case LOST:
+                            // The reconnect thread subscribes again.
+                            c.close();
+                            return;
+                        default:
+                            c.close();
+                            throw new SubscriptionEndedException(this + " is closed", null);
                     }
 
-                    c.close();
-                    throw new SubscriptionEndedException(this + " is closed", null);
                 case FrameType.REDIRECT:
                     if (redirects == router.maxRedirects()) {
                         c.close();
@@ -441,13 +449,23 @@ final class SubscriptionImpl implements Subscription {
         }
     }
 
-    /** Makes the connection current; false when the subscription was closed meanwhile. */
-    private boolean install(Listener listener, Connection c, SubscribeFrame ok) {
+    /** What {@link #install} did with a connection. */
+    private enum Installed {
+        /** It is the subscription's connection. */
+        CURRENT,
+        /** It was lost or told to drop before it was current: the reconnect thread takes over. */
+        LOST,
+        /** The subscription was closed meanwhile. */
+        CLOSED
+    }
+
+    /** Makes the connection current, unless it was lost or the subscription closed meanwhile. */
+    private Installed install(Listener listener, Connection c, SubscribeFrame ok) {
         lock.lock();
 
         try {
             if (closed || listener.epoch != epoch) {
-                return false;
+                return Installed.CLOSED;
             }
 
             connection = c;
@@ -460,12 +478,14 @@ final class SubscriptionImpl implements Subscription {
             // Drop batches of another subscription id that came before the answer.
             queue.removeIf(q -> q.subscriptionId != subscriptionId);
 
-            if (!c.isOpen()) {
-                // Lost before it was current: its listener ignored the close.
+            if (!c.isOpen() || droppedEpoch == epoch) {
+                // Lost before it was current, and its listener ignored the close; or a frame
+                // pushed right after the answer told it to drop, when there was nothing to close.
                 startReconnect();
+                return Installed.LOST;
             }
 
-            return true;
+            return Installed.CURRENT;
         } finally {
             lock.unlock();
         }
@@ -820,6 +840,11 @@ final class SubscriptionImpl implements Subscription {
             }
 
             c = connection;
+
+            if (c == null) {
+                // Not installed yet: install() sees this and subscribes again.
+                droppedEpoch = epoch;
+            }
         } finally {
             lock.unlock();
         }
