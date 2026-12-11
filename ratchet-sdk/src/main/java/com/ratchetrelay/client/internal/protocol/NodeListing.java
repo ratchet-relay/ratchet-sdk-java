@@ -66,7 +66,7 @@ public final class NodeListing {
         List<NodeRow> nodes = new ArrayList<>((int) count);
 
         for (int i = 0; i < count; i++) {
-            NodeRow row = NodeRow.decode(body, at, "NODE_LIST_OK");
+            NodeRow row = NodeRow.decode(body, at, NodeRow.NODE_LIST_FLAGS, "NODE_LIST_OK");
             nodes.add(row);
             at += row.size();
         }

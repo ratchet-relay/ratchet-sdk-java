@@ -157,7 +157,7 @@ public final class GroupListing {
         List<NodeRow> members = new ArrayList<>(memberCount);
 
         for (int i = 0; i < memberCount; i++) {
-            NodeRow row = NodeRow.decode(body, at, "GROUP_INFO");
+            NodeRow row = NodeRow.decode(body, at, NodeRow.GROUP_INFO_FLAGS, "GROUP_INFO");
             members.add(row);
             at += row.size();
         }

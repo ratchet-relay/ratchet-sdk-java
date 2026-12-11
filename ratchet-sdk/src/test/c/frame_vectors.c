@@ -1155,7 +1155,9 @@ int main(void)
 		/* first row at 52: flags 56, state 57, host length 68 */
 		bad[56] = (uint8_t) (body[56] | RR_NET_NODE_FOUNDED);
 		check("group_info", "row_founded", group_info_ok(bad, gn), bad, gn);
-		bad[56] = (uint8_t) (RR_NET_NODE_FOUNDED << 1);
+		bad[56] = (uint8_t) (body[56] | RR_NET_NODE_GROUP_NOT_OPEN);
+		check("group_info", "row_group_not_open", group_info_ok(bad, gn), bad, gn);
+		bad[56] = (uint8_t) (RR_NET_NODE_GROUP_NOT_OPEN << 1);
 		check("group_info", "row_unknown_flags", group_info_ok(bad, gn), bad, gn);
 		bad[56] = body[56];
 		bad[57] = 3;
@@ -1297,7 +1299,10 @@ int main(void)
 		memcpy(bad, body, ln);
 		bad[53] = (uint8_t) (body[53] | RR_NET_NODE_FOUNDED);
 		check("node_list_ok", "row_founded", node_list_ok_ok(bad, ln), bad, ln);
-		bad[53] = (uint8_t) (RR_NET_NODE_FOUNDED << 1);
+		/* The GROUP_INFO row flag is refused here. */
+		bad[53] = (uint8_t) (body[53] | RR_NET_NODE_GROUP_NOT_OPEN);
+		check("node_list_ok", "row_group_not_open", node_list_ok_ok(bad, ln), bad, ln);
+		bad[53] = (uint8_t) (RR_NET_NODE_GROUP_NOT_OPEN << 1);
 		check("node_list_ok", "row_unknown_flags", node_list_ok_ok(bad, ln), bad, ln);
 		bad[53] = body[53];
 		bad[54] = 3;
