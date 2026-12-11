@@ -302,6 +302,87 @@ class ClusterTest {
     }
 
     @Test
+    void membersThatReportedAGroupNotOpenAreListed() throws Exception {
+        NodeRow closed =
+                new NodeRow(
+                        6,
+                        NodeRow.VOTING | NodeRow.GROUP_NOT_OPEN,
+                        NodeRow.STATE_DEGRADED,
+                        7444,
+                        NodeRow.REASON_GROUP_NOT_OPEN | 0x40,
+                        1500,
+                        "n2.example");
+        // The same node in a group it has open: the reason stays, the row flag is not set.
+        NodeRow open =
+                new NodeRow(
+                        6,
+                        NodeRow.VOTING,
+                        NodeRow.STATE_DEGRADED,
+                        7444,
+                        NodeRow.REASON_GROUP_NOT_OPEN | 0x40,
+                        1500,
+                        "n2.example");
+
+        try (FakeServer server =
+                        server(p -> {
+                            hello(p);
+                            p.send(
+                                    FrameType.GROUP_INFO,
+                                    new GroupListing(
+                                                    expect(p, 0),
+                                                    3,
+                                                    0,
+                                                    1,
+                                                    5,
+                                                    0,
+                                                    0,
+                                                    GroupListing.CLUSTER | GroupListing.HOSTED,
+                                                    "cluster",
+                                                    "",
+                                                    Collections.<String>emptyList(),
+                                                    List.of(N1, open))
+                                            .encode());
+                            p.send(FrameType.GROUP_INFO, defaults(expect(p, 1), 3));
+                            p.send(
+                                    FrameType.GROUP_INFO,
+                                    new GroupListing(
+                                                    expect(p, 2),
+                                                    3,
+                                                    2,
+                                                    1,
+                                                    5,
+                                                    0,
+                                                    0,
+                                                    GroupListing.DEGRADED | GroupListing.HOSTED,
+                                                    "g1",
+                                                    "",
+                                                    Collections.<String>emptyList(),
+                                                    List.of(N1, closed, N3))
+                                            .encode());
+                        });
+                RatchetClient client = client(server)) {
+            List<DataGroupInfo> groups = client.cluster().groups().list();
+            DataGroupInfo c = groups.get(0);
+            DataGroupInfo g = groups.get(2);
+
+            assertTrue(c.membersNotOpen().isEmpty());
+            assertTrue(groups.get(1).membersNotOpen().isEmpty());
+            assertEquals(List.of(g.members().get(1)), g.membersNotOpen());
+            assertTrue(g.isDegraded());
+            assertThrows(
+                    UnsupportedOperationException.class,
+                    () -> g.membersNotOpen().add(g.members().get(0)));
+            assertTrue(g.toString().contains("membersNotOpen=[n2.example:7444]"), g.toString());
+
+            // The reason is on the node in every group; only the list names the group.
+            NodeHealth health = g.membersNotOpen().get(0).health();
+            assertEquals(EnumSet.of(HealthReason.GROUP_NOT_OPEN), health.reasons());
+            assertEquals(0x40L, health.unknownReasonBits());
+            assertEquals(health, c.members().get(1).health());
+        }
+    }
+
+    @Test
     void deniedIsTheServerRefusal() throws Exception {
         try (FakeServer server =
                         server(p -> {
@@ -733,7 +814,9 @@ class ClusterTest {
                             new HealthFrames(
                                             expectType(p, FrameType.HEALTH),
                                             NodeRow.STATE_UNHEALTHY,
-                                            NodeRow.REASON_EXTENSION_MISSING | 0x100)
+                                            NodeRow.REASON_EXTENSION_MISSING
+                                                    | NodeRow.REASON_GROUP_NOT_OPEN
+                                                    | 0x100)
                                     .encode());
                     p.send(
                             FrameType.HEALTH_OK,
@@ -744,7 +827,9 @@ class ClusterTest {
                     NodeHealth h =
                             client.cluster().nodes().health(NodeAddress.of("n2.example", 7444));
                     assertEquals(HealthState.UNHEALTHY, h.state());
-                    assertEquals(EnumSet.of(HealthReason.EXTENSION_MISSING), h.reasons());
+                    assertEquals(
+                            EnumSet.of(HealthReason.EXTENSION_MISSING, HealthReason.GROUP_NOT_OPEN),
+                            h.reasons());
                     assertEquals(0x100L, h.unknownReasonBits());
                     NodeHealth ok =
                             client.cluster().nodes().health(NodeAddress.of("n2.example", 7444));

@@ -78,6 +78,10 @@ final class NodeInfos {
             known.add(HealthReason.APPLY_STOPPED);
         }
 
+        if ((reasons & NodeRow.REASON_GROUP_NOT_OPEN) != 0) {
+            known.add(HealthReason.GROUP_NOT_OPEN);
+        }
+
         Set<HealthReason> out = Collections.unmodifiableSet(known);
         return Values.nodeHealth()
                 .create(
@@ -85,6 +89,7 @@ final class NodeInfos {
                         out,
                         reasons
                                 & ~(NodeRow.REASON_EXTENSION_MISSING
-                                        | NodeRow.REASON_APPLY_STOPPED));
+                                        | NodeRow.REASON_APPLY_STOPPED
+                                        | NodeRow.REASON_GROUP_NOT_OPEN));
     }
 }

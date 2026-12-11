@@ -297,7 +297,7 @@ class LeaderTransferTest {
                             ServerException.class,
                             () -> client.cluster().groups().transferLeader("cluster"));
             assertEquals(ErrorCode.NO_CANDIDATE, none.errorCode());
-            assertFalse(none.isRetryable());
+            assertTrue(none.isRetryable());
             ServerException learner =
                     assertThrows(
                             ServerException.class,

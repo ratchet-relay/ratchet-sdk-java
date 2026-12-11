@@ -49,7 +49,8 @@ public final class ServerException extends RatchetException {
     /**
      * {@code true} for the codes the server marks as worth a retry: {@code NO_LEADER}, {@code BUSY},
      * {@code NOT_ACCEPTING}, {@code NOT_CAUGHT_UP}, {@code MEMBER_IS_LEADER}, {@code FORMING} and
-     * {@code FOUNDED}.
+     * {@code FOUNDED}. Also for {@code NO_CANDIDATE}, which the server does not mark: the voters
+     * it waits for are often ready a moment later.
      *
      * @return {@code true} when a retry may succeed
      */
@@ -62,6 +63,7 @@ public final class ServerException extends RatchetException {
             case NOT_CAUGHT_UP:
             case MEMBER_IS_LEADER:
             case FORMING:
+            case NO_CANDIDATE:
             case FOUNDED:
                 return true;
             default:

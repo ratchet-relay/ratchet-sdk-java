@@ -67,7 +67,10 @@ public interface DataGroups {
      * @param timeout how long to wait after the transfer started; positive
      * @return the new leader
      * @throws com.ratchetrelay.client.exception.ServerException {@code NO_CANDIDATE} when no other
-     *                                                           voter is healthy and caught up
+     *                                                           voter is healthy and caught up;
+     *                                                           retryable, as that is often so
+     *                                                           only for a moment after a write
+     *                                                           or an election
      */
     NodeInfo transferLeader(String group, Duration timeout);
 

@@ -1,5 +1,6 @@
 package com.ratchetrelay.client.cluster;
 
+import com.ratchetrelay.client.NodeAddress;
 import com.ratchetrelay.client.internal.impl.Values;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -23,6 +24,7 @@ public final class DataGroupInfo {
     private final List<NodeInfo> members;
     private final List<NodeInfo> voters;
     private final List<NodeInfo> learners;
+    private final List<NodeInfo> membersNotOpen;
     private final long topicCount;
     private final long txlogBytes;
     private final String zoneFilter;
@@ -37,6 +39,7 @@ public final class DataGroupInfo {
             String name,
             NodeInfo leader,
             List<NodeInfo> members,
+            List<NodeInfo> membersNotOpen,
             long topicCount,
             long txlogBytes,
             String zoneFilter,
@@ -58,6 +61,7 @@ public final class DataGroupInfo {
         this.members = members;
         this.voters = Collections.unmodifiableList(v);
         this.learners = Collections.unmodifiableList(l);
+        this.membersNotOpen = membersNotOpen;
         this.topicCount = topicCount;
         this.txlogBytes = txlogBytes;
         this.zoneFilter = zoneFilter;
@@ -116,6 +120,20 @@ public final class DataGroupInfo {
     }
 
     /**
+     * The members that reported this group as not open on them: the node's copy of the group is
+     * closed, lost or held out, so the node does not serve the group. Such a member also has
+     * {@link HealthReason#GROUP_NOT_OPEN} in its health, as it has in every group and in the node
+     * list; only this list says which group it is. A node that has the group not open and answers
+     * itself does not host the group, so it lists no members: ask another member.
+     *
+     * @return those members, in the order of {@link #members()}, unmodifiable; empty when every
+     *     member has the group open or the answering node does not host the group
+     */
+    public List<NodeInfo> membersNotOpen() {
+        return membersNotOpen;
+    }
+
+    /**
      * The topics in the group.
      *
      * @return the count; 0 for the cluster group, which holds no topic
@@ -171,8 +189,10 @@ public final class DataGroupInfo {
     }
 
     /**
-     * Whether the group is degraded: a voter is unhealthy or has no recent report, or no leader is
-     * known. Set only when the answering node hosts the group.
+     * Whether the group is degraded: a voter is unhealthy, has no recent report or reported the
+     * group as not open ({@link #membersNotOpen()}), or no leader is known. Set when the answering
+     * node hosts the group, and also when it does not host the group but is a voter of it: the
+     * group is then not open on the answering node.
      *
      * @return true when degraded
      */
@@ -221,6 +241,7 @@ public final class DataGroupInfo {
                 && name.equals(other.name)
                 && Objects.equals(leader, other.leader)
                 && members.equals(other.members)
+                && membersNotOpen.equals(other.membersNotOpen)
                 && Objects.equals(zoneFilter, other.zoneFilter)
                 && tagFilters.equals(other.tagFilters);
     }
@@ -231,6 +252,7 @@ public final class DataGroupInfo {
                 name,
                 leader,
                 members,
+                membersNotOpen,
                 topicCount,
                 txlogBytes,
                 zoneFilter,
@@ -250,6 +272,8 @@ public final class DataGroupInfo {
                 + (leader == null ? null : leader.address())
                 + ", members="
                 + members
+                + ", membersNotOpen="
+                + addresses(membersNotOpen)
                 + ", topicCount="
                 + topicCount
                 + ", txlogBytes="
@@ -269,5 +293,15 @@ public final class DataGroupInfo {
                 + ", leaderTransferRunning="
                 + leaderTransferRunning
                 + "}";
+    }
+
+    private static List<NodeAddress> addresses(List<NodeInfo> nodes) {
+        List<NodeAddress> out = new ArrayList<>(nodes.size());
+
+        for (NodeInfo n : nodes) {
+            out.add(n.address());
+        }
+
+        return out;
     }
 }
