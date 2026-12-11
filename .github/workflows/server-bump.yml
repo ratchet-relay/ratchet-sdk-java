@@ -5,7 +5,8 @@
 #
 # The pull request merges by itself: each run turns auto-merge on, so it enters the merge queue when
 # its required check passes. A bump that needs SDK work stays open: the client changes check fails
-# until .github/client-changes.reviewed moves, in a pull request of its own.
+# on a new CLIENT-CHANGES.md entry whose impact is not plainly none, until
+# .github/client-changes.reviewed moves, in a pull request of its own.
 #
 # GitHub fails now and then (a push answered "Internal Server Error", an API call 504), so every
 # call to it is tried up to three times. A run every hour fills what is still missing: a run that
@@ -112,7 +113,7 @@ jobs:
                  | gsub("(?<![A-Za-z0-9])#(?<n>[0-9]+)"; "[\(.n)](\($url)/\(.n))")) as $title
               | "- `\(.sha[0:7])` \($title)"' <<< "$compare")
             if jq -e '.files[]? | select(.filename == "CLIENT-CHANGES.md")' <<< "$compare" > /dev/null; then
-              changes='**`CLIENT-CHANGES.md` changed**: this merges by itself unless an entry is newer than `.github/client-changes.reviewed`; then the client changes check fails until the SDK work is done.'
+              changes='**`CLIENT-CHANGES.md` changed**: this merges by itself unless an entry newer than `.github/client-changes.reviewed` has an impact other than plain "none"; then the client changes check fails until the SDK work is done.'
             else
               changes='`CLIENT-CHANGES.md` did not change.'
             fi
