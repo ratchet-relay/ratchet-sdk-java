@@ -153,6 +153,16 @@ class ClusterFramesTest {
         assertTrue(cs.stream().anyMatch(c -> c.name.equals("end") && c.cAccepts));
         // The row check is shared with NODE_LIST_OK, so a member row may carry FOUNDED here too.
         assertTrue(cs.stream().anyMatch(c -> c.name.equals("row_founded") && c.cAccepts));
+        // A row flag of GROUP_INFO alone: the first member reported the group as not open.
+        FrameVectors.CheckVector notOpen =
+                cs.stream()
+                        .filter(c -> c.name.equals("row_group_not_open"))
+                        .findFirst()
+                        .orElseThrow();
+        assertTrue(notOpen.cAccepts);
+        List<NodeRow> rows = GroupListing.decode(notOpen.body).members();
+        assertTrue(rows.get(0).groupNotOpen());
+        assertFalse(rows.get(1).groupNotOpen());
         FrameVectors.CheckVector transfer =
                 cs.stream().filter(c -> c.name.equals("transfer_flag")).findFirst().orElseThrow();
         assertTrue(transfer.cAccepts);
@@ -306,6 +316,7 @@ class ClusterFramesTest {
                     "settings_min_voters_below_min",
                     "settings_min_voters_above_max",
                     "settings_top_bit",
+                    "row_group_not_open",
                     "row_unknown_flags",
                     "row_state",
                     "row_state_254",

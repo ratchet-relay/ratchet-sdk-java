@@ -3,7 +3,8 @@ package com.ratchetrelay.client.internal.protocol;
 /**
  * One member row, in the layout of {@code NODE_LIST_OK} and {@code GROUP_INFO}: node id (4), flags
  * (1: bit 0 voting, bit 1 leader, bit 2 the node that answered, bit 3 read-only, bit 4 the
- * answering node applied the founding member list), state (1: a health state, or 255 for no recent
+ * answering node applied the founding member list, bit 5 in {@code GROUP_INFO} only: the member
+ * reported this group as not open on it), state (1: a health state, or 255 for no recent
  * report), port (2), reasons (4), report age in ms (4, 0xFFFFFFFF for no report), host length (1),
  * host (at most {@link Protocol#HOST_MAX} bytes). What the leader bit marks depends on the frame.
  * Unsigned 32-bit fields are kept as {@code long}.
@@ -21,7 +22,17 @@ public final class NodeRow {
     /** Set by a node on its own {@code NODE_LIST_OK} row once it applied the founding list. */
     public static final int FOUNDED = 16;
 
-    private static final int FLAGS = VOTING | LEADER | SELF | READ_ONLY | FOUNDED;
+    /**
+     * Set in a {@code GROUP_INFO} row of a member that reported this group as not open on it. Never
+     * set in {@code NODE_LIST_OK}, where it is refused.
+     */
+    public static final int GROUP_NOT_OPEN = 32;
+
+    /** The flag bits of a {@code NODE_LIST_OK} row. */
+    static final int NODE_LIST_FLAGS = VOTING | LEADER | SELF | READ_ONLY | FOUNDED;
+
+    /** The flag bits of a {@code GROUP_INFO} row. */
+    static final int GROUP_INFO_FLAGS = NODE_LIST_FLAGS | GROUP_NOT_OPEN;
 
     public static final int STATE_OK = 0;
     public static final int STATE_DEGRADED = 1;
@@ -60,16 +71,18 @@ public final class NodeRow {
     }
 
     /**
-     * Decodes the row at {@code at}. The C rules: a known state, known flag bits and a host of at most
-     * {@link Protocol#HOST_MAX} bytes that fits.
+     * Decodes the row at {@code at}. The C rules: a known state, flag bits that the frame defines
+     * and a host of at most {@link Protocol#HOST_MAX} bytes that fits.
      *
      * @param body  the frame body
      * @param at    where the row starts
+     * @param known the flag bits of the frame: {@link #NODE_LIST_FLAGS} or
+     *              {@link #GROUP_INFO_FLAGS}
      * @param frame the frame name, for the message
      * @return the row; {@link #size()} says how many bytes it took
      * @throws com.ratchetrelay.client.exception.ConnectionException for a row the C decoder refuses
      */
-    static NodeRow decode(byte[] body, int at, String frame) {
+    static NodeRow decode(byte[] body, int at, int known, String frame) {
         if (body.length - at < FIXED) {
             throw FrameCodec.corrupt(frame + " with a short member row");
         }
@@ -78,7 +91,7 @@ public final class NodeRow {
         int state = body[at + 5] & 0xFF;
         int hostLength = body[at + 16] & 0xFF;
 
-        if ((flags & ~FLAGS) != 0
+        if ((flags & ~known) != 0
                 || (state > STATE_UNHEALTHY && state != STATE_UNKNOWN)
                 || hostLength > Protocol.HOST_MAX
                 || body.length - at - FIXED < hostLength) {
@@ -152,6 +165,10 @@ public final class NodeRow {
 
     public boolean founded() {
         return (flags & FOUNDED) != 0;
+    }
+
+    public boolean groupNotOpen() {
+        return (flags & GROUP_NOT_OPEN) != 0;
     }
 
     /** A health state, or {@link #STATE_UNKNOWN}. */
