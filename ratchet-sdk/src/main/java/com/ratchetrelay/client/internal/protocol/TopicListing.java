@@ -89,6 +89,26 @@ public final class TopicListing {
     }
 
     /**
+     * Reads the index of a {@code TOPIC_LIST} back, without checks. Tests use it to play a server.
+     *
+     * @param body the body
+     * @return the index in the filtered list, unsigned
+     */
+    public static long decodeRequestIndex(byte[] body) {
+        return LittleEndian.getUnsignedInt(body, 4);
+    }
+
+    /**
+     * Reads the pattern of a {@code TOPIC_LIST} back, without checks. Tests use it to play a server.
+     *
+     * @param body the body
+     * @return the pattern, empty for every topic
+     */
+    public static String decodeRequestPattern(byte[] body) {
+        return Names.text(body, LIST_FIXED, LittleEndian.getShort(body, 8));
+    }
+
+    /**
      * Decodes a {@code TOPIC_INFO}.
      *
      * @param body the body

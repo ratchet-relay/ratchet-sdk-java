@@ -26,6 +26,31 @@ public interface DataGroups {
     List<DataGroupInfo> list();
 
     /**
+     * Lists the groups as one node sees them, as {@link #list()} does. Every request goes to that
+     * node only: the list is never read from another node in its place, and the client's primary
+     * node does not change. The address is the one the node advertises (as in
+     * {@link NodeInfo#address()}); the client's {@link com.ratchetrelay.client.AddressResolver} maps
+     * it to the address to dial.
+     *
+     * <p>Use it to read the leader, the members and the txlog bytes of a group from a node that runs
+     * it ({@link DataGroupInfo#isHostedByAnsweringNode()}).
+     *
+     * <p>A node that is in the member list but has not joined yet refuses with {@code FORMING} or
+     * {@code FOUNDED} (both retryable).
+     *
+     * @param node the node to ask
+     * @return the groups, unmodifiable
+     * @throws com.ratchetrelay.client.exception.ListChangedException when groups kept coming or going
+     *                                                                 during 5 reads
+     * @throws com.ratchetrelay.client.exception.ServerException       {@code DENIED} without
+     *                                                                 {@code monitor} or {@code admin}
+     *                                                                 on {@code *}
+     * @throws com.ratchetrelay.client.exception.ConnectionException   when the node cannot be reached
+     *                                                                 or does not answer in time
+     */
+    List<DataGroupInfo> list(NodeAddress node);
+
+    /**
      * Moves the lead of a group to the voter the leader picks, and waits up to 60 seconds. See
      * {@link #transferLeader(String, NodeAddress, Duration)}.
      *

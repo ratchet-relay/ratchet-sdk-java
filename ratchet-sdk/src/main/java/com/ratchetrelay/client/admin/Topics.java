@@ -1,5 +1,6 @@
 package com.ratchetrelay.client.admin;
 
+import com.ratchetrelay.client.NodeAddress;
 import java.util.List;
 import java.util.Optional;
 
@@ -58,6 +59,45 @@ public interface Topics {
      *                                                                during every read attempt
      */
     List<TopicInfo> list(String pattern);
+
+    /**
+     * Lists every topic the caller may see, as one node sees them. Every request goes to that node
+     * only: the list is never read from another node in its place, and the client's primary node
+     * does not change. The address is the one the node advertises (as in
+     * {@link com.ratchetrelay.client.cluster.NodeInfo#address()}); the client's
+     * {@link com.ratchetrelay.client.AddressResolver} maps it to the address to dial.
+     *
+     * <p>Use it to read {@link TopicInfo#messageCount()} from a node that runs the topic's data
+     * group: any other node lists the topic with 0.
+     *
+     * <p>A node that is in the member list but has not joined yet refuses with {@code FORMING} or
+     * {@code FOUNDED} (both retryable).
+     *
+     * @param node the node to ask
+     * @return the topics, in topic id order
+     * @throws com.ratchetrelay.client.exception.ListChangedException when topics kept coming or going
+     *                                                                during every read attempt
+     * @throws com.ratchetrelay.client.exception.ServerException      {@code BUSY} (retryable) while
+     *                                                                the node has not caught up with
+     *                                                                a new topic
+     * @throws com.ratchetrelay.client.exception.ConnectionException  when the node cannot be reached
+     *                                                                or does not answer in time
+     */
+    List<TopicInfo> list(NodeAddress node);
+
+    /**
+     * Lists the topics the caller may see whose name matches a pattern, as one node sees them. See
+     * {@link #list(NodeAddress)}.
+     *
+     * @param pattern an exact name, or a prefix that ends in {@code *}
+     * @param node    the node to ask
+     * @return the topics, in topic id order
+     * @throws com.ratchetrelay.client.exception.ListChangedException when topics kept coming or going
+     *                                                                during every read attempt
+     * @throws com.ratchetrelay.client.exception.ConnectionException  when the node cannot be reached
+     *                                                                or does not answer in time
+     */
+    List<TopicInfo> list(String pattern, NodeAddress node);
 
     /**
      * Deletes a topic and its messages. A data group that loses its last topic goes with it.
