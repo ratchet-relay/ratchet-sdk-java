@@ -18,6 +18,7 @@ import java.time.Instant;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.function.LongConsumer;
 
 /** Lets tests make value classes that have no public constructor. */
 public final class TestValues {
@@ -128,8 +129,9 @@ public final class TestValues {
                         transactionEnd);
     }
 
-    public static Batch batch(List<Delivery> deliveries, Runnable ack) {
-        return Values.batch().create(deliveries, ack);
+    /** {@code ackTo} gets the sequence of each ack. */
+    public static Batch batch(List<Delivery> deliveries, LongConsumer ackTo) {
+        return Values.batch().create(deliveries, ackTo);
     }
 
     /** The kind byte of the SEEK frame. */

@@ -26,6 +26,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationEvent;
@@ -270,6 +271,31 @@ class DefaultRatchetListenerContainerTest {
         Wait.until(() -> handled.getCount() == 0, "two batches");
         Wait.until(() -> sub.acks.size() == 1, "ack");
         assertThat(sub.acks).containsExactly(2L);
+    }
+
+    @Test
+    void manualAckModeAcksUpToASequenceOfTheBatch() {
+        ContainerProperties properties = new ContainerProperties();
+        properties.setAckMode(AckMode.MANUAL);
+        AtomicReference<Throwable> refused = new AtomicReference<>();
+        container(properties)
+                .setupMessageListener(
+                        (BatchListener)
+                                (deliveries, ack) -> {
+                                    ack.acknowledgeTo(deliveries.get(1).sequence());
+
+                                    try {
+                                        ack.acknowledgeTo(8);
+                                    } catch (IllegalArgumentException e) {
+                                        refused.set(e);
+                                    }
+                                });
+        container.start();
+        FakeSubscription sub = subscription();
+        sub.push(5, "a", "b", "c");
+        Wait.until(() -> refused.get() != null, "the refused ack");
+        assertThat(sub.acks).containsExactly(6L);
+        assertThat(refused.get()).hasMessageContaining("8 is not in this batch (5 to 7)");
     }
 
     @Test

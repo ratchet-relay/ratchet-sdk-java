@@ -2,6 +2,7 @@ package com.ratchetrelay.client.messaging;
 
 import com.ratchetrelay.client.internal.impl.Values;
 import java.util.List;
+import java.util.function.LongConsumer;
 
 /**
  * Messages a subscription delivered together, taken with {@link Subscription#take()}. Ack it once its
@@ -16,11 +17,11 @@ public final class Batch {
     }
 
     private final List<Delivery> deliveries;
-    private final Runnable ack;
+    private final LongConsumer ackTo;
 
-    private Batch(List<Delivery> deliveries, Runnable ack) {
+    private Batch(List<Delivery> deliveries, LongConsumer ackTo) {
         this.deliveries = deliveries;
-        this.ack = ack;
+        this.ackTo = ackTo;
     }
 
     /**
@@ -42,7 +43,44 @@ public final class Batch {
      * {@link Subscription#close()}.
      */
     public void ack() {
-        ack.run();
+        ackTo.accept(lastSequence());
+    }
+
+    /**
+     * Acks the messages of this batch up to and including {@code sequence}, and every message
+     * before them in the subscription: the rest of the batch stays unacked. Use it to ack a batch
+     * in parts, for example after each message that is handled; {@code ackTo} with the sequence
+     * of the last message is {@link #ack()}. Acks are cumulative, so an ack of an earlier sequence
+     * after a later one changes nothing.
+     *
+     * <p>Like {@link #ack()}, any thread may call it, it sends without waiting, and it is a quiet
+     * no-op for a batch taken before a {@link Subscription#seek(SeekPosition)} or before the
+     * subscription reconnected, and after {@link Subscription#close()}.
+     *
+     * @param sequence the {@link Delivery#sequence()} of a message in this batch
+     * @throws IllegalArgumentException when {@code sequence} is before the first message of this
+     *     batch or after its last
+     */
+    public void ackTo(long sequence) {
+        long first = deliveries.get(0).sequence();
+        long last = lastSequence();
+
+        if (sequence < first || sequence > last) {
+            throw new IllegalArgumentException(
+                    "sequence "
+                            + sequence
+                            + " is not in this batch ("
+                            + first
+                            + " to "
+                            + last
+                            + ")");
+        }
+
+        ackTo.accept(sequence);
+    }
+
+    private long lastSequence() {
+        return deliveries.get(deliveries.size() - 1).sequence();
     }
 
     @Override

@@ -484,12 +484,16 @@ public class DefaultRatchetListenerContainer implements RatchetListenerContainer
         if (current instanceof BatchListener) {
             BatchListener batchListener = (BatchListener) current;
             Acknowledgment ack =
-                    containerProperties.getAckMode() == AckMode.MANUAL ? batch::ack : null;
+                    containerProperties.getAckMode() == AckMode.MANUAL
+                            ? new BatchAcknowledgment(batch)
+                            : null;
             outcome = invoke(run, deliveries, true, () -> batchListener.onBatch(deliveries, ack));
         } else if (current instanceof AsyncBatchListener) {
             AsyncBatchListener batchListener = (AsyncBatchListener) current;
             Acknowledgment ack =
-                    containerProperties.getAckMode() == AckMode.MANUAL ? batch::ack : null;
+                    containerProperties.getAckMode() == AckMode.MANUAL
+                            ? new BatchAcknowledgment(batch)
+                            : null;
             AsyncCall call =
                     new AsyncCall(deliveries, true, () -> batchListener.onBatch(deliveries, ack));
             outcome = processAsync(run, List.of(call), 1);
@@ -919,6 +923,25 @@ public class DefaultRatchetListenerContainer implements RatchetListenerContainer
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return latch.getCount() == 0;
+        }
+    }
+
+    /** What a listener with the {@link AckMode#MANUAL} ack mode gets: the acks of one batch. */
+    private static final class BatchAcknowledgment implements Acknowledgment {
+        private final Batch batch;
+
+        BatchAcknowledgment(Batch batch) {
+            this.batch = batch;
+        }
+
+        @Override
+        public void acknowledge() {
+            batch.ack();
+        }
+
+        @Override
+        public void acknowledgeTo(long sequence) {
+            batch.ackTo(sequence);
         }
     }
 

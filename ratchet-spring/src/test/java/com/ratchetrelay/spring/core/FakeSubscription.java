@@ -62,13 +62,12 @@ public final class FakeSubscription implements Subscription {
             deliveries.add(delivery(first + i, values[i]));
         }
 
-        long last = first + values.length - 1;
         Batch batch =
                 TestValues.batch(
                         Collections.unmodifiableList(deliveries),
-                        () -> {
+                        sequence -> {
                             if (!closed) {
-                                acks.add(last);
+                                acks.add(sequence);
                             }
                         });
         queue.add(batch);

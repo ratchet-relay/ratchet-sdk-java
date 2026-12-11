@@ -32,7 +32,14 @@ class MessagingRatchetMessageConverterTest {
 
     @Test
     void setsEveryHeader() {
-        Acknowledgment ack = () -> {};
+        Acknowledgment ack =
+                new Acknowledgment() {
+                    @Override
+                    public void acknowledge() {}
+
+                    @Override
+                    public void acknowledgeTo(long sequence) {}
+                };
         Message<?> message = converter.toMessage(delivery, "orders", "billing", ack, byte[].class);
         assertThat(message.getPayload()).isSameAs(delivery.value());
         assertThat(message.getHeaders())
