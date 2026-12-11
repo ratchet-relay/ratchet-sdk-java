@@ -713,8 +713,7 @@ final class SubscriptionImpl implements Subscription {
             lastQueued = f.lastSequence();
             long e = epoch;
             long sub = f.subscriptionId();
-            long last = f.lastSequence();
-            Batch b = Values.batch().create(deliveries, () -> ack(e, sub, gen, last));
+            Batch b = Values.batch().create(deliveries, sequence -> ack(e, sub, gen, sequence));
             queue.add(new Queued(b, sub, gen));
             changed.signalAll();
         } finally {

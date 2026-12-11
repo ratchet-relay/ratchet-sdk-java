@@ -11,10 +11,10 @@ import com.ratchetrelay.client.internal.impl.TestValues;
 import com.ratchetrelay.client.internal.protocol.ConsumeFrames;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
 /** {@link SubscribeOptions}, {@link SeekPosition}, {@link Delivery} and {@link Batch}. */
@@ -137,13 +137,38 @@ class ConsumeValuesTest {
                                         3, Instant.EPOCH, id, new byte[0], 0, false, true, true),
                                 TestValues.delivery(
                                         4, Instant.EPOCH, id, new byte[0], 0, false, true, true)));
-        AtomicInteger acks = new AtomicInteger();
-        Batch b = TestValues.batch(ds, acks::incrementAndGet);
+        List<Long> acks = new ArrayList<>();
+        Batch b = TestValues.batch(ds, acks::add);
         assertSame(ds, b.deliveries());
-        assertEquals(0, acks.get());
+        assertEquals(Arrays.asList(), acks);
         b.ack();
         b.ack();
-        assertEquals(2, acks.get());
+        assertEquals(Arrays.asList(4L, 4L), acks);
         assertEquals("Batch{2 messages, sequences 3 to 4}", b.toString());
+    }
+
+    @Test
+    void batchAckToAcksASequenceOfTheBatchAndRefusesAnyOther() {
+        MessageId id = MessageId.random();
+        List<Delivery> ds =
+                Collections.unmodifiableList(
+                        Arrays.asList(
+                                TestValues.delivery(
+                                        3, Instant.EPOCH, id, new byte[0], 0, false, true, true),
+                                TestValues.delivery(
+                                        4, Instant.EPOCH, id, new byte[0], 0, false, true, true),
+                                TestValues.delivery(
+                                        5, Instant.EPOCH, id, new byte[0], 0, false, true, true)));
+        List<Long> acks = new ArrayList<>();
+        Batch b = TestValues.batch(ds, acks::add);
+        b.ackTo(3);
+        b.ackTo(4);
+        b.ackTo(5);
+        assertEquals(Arrays.asList(3L, 4L, 5L), acks);
+        IllegalArgumentException before =
+                assertThrows(IllegalArgumentException.class, () -> b.ackTo(2));
+        assertEquals("sequence 2 is not in this batch (3 to 5)", before.getMessage());
+        assertThrows(IllegalArgumentException.class, () -> b.ackTo(6));
+        assertEquals(Arrays.asList(3L, 4L, 5L), acks);
     }
 }

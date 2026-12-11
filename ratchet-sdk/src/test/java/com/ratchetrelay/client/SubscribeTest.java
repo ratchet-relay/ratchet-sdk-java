@@ -179,6 +179,33 @@ class SubscribeTest {
     }
 
     @Test
+    void ackToAcksASequenceInsideTheBatch() throws Exception {
+        try (FakeServer server =
+                        server(
+                                SubscribeTest::idle,
+                                p -> {
+                                    hello(p);
+                                    subscribeOk(p, 5, 1);
+                                    batch(p, 5, 1, 0, 1, 2, 3);
+                                    ack(p, 5, 1, 2);
+                                    ack(p, 5, 1, 3);
+                                    untilClosed(p);
+                                });
+                RatchetClient client = client(server).build();
+                Subscription sub = client.subscribe("orders", "billing")) {
+            Batch b = sub.take();
+            assertEquals(Arrays.asList(1L, 2L, 3L), sequences(b));
+            assertThrows(IllegalArgumentException.class, () -> b.ackTo(0));
+            assertThrows(IllegalArgumentException.class, () -> b.ackTo(4));
+            b.ackTo(2);
+            b.ackTo(3);
+            sub.close();
+            client.close();
+            server.done.get(5, TimeUnit.SECONDS);
+        }
+    }
+
+    @Test
     void subscribeTakeAndAck() throws Exception {
         try (FakeServer server =
                         server(

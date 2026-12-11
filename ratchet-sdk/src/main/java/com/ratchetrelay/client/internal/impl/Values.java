@@ -41,6 +41,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.LongConsumer;
 import javax.net.ssl.SSLContext;
 
 /**
@@ -223,8 +224,11 @@ public final class Values {
     /** Makes a {@link Batch}. */
     @FunctionalInterface
     public interface BatchFactory {
-        /** {@code deliveries} unmodifiable, not empty; {@code ack} runs on {@link Batch#ack()}. */
-        Batch create(List<Delivery> deliveries, Runnable ack);
+        /**
+         * {@code deliveries} unmodifiable, not empty; {@code ackTo} gets the sequence to ack: the
+         * last one on {@link Batch#ack()}, the given one on {@link Batch#ackTo(long)}.
+         */
+        Batch create(List<Delivery> deliveries, LongConsumer ackTo);
     }
 
     /** Reads a {@link SeekPosition}: the kind and value of the {@code SEEK} frame. */

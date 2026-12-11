@@ -10,7 +10,8 @@ public enum AckMode {
     BATCH,
 
     /**
-     * The listener acks through {@link Acknowledgment#acknowledge()}. Batch listeners only: a single
+     * The listener acks through {@link Acknowledgment#acknowledge()}, or up to a message of the
+     * batch through {@link Acknowledgment#acknowledgeTo(long)}. Batch listeners only: a single
      * listener with {@code MANUAL} fails at start.
      */
     MANUAL
