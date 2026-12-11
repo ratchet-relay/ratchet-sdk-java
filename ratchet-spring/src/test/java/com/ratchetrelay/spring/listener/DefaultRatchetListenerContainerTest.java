@@ -360,6 +360,7 @@ class DefaultRatchetListenerContainerTest {
         ContainerProperties properties = new ContainerProperties();
         properties.setDeliveryConcurrency(2);
         AtomicInteger calls = new AtomicInteger();
+        CountDownLatch slowStarted = new CountDownLatch(1);
         container(properties).setErrorHandler(retries(0, DeliveryRecoverers.STOP));
         container.setupMessageListener(
                 (DeliveryListener)
@@ -367,8 +368,18 @@ class DefaultRatchetListenerContainerTest {
                             calls.incrementAndGet();
 
                             if (text(d).equals("bad")) {
+                                // Fails only once the second worker runs: a failure before it
+                                // would stop the batch with one call, which is right too.
+                                try {
+                                    slowStarted.await(5, TimeUnit.SECONDS);
+                                } catch (InterruptedException e) {
+                                    Thread.currentThread().interrupt();
+                                }
+
                                 throw new IllegalStateException("bad value");
                             }
+
+                            slowStarted.countDown();
 
                             try {
                                 Thread.sleep(300);
