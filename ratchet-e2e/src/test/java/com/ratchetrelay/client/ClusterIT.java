@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.ratchetrelay.client.admin.TopicInfo;
 import com.ratchetrelay.client.admin.TopicOptions;
 import com.ratchetrelay.client.admin.Topics;
 import com.ratchetrelay.client.cluster.ClusterHealth;
@@ -178,6 +179,25 @@ class ClusterIT {
         assertTrue(h.reasons().isEmpty());
         assertEquals(0L, h.unknownReasonBits());
         assertEquals(h, client.cluster().nodes().health(rrd.address()));
+    }
+
+    @Test
+    void aNodeAnswersTheListsAskedOfItAtTheAddressItAdvertises() {
+        NodeInfo self = client.cluster().nodes().list().get(0);
+        assertEquals(
+                client.cluster().groups().list(), client.cluster().groups().list(self.address()));
+        client.admin().topics().create("sdk-cluster-it.pinned", TopicOptions.defaults());
+
+        try {
+            List<TopicInfo> topics = client.admin().topics().list(self.address());
+            assertEquals(client.admin().topics().list(), topics);
+            List<TopicInfo> one =
+                    client.admin().topics().list("sdk-cluster-it.pin*", self.address());
+            assertEquals(1, one.size(), one.toString());
+            assertEquals("sdk-cluster-it.pinned", one.get(0).name());
+        } finally {
+            client.admin().topics().delete("sdk-cluster-it.pinned");
+        }
     }
 
     @Test

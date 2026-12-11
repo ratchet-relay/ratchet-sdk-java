@@ -133,6 +133,9 @@ class AdminFramesTest {
         sameFrame(
                 "topic_list", FrameType.TOPIC_LIST, TopicListing.encodeRequest(10, 2, "orders.*"));
         sameFrame("topic_list_all", FrameType.TOPIC_LIST, TopicListing.encodeRequest(11, 0, ""));
+        assertEquals(2L, TopicListing.decodeRequestIndex(body("topic_list")));
+        assertEquals("orders.*", TopicListing.decodeRequestPattern(body("topic_list")));
+        assertEquals("", TopicListing.decodeRequestPattern(body("topic_list_all")));
     }
 
     @Test

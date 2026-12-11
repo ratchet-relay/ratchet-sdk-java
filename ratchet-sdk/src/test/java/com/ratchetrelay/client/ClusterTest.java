@@ -656,6 +656,74 @@ class ClusterTest {
     }
 
     @Test
+    void aGroupListOfANodeAsksThatNodeThroughTheResolver() throws Exception {
+        withNode(
+                p -> {
+                    hello(p);
+                    // Pass 1: the count moves. Pass 2 is asked of the same node.
+                    p.send(FrameType.GROUP_INFO, cluster(expect(p, 0), 3));
+                    p.send(FrameType.GROUP_INFO, defaults(expect(p, 1), 2));
+                    p.send(FrameType.GROUP_INFO, cluster(expect(p, 0), 3));
+                    p.send(FrameType.GROUP_INFO, defaults(expect(p, 1), 3));
+                    p.send(FrameType.GROUP_INFO, g1(expect(p, 2), 3, 2));
+                },
+                client -> {
+                    List<DataGroupInfo> groups =
+                            client.cluster().groups().list(NodeAddress.of("n2.example", 7444));
+                    assertEquals(3, groups.size());
+                    assertEquals("g1", groups.get(2).name());
+                    assertTrue(groups.get(2).isHostedByAnsweringNode());
+                    assertFalse(groups.get(1).isHostedByAnsweringNode());
+                    assertThrows(
+                            NullPointerException.class, () -> client.cluster().groups().list(null));
+                });
+    }
+
+    @Test
+    void aBusyGroupListOfANodeIsNotAskedOfAnotherNode() throws Exception {
+        withNode(
+                p -> {
+                    hello(p);
+                    p.send(
+                            FrameType.ERROR,
+                            new ErrorFrame(expect(p, 0), WireErrorCodes.toWire(ErrorCode.BUSY))
+                                    .encode());
+                },
+                client -> {
+                    ServerException e =
+                            assertThrows(
+                                    ServerException.class,
+                                    () ->
+                                            client.cluster()
+                                                    .groups()
+                                                    .list(NodeAddress.of("n2.example", 7444)));
+                    assertEquals(ErrorCode.BUSY, e.errorCode());
+                    assertTrue(e.isRetryable());
+                });
+    }
+
+    @Test
+    void aRedirectedGroupListOfANodeIsAProtocolError() throws Exception {
+        withNode(
+                p -> {
+                    hello(p);
+                    p.send(
+                            FrameType.REDIRECT,
+                            new Redirect(expect(p, 0), 0, 7445, "n3.example").encode());
+                },
+                client -> {
+                    ConnectionException e =
+                            assertThrows(
+                                    ConnectionException.class,
+                                    () ->
+                                            client.cluster()
+                                                    .groups()
+                                                    .list(NodeAddress.of("n2.example", 7444)));
+                    assertTrue(e.getMessage().contains("redirected"), e.getMessage());
+                });
+    }
+
+    @Test
     void healthOfANodeAsksThatNodeThroughTheResolver() throws Exception {
         withNode(
                 p -> {

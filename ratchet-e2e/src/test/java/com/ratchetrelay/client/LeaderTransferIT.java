@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.ratchetrelay.client.admin.TopicOptions;
 import com.ratchetrelay.client.cluster.DataGroupInfo;
@@ -218,6 +219,35 @@ class LeaderTransferIT {
                                     .topics()
                                     .create("sdk-transfer-it.after", TopicOptions.defaults()),
                     cluster::logs);
+        }
+    }
+
+    @Test
+    void everyNodeAnswersTheListsAskedOfIt() throws Exception {
+        LocalCluster cluster = shared;
+
+        try (RatchetClient client = clientOf(cluster, cluster.node(0))) {
+            List<NodeInfo> nodes = client.cluster().nodes().list();
+            // The three founders at least: another test may have added the fourth node.
+            assertTrue(nodes.size() >= 3, nodes.toString());
+
+            for (NodeInfo node : nodes) {
+                // Leader or not: the node asked answers, and says so in the cluster group's rows.
+                // Retried: a node that another test just added answers FOUNDED until it restarts.
+                List<DataGroupInfo> groups =
+                        retrying(() -> client.cluster().groups().list(node.address()));
+                DataGroupInfo clusterGroup = groups.get(0);
+                assertTrue(clusterGroup.isHostedByAnsweringNode(), cluster::logs);
+                NodeInfo answering =
+                        clusterGroup.members().stream()
+                                .filter(NodeInfo::isAnsweringNode)
+                                .findFirst()
+                                .orElseThrow();
+                assertEquals(node.address(), answering.address(), cluster::logs);
+                assertDoesNotThrow(
+                        () -> retrying(() -> client.admin().topics().list(node.address())),
+                        cluster::logs);
+            }
         }
     }
 

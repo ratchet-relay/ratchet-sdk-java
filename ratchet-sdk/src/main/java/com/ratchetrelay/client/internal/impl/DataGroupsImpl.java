@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.IntFunction;
 
 /**
  * {@link DataGroups} over {@code GROUP_LIST}. A list is read one group per request, all from one
@@ -38,8 +39,18 @@ final class DataGroupsImpl implements DataGroups {
 
     @Override
     public List<DataGroupInfo> list() {
+        return read(null);
+    }
+
+    @Override
+    public List<DataGroupInfo> list(NodeAddress node) {
+        return read(Objects.requireNonNull(node, "node"));
+    }
+
+    /** Reads the list, again when it moved during a pass: from {@code only} alone, or any node. */
+    private List<DataGroupInfo> read(NodeAddress only) {
         for (int attempt = 0; attempt < TopicsImpl.LIST_ATTEMPTS; attempt++) {
-            List<DataGroupInfo> groups = pass();
+            List<DataGroupInfo> groups = pass(only);
 
             if (groups != null) {
                 return groups;
@@ -55,15 +66,10 @@ final class DataGroupsImpl implements DataGroups {
     }
 
     /** One pass, all from one node. Null when the group count moved under it. */
-    private List<DataGroupInfo> pass() {
-        Router.Reply first =
-                router.call(
-                        Router.Route.ANY,
-                        WHAT,
-                        FrameType.GROUP_LIST,
-                        id -> GroupListing.encodeRequest(id, 0),
-                        FrameType.GROUP_INFO);
-        NodeAddress node = first.node();
+    private List<DataGroupInfo> pass(NodeAddress only) {
+        Router.Reply first = ask(only, only != null, 0);
+        // A node asked by the address it advertises is asked by it again: the router maps it.
+        NodeAddress node = only != null ? only : first.node();
         GroupListing r = GroupListing.decode(first.body());
         long count = r.count();
 
@@ -77,15 +83,7 @@ final class DataGroupsImpl implements DataGroups {
         for (long i = 0; i < count; i++) {
             if (i > 0) {
                 long index = i;
-                r =
-                        GroupListing.decode(
-                                router.callNode(
-                                                node,
-                                                WHAT,
-                                                FrameType.GROUP_LIST,
-                                                id -> GroupListing.encodeRequest(id, index),
-                                                FrameType.GROUP_INFO)
-                                        .body());
+                r = GroupListing.decode(ask(node, only != null, index).body());
             }
 
             if (r.count() != count) {
@@ -310,6 +308,25 @@ final class DataGroupsImpl implements DataGroups {
                                 id -> GroupListing.encodeRequest(id, index),
                                 FrameType.GROUP_INFO)
                         .body());
+    }
+
+    /** One {@code GROUP_LIST}: to any node for no node, else to that node, alone when {@code only}. */
+    private Router.Reply ask(NodeAddress node, boolean only, long index) {
+        IntFunction<byte[]> body = id -> GroupListing.encodeRequest(id, index);
+
+        if (node == null) {
+            return router.call(
+                    Router.Route.ANY, WHAT, FrameType.GROUP_LIST, body, FrameType.GROUP_INFO);
+        }
+
+        String what = only ? WHAT + " on " + node : WHAT;
+
+        if (only) {
+            return router.callNodeOnly(
+                    node, what, FrameType.GROUP_LIST, body, FrameType.GROUP_INFO);
+        }
+
+        return router.callNode(node, what, FrameType.GROUP_LIST, body, FrameType.GROUP_INFO);
     }
 
     private static DataGroupInfo info(NodeAddress node, GroupListing r) {

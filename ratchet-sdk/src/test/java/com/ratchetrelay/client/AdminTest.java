@@ -259,6 +259,120 @@ class AdminTest {
         }
     }
 
+    /** Reads a TOPIC_LIST, checks its index and pattern, and returns its request id. */
+    private static int expectList(FakeServer.Peer p, long index, String pattern)
+            throws IOException {
+        FakeServer.Peer.Frame f = p.read();
+        assertEquals(FrameType.name(FrameType.TOPIC_LIST), FrameType.name(f.type));
+        assertEquals(index, TopicListing.decodeRequestIndex(f.body));
+        assertEquals(pattern, TopicListing.decodeRequestPattern(f.body));
+        return Protocol.requestId(f.body);
+    }
+
+    private interface Check {
+        void run(RatchetClient client) throws Exception;
+    }
+
+    /** Runs {@code check} with a client on a primary that maps n2.example:7444 to {@code node}. */
+    private static void withNode(FakeServer.Script node, Check check) throws Exception {
+        CountDownLatch primaryDone = new CountDownLatch(1);
+
+        try (FakeServer other = server(node);
+                FakeServer primary =
+                        server(p -> {
+                            hello(p);
+                            // Nothing comes here: the list goes to the node it names.
+                            primaryDone.await();
+                        });
+                RatchetClient client =
+                        client(primary)
+                                .addressResolver(a ->
+                                        a.equals(NodeAddress.of("n2.example", 7444))
+                                                ? other.address()
+                                                : a)
+                                .build()) {
+            try {
+                check.run(client);
+                other.done.get(5, TimeUnit.SECONDS);
+            } finally {
+                primaryDone.countDown();
+            }
+        }
+    }
+
+    @Test
+    void aTopicListOfANodeAsksThatNodeThroughTheResolver() throws Exception {
+        withNode(
+                p -> {
+                    hello(p);
+                    // Pass 1: the total moves. Pass 2 is asked of the same node.
+                    p.send(FrameType.TOPIC_INFO, info(expectList(p, 0, ""), 2, 0, 1, "a", 1000));
+                    p.send(FrameType.TOPIC_INFO, info(expectList(p, 1, ""), 3, 1, 4, "d", 1000));
+                    p.send(FrameType.TOPIC_INFO, info(expectList(p, 0, ""), 2, 0, 1, "a", 1000));
+                    p.send(FrameType.TOPIC_INFO, info(expectList(p, 1, ""), 2, 1, 4, "d", 1000));
+                    p.send(
+                            FrameType.TOPIC_INFO,
+                            info(expectList(p, 0, "ord*"), 1, 0, 7, "orders", 1000));
+                },
+                client -> {
+                    NodeAddress node = NodeAddress.of("n2.example", 7444);
+                    List<TopicInfo> topics = client.admin().topics().list(node);
+                    assertEquals(2, topics.size());
+                    assertEquals("a", topics.get(0).name());
+                    assertEquals("d", topics.get(1).name());
+                    List<TopicInfo> some = client.admin().topics().list("ord*", node);
+                    assertEquals(1, some.size());
+                    assertEquals("orders", some.get(0).name());
+                    assertThrows(
+                            NullPointerException.class,
+                            () -> client.admin().topics().list((NodeAddress) null));
+                    assertThrows(
+                            NullPointerException.class,
+                            () -> client.admin().topics().list("ord*", null));
+                });
+    }
+
+    @Test
+    void aBusyTopicListOfANodeIsNotAskedOfAnotherNode() throws Exception {
+        withNode(
+                p -> {
+                    hello(p);
+                    p.send(FrameType.ERROR, error(expectList(p, 0, ""), ErrorCode.BUSY));
+                },
+                client -> {
+                    ServerException e =
+                            assertThrows(
+                                    ServerException.class,
+                                    () ->
+                                            client.admin()
+                                                    .topics()
+                                                    .list(NodeAddress.of("n2.example", 7444)));
+                    assertEquals(ErrorCode.BUSY, e.errorCode());
+                    assertTrue(e.isRetryable());
+                });
+    }
+
+    @Test
+    void aRedirectedTopicListOfANodeIsAProtocolError() throws Exception {
+        withNode(
+                p -> {
+                    hello(p);
+                    p.send(
+                            FrameType.REDIRECT,
+                            new Redirect(expectList(p, 0, ""), 0, 7445, "n3.example").encode());
+                },
+                client -> {
+                    ConnectionException e =
+                            assertThrows(
+                                    ConnectionException.class,
+                                    () ->
+                                            client.admin()
+                                                    .topics()
+                                                    .list(NodeAddress.of("n2.example", 7444)));
+                    assertTrue(e.getMessage().contains("redirected"), e.getMessage());
+                });
+    }
+
     @Test
     void aListThatMovesIsReadAgain() throws Exception {
         try (FakeServer server =

@@ -36,6 +36,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.IntFunction;
 
 /**
  * {@link Topics} over the topic frames. A list is read one topic per request, all from one node; a
@@ -79,7 +80,7 @@ final class TopicsImpl implements Topics {
         long topicId = TopicCreate.decodeOkTopicId(reply.body());
 
         // Read it back from the node that made it: it has applied the create.
-        for (TopicInfo t : read(reply.node(), name, "read topic '" + name + "'")) {
+        for (TopicInfo t : read(reply.node(), false, name, "read topic '" + name + "'")) {
             if (t.name().equals(name)) {
                 return t;
             }
@@ -101,7 +102,7 @@ final class TopicsImpl implements Topics {
     public Optional<TopicInfo> get(String name) {
         Names.topicName("topic name", name);
 
-        for (TopicInfo t : read(null, name, "read topic '" + name + "'")) {
+        for (TopicInfo t : read(null, false, name, "read topic '" + name + "'")) {
             if (t.name().equals(name)) {
                 return Optional.of(t);
             }
@@ -112,13 +113,26 @@ final class TopicsImpl implements Topics {
 
     @Override
     public List<TopicInfo> list() {
-        return read(null, "", "list topics");
+        return read(null, false, "", "list topics");
     }
 
     @Override
     public List<TopicInfo> list(String pattern) {
         Names.topicPattern(pattern);
-        return read(null, pattern, "list topics '" + pattern + "'");
+        return read(null, false, pattern, "list topics '" + pattern + "'");
+    }
+
+    @Override
+    public List<TopicInfo> list(NodeAddress node) {
+        Objects.requireNonNull(node, "node");
+        return read(node, true, "", "list topics on " + node);
+    }
+
+    @Override
+    public List<TopicInfo> list(String pattern, NodeAddress node) {
+        Names.topicPattern(pattern);
+        Objects.requireNonNull(node, "node");
+        return read(node, true, pattern, "list topics '" + pattern + "' on " + node);
     }
 
     @Override
@@ -390,11 +404,13 @@ final class TopicsImpl implements Topics {
      * Reads a list, again when it moved during a pass.
      *
      * @param pinned  the node to read from, or null for any node
+     * @param only    true when {@code pinned} is an address a node advertises and no other node may
+     *                answer in its place; false when it is an address that was dialed
      * @param pattern the pattern, empty for every topic
      */
-    private List<TopicInfo> read(NodeAddress pinned, String pattern, String what) {
+    private List<TopicInfo> read(NodeAddress pinned, boolean only, String pattern, String what) {
         for (int attempt = 0; attempt < LIST_ATTEMPTS; attempt++) {
-            List<TopicInfo> topics = pass(pinned, pattern, what);
+            List<TopicInfo> topics = pass(pinned, only, pattern, what);
 
             if (topics != null) {
                 return topics;
@@ -410,22 +426,10 @@ final class TopicsImpl implements Topics {
     }
 
     /** One pass, all from one node. Null when the list moved under it. */
-    private List<TopicInfo> pass(NodeAddress pinned, String pattern, String what) {
-        Router.Reply first =
-                pinned == null
-                        ? router.call(
-                                Router.Route.ANY,
-                                what,
-                                FrameType.TOPIC_LIST,
-                                id -> TopicListing.encodeRequest(id, 0, pattern),
-                                FrameType.TOPIC_INFO)
-                        : router.callNode(
-                                pinned,
-                                what,
-                                FrameType.TOPIC_LIST,
-                                id -> TopicListing.encodeRequest(id, 0, pattern),
-                                FrameType.TOPIC_INFO);
-        NodeAddress node = first.node();
+    private List<TopicInfo> pass(NodeAddress pinned, boolean only, String pattern, String what) {
+        Router.Reply first = ask(pinned, only, what, 0, pattern);
+        // A node asked by the address it advertises is asked by it again: the router maps it.
+        NodeAddress node = only ? pinned : first.node();
         TopicListing r = TopicListing.decode(first.body());
         long total = r.total();
         List<TopicInfo> out = new ArrayList<>((int) Math.min(total, 1024));
@@ -434,17 +438,7 @@ final class TopicsImpl implements Topics {
         for (long i = 0; i < total; i++) {
             if (i > 0) {
                 long index = i;
-                r =
-                        TopicListing.decode(
-                                router.callNode(
-                                                node,
-                                                what,
-                                                FrameType.TOPIC_LIST,
-                                                id ->
-                                                        TopicListing.encodeRequest(
-                                                                id, index, pattern),
-                                                FrameType.TOPIC_INFO)
-                                        .body());
+                r = TopicListing.decode(ask(node, only, what, index, pattern).body());
             }
 
             if (r.total() != total || r.topicId() == 0 || r.topicId() <= lastId) {
@@ -461,6 +455,24 @@ final class TopicsImpl implements Topics {
         }
 
         return Collections.unmodifiableList(out);
+    }
+
+    /** One {@code TOPIC_LIST}: to any node for no node, else to that node, alone when {@code only}. */
+    private Router.Reply ask(
+            NodeAddress node, boolean only, String what, long index, String pattern) {
+        IntFunction<byte[]> body = id -> TopicListing.encodeRequest(id, index, pattern);
+
+        if (node == null) {
+            return router.call(
+                    Router.Route.ANY, what, FrameType.TOPIC_LIST, body, FrameType.TOPIC_INFO);
+        }
+
+        if (only) {
+            return router.callNodeOnly(
+                    node, what, FrameType.TOPIC_LIST, body, FrameType.TOPIC_INFO);
+        }
+
+        return router.callNode(node, what, FrameType.TOPIC_LIST, body, FrameType.TOPIC_INFO);
     }
 
     private static TopicInfo info(NodeAddress node, TopicListing r) {
