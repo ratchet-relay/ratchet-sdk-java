@@ -46,6 +46,8 @@ public final class NodeRow {
 
     public static final long REASON_APPLY_STOPPED = 2;
 
+    public static final long REASON_GROUP_NOT_OPEN = 4;
+
     /** The age of a node with no report. */
     public static final long AGE_NONE = 0xFFFFFFFFL;
 

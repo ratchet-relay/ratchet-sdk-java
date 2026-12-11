@@ -335,11 +335,16 @@ final class DataGroupsImpl implements DataGroups {
         }
 
         List<NodeInfo> members = new ArrayList<>(r.members().size());
+        List<NodeInfo> notOpen = new ArrayList<>();
         NodeInfo leader = null;
 
         for (NodeRow row : r.members()) {
             NodeInfo m = NodeInfos.nodeInfo(node, row);
             members.add(m);
+
+            if (row.groupNotOpen()) {
+                notOpen.add(m);
+            }
 
             if (r.leader() != 0 && row.id() == r.leader()) {
                 leader = m;
@@ -352,6 +357,7 @@ final class DataGroupsImpl implements DataGroups {
                         r.name(),
                         leader,
                         Collections.unmodifiableList(members),
+                        Collections.unmodifiableList(notOpen),
                         r.topicCount(),
                         r.txlogBytes(),
                         r.zone().isEmpty() ? null : r.zone(),

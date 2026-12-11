@@ -90,7 +90,11 @@ public enum ErrorCode {
     GROUP_EXISTS,
     /** The node is a member of the group without a vote: it cannot lead. */
     NOT_VOTER,
-    /** No other voter of the group is healthy and caught up: no node can take the lead. */
+    /**
+     * No other voter of the group is healthy and caught up: no node can take the lead now.
+     * Retryable: a voter is often behind or without an ok health report only for a moment, after a
+     * write or an election.
+     */
     NO_CANDIDATE,
     /**
      * The node saved its member list and restarts as a member: it answers this between its founding

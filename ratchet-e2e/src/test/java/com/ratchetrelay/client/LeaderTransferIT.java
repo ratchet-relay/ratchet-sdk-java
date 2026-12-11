@@ -144,10 +144,9 @@ class LeaderTransferIT {
 
     /**
      * Retries what is retryable: right after founding a voter may have no ok health report yet
-     * ({@code NOT_CAUGHT_UP}), and an election can win over a transfer. Also retries
-     * {@code NO_CANDIDATE}, which the SDK does not call retryable: when the leader picks the target
-     * itself, it answers so while no other voter has an ok report and every committed entry, which
-     * is the case for a moment after a write or an election.
+     * ({@code NOT_CAUGHT_UP}), and an election can win over a transfer. When the leader picks the
+     * target itself, it answers {@code NO_CANDIDATE} while no other voter has an ok report and
+     * every committed entry, which is the case for a moment after a write or an election.
      */
     private static <T> T retrying(Supplier<T> call) throws InterruptedException {
         long deadline = System.nanoTime() + WAIT.toNanos();
@@ -156,13 +155,7 @@ class LeaderTransferIT {
             try {
                 return call.get();
             } catch (RatchetException e) {
-                boolean passes =
-                        e.isRetryable()
-                                || (e instanceof ServerException
-                                        && ((ServerException) e).errorCode()
-                                                == ErrorCode.NO_CANDIDATE);
-
-                if (!passes || System.nanoTime() > deadline) {
+                if (!e.isRetryable() || System.nanoTime() > deadline) {
                     throw e;
                 }
 

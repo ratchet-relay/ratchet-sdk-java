@@ -7,5 +7,10 @@ public enum HealthReason {
     /** An extension that a topic enables is not loaded on the node. */
     EXTENSION_MISSING,
     /** The node stopped applying for an extension. */
-    APPLY_STOPPED
+    APPLY_STOPPED,
+    /**
+     * A data group that lists the node as a member is not open on it: its copy is closed, lost or
+     * held out. {@link DataGroupInfo#membersNotOpen()} names the group.
+     */
+    GROUP_NOT_OPEN
 }

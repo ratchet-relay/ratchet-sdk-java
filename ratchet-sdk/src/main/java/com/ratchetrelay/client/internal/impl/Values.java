@@ -262,11 +262,15 @@ public final class Values {
     /** Makes a {@link DataGroupInfo}. */
     @FunctionalInterface
     public interface DataGroupInfoFactory {
-        /** {@code leader} and {@code zoneFilter} null for none; lists unmodifiable. */
+        /**
+         * {@code leader} and {@code zoneFilter} null for none; lists unmodifiable;
+         * {@code membersNotOpen} holds elements of {@code members}.
+         */
         DataGroupInfo create(
                 String name,
                 NodeInfo leader,
                 List<NodeInfo> members,
+                List<NodeInfo> membersNotOpen,
                 long topicCount,
                 long txlogBytes,
                 String zoneFilter,
