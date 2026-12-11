@@ -50,6 +50,13 @@ import javax.net.ssl.SSLContext;
  * next of the builder's nodes becomes the primary, so the caller's retry asks another node: a node
  * that lost its cluster group stays up and answers {@code NO_LEADER} to every such request.
  *
+ * <p>{@code BUSY} to a request for a topic's data group ({@link #busyAt}) moves the primary in the
+ * same way, and the node is forgotten as the leader of the topic's group: a node that lists the
+ * group and does not have it open answers {@code BUSY} until an admin repairs it, when it can name
+ * no other node. That covers {@code BEGIN}, {@code SUBSCRIBE}, {@code SAMPLE} and the previews of
+ * a topic delete or update. A {@code PUBLISH} in a transaction follows a {@code BEGIN} that the
+ * node took, and one with no reply gets no {@code ERROR}, so neither moves anything.
+ *
  * <p>Publishes go to the leader of the topic's data group. The router remembers that node per topic
  * (learnt from redirects and answers) and else sends to the primary node, which redirects. A
  * publish with no reply ({@link #sendNoReply}) is kept in a {@link ResendBuffer} for a while: a
@@ -167,7 +174,7 @@ public final class Router implements FrameHandler {
     private final AtomicInteger nextId = new AtomicInteger(1);
     private volatile NodeAddress primary;
 
-    /** Where the builder's nodes are tried from: moved past a primary that has no leader. */
+    /** Where the builder's nodes are tried from: moved past a primary with no leader or busy. */
     private volatile int seedStart;
 
     private volatile NodeAddress clusterLeader;
@@ -405,8 +412,12 @@ public final class Router implements FrameHandler {
                 case FrameType.ERROR:
                     ErrorFrame error = ErrorFrame.decode(r.body);
 
-                    if (toPrimary && WireErrorCodes.fromWire(error.code()) == ErrorCode.NO_LEADER) {
+                    ErrorCode code = WireErrorCodes.fromWire(error.code());
+
+                    if (toPrimary && code == ErrorCode.NO_LEADER) {
                         noLeaderAt(c.address());
+                    } else if (toPrimary && !toLeader && code == ErrorCode.BUSY && forGroup(type)) {
+                        busyAt(c.address());
                     }
 
                     throw refused(c.address(), what, error);
@@ -495,6 +506,41 @@ public final class Router implements FrameHandler {
      * @param node the node that answered
      */
     public void noLeaderAt(NodeAddress node) {
+        moveOn(node, "has no leader");
+    }
+
+    /**
+     * Tells the router that a node answered {@code BUSY} to a request for a topic's data group. The
+     * node may list the group and not have it open, which lasts until an admin repairs the node.
+     * When the node is the primary, the next of the builder's nodes becomes the primary, as in
+     * {@link #noLeaderAt}. Nothing is sent again here.
+     *
+     * @param node the node that answered
+     */
+    public void busyAt(NodeAddress node) {
+        moveOn(node, "is busy");
+    }
+
+    /**
+     * As {@link #busyAt(NodeAddress)}, for a request that names a topic: the node is also forgotten
+     * as the leader of the topic's group, so the next request for the topic asks the primary node.
+     *
+     * @param topic the topic of the request
+     * @param node  the node that answered
+     */
+    public void busyAt(String topic, NodeAddress node) {
+        topicLeaders.remove(topic, node);
+        busyAt(node);
+    }
+
+    /** The requests that any node takes for a topic's data group, apart from the session's. */
+    private static boolean forGroup(int type) {
+        return type == FrameType.SAMPLE
+                || type == FrameType.TOPIC_DROP
+                || type == FrameType.TOPIC_ALTER;
+    }
+
+    private void moveOn(NodeAddress node, String why) {
         if (seeds.size() < 2) {
             return;
         }
@@ -511,8 +557,9 @@ public final class Router implements FrameHandler {
             primary = null;
             LOG.log(
                     System.Logger.Level.INFO,
-                    "{0} has no leader: the primary node is now the next one, {1}",
+                    "{0} {1}: the primary node is now the next one, {2}",
                     node,
+                    why,
                     seeds.get(next));
         } finally {
             openLock.unlock();
@@ -952,7 +999,7 @@ public final class Router implements FrameHandler {
         return p != null ? p : seeds.get(seedStart);
     }
 
-    /** The builder's nodes, from the one after a primary that had no leader, around to the rest. */
+    /** The builder's nodes, from the one after a primary that was moved past, around to the rest. */
     private List<NodeAddress> seedOrder() {
         int start = seedStart;
         List<NodeAddress> order = new ArrayList<>(seeds.size());

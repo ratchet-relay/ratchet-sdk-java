@@ -227,13 +227,18 @@ final class SessionImpl implements Session {
                     // Nothing is open on the server. Like any failed publish, it ends the
                     // transaction.
                     state = State.NONE;
+                    ErrorCode code = WireErrorCodes.fromWire(ErrorFrame.decode(r.body()).code());
 
-                    if (target == null
-                            && WireErrorCodes.fromWire(ErrorFrame.decode(r.body()).code())
-                                    == ErrorCode.NO_LEADER) {
+                    if (target == null && code == ErrorCode.NO_LEADER) {
                         // Sent to the primary node, or any node, with no leader known: the next
                         // BEGIN asks another node, on a new connection.
                         router.noLeaderAt(c.address());
+                        lose(c);
+                    } else if (code == ErrorCode.BUSY) {
+                        // The node may not have the topic's group open: the next BEGIN asks the
+                        // primary node, or the next node when this is the primary, on a new
+                        // connection.
+                        router.busyAt(topic, c.address());
                         lose(c);
                     }
 
@@ -313,7 +318,8 @@ final class SessionImpl implements Session {
 
                 return out;
             case FrameType.ERROR:
-                // The server aborted the transaction.
+                // The server aborted the transaction. BUSY needs no move here: the node had the
+                // group open for the BEGIN, and the next BEGIN moves on if that has changed.
                 state = State.NONE;
                 throw refused(c, what, r.body());
             case FrameType.EXT_REJECTED:

@@ -397,11 +397,15 @@ final class SubscriptionImpl implements Subscription {
                 case FrameType.ERROR:
                     c.close();
 
-                    if (node == null
-                            && WireErrorCodes.fromWire(ErrorFrame.decode(r.body()).code())
-                                    == ErrorCode.NO_LEADER) {
+                    ErrorCode code = WireErrorCodes.fromWire(ErrorFrame.decode(r.body()).code());
+
+                    if (node == null && code == ErrorCode.NO_LEADER) {
                         // Opened to the primary node first: the next try asks another node.
                         router.noLeaderAt(c.address());
+                    } else if (code == ErrorCode.BUSY) {
+                        // The node may not have the topic's group open: when it is the primary,
+                        // the next try asks another node.
+                        router.busyAt(c.address());
                     }
 
                     throw Router.refusal(r.node(), what, r.body());
