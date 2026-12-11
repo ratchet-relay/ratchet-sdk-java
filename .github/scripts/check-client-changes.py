@@ -4,11 +4,19 @@ Usage: check-client-changes.py CLIENT-CHANGES.md .github/client-changes.reviewed
 
 An entry heading is "### <date> · <commit> · <kind>: <title>", newest first. Entries are compared
 without the commit field, because a new entry says "(this commit)" until it is filled in.
+
+A newer entry whose impact is plainly none ("Impact: none." with nothing but a new sentence after
+it) needs no SDK work and does not fail the check. Any other impact does, also "none for an SDK
+that ...", which holds only under a condition that somebody has to check, and so does an entry
+that names no impact.
 """
 
+import re
 import sys
 
 SEP = " · "
+IMPACT = re.compile(r"\bImpact:\s*(.*)", re.IGNORECASE)
+NONE = re.compile(r"none(\.|$)", re.IGNORECASE)
 
 
 def key(heading):
@@ -16,12 +24,31 @@ def key(heading):
     return SEP.join([fields[0]] + fields[2:]) if len(fields) >= 3 else SEP.join(fields)
 
 
+def impact_is_none(body):
+    """True when the first "Impact:" of an entry's lines says none without a condition."""
+    for line in body:
+        found = IMPACT.search(line)
+
+        if found:
+            return NONE.match(found.group(1).strip()) is not None
+
+    return False
+
+
 def main(changes_path, reviewed_path):
     with open(changes_path, encoding="utf-8") as f:
         lines = f.read().splitlines()
 
     start = lines.index("## Changes") if "## Changes" in lines else 0
-    entries = [line for line in lines[start:] if line.startswith("### ")]
+    entries = []
+    bodies = []
+
+    for line in lines[start:]:
+        if line.startswith("### "):
+            entries.append(line)
+            bodies.append([])
+        elif entries:
+            bodies[-1].append(line)
 
     with open(reviewed_path, encoding="utf-8") as f:
         reviewed = [
@@ -41,13 +68,21 @@ def main(changes_path, reviewed_path):
         )
         return 1
 
-    newer = entries[: keys.index(reviewed[0])]
+    count = keys.index(reviewed[0])
+    newer = [e for e, body in zip(entries[:count], bodies) if not impact_is_none(body)]
+    harmless = [e for e, body in zip(entries[:count], bodies) if impact_is_none(body)]
+
+    if harmless:
+        print(f"Newer than the reviewed entry, with impact none ({len(harmless)}):")
+
+        for e in harmless:
+            print(f"  {e[len('### '):]}")
 
     if newer:
         print(
             f"::error::ratchet-server has {len(newer)} CLIENT-CHANGES.md "
             f"{'entry' if len(newer) == 1 else 'entries'} this SDK has not dealt with. Do the SDK "
-            f"work, then put the newest one in {reviewed_path}."
+            f"work, then put the newest entry in {reviewed_path}."
         )
 
         for e in newer:
