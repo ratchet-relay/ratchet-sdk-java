@@ -114,6 +114,7 @@ public final class FrameCodec {
     }
 
     static ConnectionException corrupt(String what) {
-        return new ConnectionException("protocol error: " + what);
+        return new ConnectionException(
+                "protocol error: " + what, null, ConnectionException.Failure.PROTOCOL, null, null);
     }
 }

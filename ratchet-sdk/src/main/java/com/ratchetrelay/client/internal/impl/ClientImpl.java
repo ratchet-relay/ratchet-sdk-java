@@ -1,6 +1,7 @@
 package com.ratchetrelay.client.internal.impl;
 
 import com.ratchetrelay.client.AddressResolver;
+import com.ratchetrelay.client.ConnectionListener;
 import com.ratchetrelay.client.NodeAddress;
 import com.ratchetrelay.client.RatchetClient;
 import com.ratchetrelay.client.ServerLimits;
@@ -58,6 +59,7 @@ public final class ClientImpl implements RatchetClient {
             SSLContext context,
             ServerIdentity identity,
             AddressResolver addressResolver,
+            ConnectionListener connectionListener,
             Duration connectTimeout,
             Duration requestTimeout,
             int maxRedirects) {
@@ -67,6 +69,7 @@ public final class ClientImpl implements RatchetClient {
                         context,
                         identity,
                         addressResolver,
+                        connectionListener,
                         connectTimeout,
                         requestTimeout,
                         maxRedirects));
