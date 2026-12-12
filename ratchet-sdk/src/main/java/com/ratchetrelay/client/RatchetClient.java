@@ -172,6 +172,7 @@ public interface RatchetClient extends AutoCloseable {
         private TlsConfig tls;
         private ServerIdentity serverIdentity = ServerIdentity.anyNode();
         private AddressResolver addressResolver = AddressResolver.identity();
+        private ConnectionListener connectionListener;
         private Duration connectTimeout = DEFAULT_CONNECT_TIMEOUT;
         private Duration requestTimeout = DEFAULT_REQUEST_TIMEOUT;
         private int maxRedirects = DEFAULT_MAX_REDIRECTS;
@@ -246,6 +247,19 @@ public interface RatchetClient extends AutoCloseable {
         }
 
         /**
+         * Sets a listener that hears of every connection the client opens or fails to open, with
+         * the address the server or the caller named and the address that was dialed. The first
+         * calls come during {@link #build()}, for the nodes of this builder. Default: none.
+         *
+         * @param listener the listener; see {@link ConnectionListener} for its threading rule
+         * @return this builder
+         */
+        public Builder connectionListener(ConnectionListener listener) {
+            this.connectionListener = Objects.requireNonNull(listener, "listener");
+            return this;
+        }
+
+        /**
          * Sets the time to connect to a node: TCP, TLS and the hello. Default 10 seconds.
          *
          * @param timeout a positive duration
@@ -307,6 +321,7 @@ public interface RatchetClient extends AutoCloseable {
                     tls.sslContext(),
                     serverIdentity,
                     addressResolver,
+                    connectionListener,
                     connectTimeout,
                     requestTimeout,
                     maxRedirects);

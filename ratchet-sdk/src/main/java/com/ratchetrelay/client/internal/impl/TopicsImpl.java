@@ -538,6 +538,11 @@ final class TopicsImpl implements Topics {
     }
 
     static ConnectionException protocolError(NodeAddress node, String what) {
-        return new ConnectionException("protocol error: " + node + " " + what);
+        return new ConnectionException(
+                "protocol error: " + node + " " + what,
+                null,
+                ConnectionException.Failure.PROTOCOL,
+                null,
+                node);
     }
 }

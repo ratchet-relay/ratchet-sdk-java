@@ -213,7 +213,11 @@ final class ProtobufSchemasImpl implements ProtobufSchemas {
                         + " on topic '"
                         + topic
                         + "' with "
-                        + what);
+                        + what,
+                null,
+                ConnectionException.Failure.PROTOCOL,
+                null,
+                null);
     }
 
     /** A state number that {@link ProtobufBodies} checked: 0 to {@link ProtobufBodies#STATE_MAX}. */

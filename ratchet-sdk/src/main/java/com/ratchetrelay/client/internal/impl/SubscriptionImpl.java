@@ -268,13 +268,15 @@ final class SubscriptionImpl implements Subscription {
             case FrameType.ERROR:
                 throw Router.refusal(r.node(), what, r.body());
             default:
-                throw new ConnectionException(
+                throw c.failure(
                         "protocol error: server "
                                 + r.node()
                                 + " answered "
                                 + what
                                 + " with "
-                                + FrameType.name(r.type()));
+                                + FrameType.name(r.type()),
+                        null,
+                        ConnectionException.Failure.PROTOCOL);
         }
     }
 
@@ -419,13 +421,15 @@ final class SubscriptionImpl implements Subscription {
                     throw Router.refusal(r.node(), what, r.body());
                 default:
                     c.close();
-                    throw new ConnectionException(
+                    throw c.failure(
                             "protocol error: server "
                                     + r.node()
                                     + " answered "
                                     + what
                                     + " with "
-                                    + FrameType.name(r.type()));
+                                    + FrameType.name(r.type()),
+                            null,
+                            ConnectionException.Failure.PROTOCOL);
             }
         }
     }
@@ -764,14 +768,22 @@ final class SubscriptionImpl implements Subscription {
                 id = MessageId.fromBytes(e.id());
             } catch (IllegalArgumentException ex) {
                 throw new ConnectionException(
-                        "protocol error: a delivered message with id " + ex.getMessage());
+                        "protocol error: a delivered message with id " + ex.getMessage(),
+                        null,
+                        ConnectionException.Failure.PROTOCOL,
+                        null,
+                        null);
             }
 
             long ts = e.commitTimeMicros();
 
             if (ts < 0) {
                 throw new ConnectionException(
-                        "protocol error: a commit time of " + Long.toUnsignedString(ts) + " us");
+                        "protocol error: a commit time of " + Long.toUnsignedString(ts) + " us",
+                        null,
+                        ConnectionException.Failure.PROTOCOL,
+                        null,
+                        null);
             }
 
             Instant commitTime = Instant.ofEpochSecond(ts / 1_000_000L, (ts % 1_000_000L) * 1_000L);

@@ -1,8 +1,10 @@
 package com.ratchetrelay.client.internal.routing;
 
 import com.ratchetrelay.client.AddressResolver;
+import com.ratchetrelay.client.ConnectionListener;
 import com.ratchetrelay.client.NodeAddress;
 import com.ratchetrelay.client.exception.ConnectionException;
+import com.ratchetrelay.client.exception.ConnectionException.Failure;
 import com.ratchetrelay.client.exception.ErrorCode;
 import com.ratchetrelay.client.exception.RatchetException;
 import com.ratchetrelay.client.exception.ServerException;
@@ -147,6 +149,17 @@ public final class Router implements FrameHandler {
     private final SSLContext context;
     private final ServerIdentity identity;
     private final AddressResolver resolver;
+
+    /** Told of every dial; null for none. */
+    private final ConnectionListener listener;
+
+    /**
+     * The advertised address a dialed address was resolved from, last: for the exceptions and the
+     * listener, which name both. An address that was never resolved (a node of the builder) is its
+     * own advertised address.
+     */
+    private final Map<NodeAddress, NodeAddress> advertisedOf = new ConcurrentHashMap<>();
+
     private final Duration connectTimeout;
     private final Duration requestTimeout;
     private final int maxRedirects;
@@ -186,6 +199,7 @@ public final class Router implements FrameHandler {
             SSLContext context,
             ServerIdentity identity,
             AddressResolver resolver,
+            ConnectionListener listener,
             Duration connectTimeout,
             Duration requestTimeout,
             int maxRedirects) {
@@ -193,6 +207,7 @@ public final class Router implements FrameHandler {
         this.context = context;
         this.identity = identity;
         this.resolver = resolver;
+        this.listener = listener;
         this.connectTimeout = connectTimeout;
         this.requestTimeout = requestTimeout;
         this.maxRedirects = maxRedirects;
@@ -203,6 +218,7 @@ public final class Router implements FrameHandler {
      * Connects to the first node of the list that answers. A TLS failure or a refusal the server
      * marks as final ends the attempt at once, since the other nodes would give the same answer.
      *
+     * @param listener told of every dial, or {@code null}
      * @return the router, with its primary connection open
      * @throws ConnectionException when no node can be reached
      * @throws com.ratchetrelay.client.exception.TlsException when TLS fails
@@ -213,6 +229,7 @@ public final class Router implements FrameHandler {
             SSLContext context,
             ServerIdentity identity,
             AddressResolver resolver,
+            ConnectionListener listener,
             Duration connectTimeout,
             Duration requestTimeout,
             int maxRedirects) {
@@ -222,6 +239,7 @@ public final class Router implements FrameHandler {
                         context,
                         identity,
                         resolver,
+                        listener,
                         connectTimeout,
                         requestTimeout,
                         maxRedirects);
@@ -382,14 +400,16 @@ public final class Router implements FrameHandler {
                 case FrameType.REDIRECT:
                     if (!followRedirects) {
                         c.close();
-                        throw new ConnectionException(
+                        throw c.failure(
                                 "protocol error: "
                                         + c.address()
                                         + " redirected "
                                         + what
                                         + " ("
                                         + FrameType.name(type)
-                                        + "), which only that node answers");
+                                        + "), which only that node answers",
+                                null,
+                                Failure.PROTOCOL);
                     }
 
                     if (redirects == maxRedirects) {
@@ -423,7 +443,7 @@ public final class Router implements FrameHandler {
                     throw refused(c.address(), what, error);
                 default:
                     c.close();
-                    throw new ConnectionException(
+                    throw c.failure(
                             "protocol error: "
                                     + c.address()
                                     + " answered "
@@ -431,7 +451,9 @@ public final class Router implements FrameHandler {
                                     + " ("
                                     + FrameType.name(type)
                                     + ") with "
-                                    + FrameType.name(r.type));
+                                    + FrameType.name(r.type),
+                            null,
+                            Failure.PROTOCOL);
             }
         }
     }
@@ -750,7 +772,7 @@ public final class Router implements FrameHandler {
         Connection c;
 
         if (node != null) {
-            c = Connection.open(node, context, identity, connectTimeout, this);
+            c = dial(node);
         } else {
             c = openFirstAnswering();
         }
@@ -795,7 +817,10 @@ public final class Router implements FrameHandler {
         if (!c.isOpen() && pushListeners.remove(c) != null) {
             // Lost before the listener was set: tell it now.
             listener.onClosed(
-                    new ConnectionException("the connection to " + c.address() + " was lost"));
+                    c.failure(
+                            "the connection to " + c.address() + " was lost",
+                            null,
+                            Failure.CLOSED));
         }
 
         return c;
@@ -815,26 +840,81 @@ public final class Router implements FrameHandler {
             }
         }
 
-        ConnectionException last = null;
+        List<ConnectionException> failures = new ArrayList<>();
 
         for (NodeAddress node : order) {
             try {
-                return Connection.open(node, context, identity, connectTimeout, this);
+                return dial(node);
             } catch (ConnectionException e) {
-                if (last != null) {
-                    e.addSuppressed(last);
-                }
-
-                last = e;
+                failures.add(e);
             }
         }
 
-        if (order.size() == 1) {
-            throw last;
+        throw noneOf(order, failures, failures.get(failures.size() - 1));
+    }
+
+    /**
+     * The failure of a list of nodes: the one failure of a list of one, else a failure that names
+     * no node, with the last connection failure as its cause and every node's failure, in the
+     * order they were dialed, as its suppressed exceptions.
+     */
+    private static ConnectionException noneOf(
+            List<NodeAddress> nodes,
+            List<? extends RatchetException> failures,
+            ConnectionException last) {
+        if (nodes.size() == 1) {
+            return last;
         }
 
-        throw new ConnectionException(
-                "cannot connect to any node of " + order + ": " + last.getMessage(), last);
+        ConnectionException all =
+                new ConnectionException(
+                        "cannot connect to any node of " + nodes + ": " + last.getMessage(), last);
+
+        for (RatchetException e : failures) {
+            all.addSuppressed(e);
+        }
+
+        return all;
+    }
+
+    /**
+     * Opens a connection to a dialed address and tells the listener how it went. The listener runs
+     * on this thread; what it throws is logged and dropped.
+     */
+    private Connection dial(NodeAddress node) {
+        NodeAddress advertised = advertisedOf.getOrDefault(node, node);
+        Connection c;
+
+        try {
+            c = Connection.open(advertised, node, context, identity, connectTimeout, this);
+        } catch (RatchetException e) {
+            if (listener != null) {
+                try {
+                    listener.failed(advertised, node, e);
+                } catch (RuntimeException thrown) {
+                    listenerThrew("failed", node, thrown);
+                }
+            }
+
+            throw e;
+        }
+
+        if (listener != null) {
+            try {
+                listener.connected(advertised, node);
+            } catch (RuntimeException thrown) {
+                listenerThrew("connected", node, thrown);
+            }
+        }
+
+        return c;
+    }
+
+    private static void listenerThrew(String method, NodeAddress node, RuntimeException thrown) {
+        LOG.log(
+                System.Logger.Level.WARNING,
+                "the connection listener threw from " + method + " for " + node,
+                thrown);
     }
 
     private NodeAddress follow(Connection from, Redirect redirect) {
@@ -844,12 +924,13 @@ public final class Router implements FrameHandler {
             advertised = NodeAddress.of(redirect.host(), redirect.port());
         } catch (IllegalArgumentException e) {
             from.close();
-            throw new ConnectionException(
+            throw from.failure(
                     "protocol error: "
                             + from.address()
                             + " redirected to a bad address: "
                             + e.getMessage(),
-                    e);
+                    e,
+                    Failure.PROTOCOL);
         }
 
         NodeAddress dial = resolve(advertised);
@@ -871,6 +952,7 @@ public final class Router implements FrameHandler {
             throw new NullPointerException("the AddressResolver returned null for " + advertised);
         }
 
+        advertisedOf.put(dial, advertised);
         return dial;
     }
 
@@ -917,7 +999,7 @@ public final class Router implements FrameHandler {
 
             return p.reply.get(left, TimeUnit.NANOSECONDS);
         } catch (TimeoutException e) {
-            throw new ConnectionException(
+            throw c.failure(
                     "no reply from "
                             + c.address()
                             + " to "
@@ -925,7 +1007,8 @@ public final class Router implements FrameHandler {
                             + " in "
                             + requestTimeout.toMillis()
                             + " ms; the outcome is unknown",
-                    e);
+                    e,
+                    Failure.TIMED_OUT);
         } catch (ExecutionException e) {
             Throwable cause = e.getCause();
 
@@ -933,11 +1016,14 @@ public final class Router implements FrameHandler {
                 throw (RatchetException) cause;
             }
 
-            throw new ConnectionException(what + " on " + c.address() + " failed: " + cause, cause);
+            throw c.failure(
+                    what + " on " + c.address() + " failed: " + cause, cause, Failure.OTHER);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new ConnectionException(
-                    "interrupted while waiting for " + c.address() + " to " + what, e);
+            throw c.failure(
+                    "interrupted while waiting for " + c.address() + " to " + what,
+                    e,
+                    Failure.OTHER);
         } finally {
             pending.remove(id);
         }
@@ -1013,6 +1099,7 @@ public final class Router implements FrameHandler {
 
     /** Called with the open lock held. */
     private Connection connectSeeds() {
+        List<RatchetException> failures = new ArrayList<>();
         ConnectionException last = null;
 
         for (NodeAddress node : seedOrder()) {
@@ -1029,10 +1116,7 @@ public final class Router implements FrameHandler {
                 primary = node;
                 return c;
             } catch (ConnectionException e) {
-                if (last != null) {
-                    e.addSuppressed(last);
-                }
-
+                failures.add(e);
                 last = e;
                 LOG.log(
                         System.Logger.Level.DEBUG,
@@ -1041,6 +1125,7 @@ public final class Router implements FrameHandler {
                         e.getMessage());
             } catch (RatchetException e) {
                 if (e.isRetryable() && seeds.size() > 1) {
+                    failures.add(e);
                     LOG.log(System.Logger.Level.DEBUG, "{0} refused: {1}", node, e.getMessage());
                     continue;
                 }
@@ -1051,20 +1136,22 @@ public final class Router implements FrameHandler {
         }
 
         if (last == null) {
-            throw new ConnectionException("no node of " + seeds + " took the connection");
+            ConnectionException none =
+                    new ConnectionException("no node of " + seeds + " took the connection");
+
+            for (RatchetException e : failures) {
+                none.addSuppressed(e);
+            }
+
+            throw none;
         }
 
-        if (seeds.size() == 1) {
-            throw last;
-        }
-
-        throw new ConnectionException(
-                "cannot connect to any node of " + seeds + ": " + last.getMessage(), last);
+        throw noneOf(seeds, failures, last);
     }
 
     /** Called with the open lock held. */
     private Connection open(NodeAddress node) {
-        Connection c = Connection.open(node, context, identity, connectTimeout, this);
+        Connection c = dial(node);
         connections.put(node, c);
         LOG.log(System.Logger.Level.INFO, "connected to {0}", node);
         return c;
@@ -1159,8 +1246,10 @@ public final class Router implements FrameHandler {
         RatchetException failure =
                 cause != null
                         ? cause
-                        : new ConnectionException(
-                                "the connection to " + connection.address() + " is closed");
+                        : connection.failure(
+                                "the connection to " + connection.address() + " is closed",
+                                null,
+                                Failure.CLOSED);
 
         for (Pending p : pending.values()) {
             if (p.connection == connection) {

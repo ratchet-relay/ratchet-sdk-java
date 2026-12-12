@@ -21,9 +21,12 @@ import com.ratchetrelay.client.internal.protocol.FrameType;
 import com.ratchetrelay.client.internal.protocol.Ping;
 import com.ratchetrelay.client.internal.protocol.ServerHello;
 import java.io.IOException;
+import java.net.ConnectException;
 import java.net.InetAddress;
 import java.net.ServerSocket;
+import java.net.UnknownHostException;
 import java.time.Duration;
+import java.util.Optional;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CountDownLatch;
@@ -128,7 +131,11 @@ class ConnectionTest {
                 server.done.get(5, TimeUnit.SECONDS);
                 // The script ended, so the server closed the socket: the reader sees the end.
                 assertTrue(rec.closed.await(5, TimeUnit.SECONDS));
-                assertInstanceOf(ConnectionException.class, rec.cause.get());
+                ConnectionException lost =
+                        assertInstanceOf(ConnectionException.class, rec.cause.get());
+                assertEquals(ConnectionException.Failure.CLOSED, lost.failure());
+                assertEquals(Optional.of(server.address()), lost.dialed());
+                assertEquals(Optional.of(server.address()), lost.advertised());
                 assertFalse(c.isOpen());
                 assertThrows(
                         ConnectionException.class, () -> c.send(FrameType.HEALTH, new byte[4]));
@@ -211,6 +218,8 @@ class ConnectionTest {
                                             TIMEOUT,
                                             new Recorder()));
             assertTrue(e.getMessage().contains("protocol 2"), e.getMessage());
+            assertEquals(ConnectionException.Failure.PROTOCOL, e.failure());
+            assertEquals(Optional.of(server.address()), e.dialed());
         }
     }
 
@@ -270,16 +279,22 @@ class ConnectionTest {
 
     @Test
     void untrustedServerCaIsRefused() throws Exception {
+        NodeAddress advertised = NodeAddress.of("n1.example", 7443);
+
         try (FakeServer server = new FakeServer(node("untrusted-node"), p -> p.read())) {
-            assertThrows(
-                    TlsException.class,
-                    () ->
-                            Connection.open(
-                                    server.address(),
-                                    client(),
-                                    ServerIdentity.anyNode(),
-                                    TIMEOUT,
-                                    new Recorder()));
+            TlsException e =
+                    assertThrows(
+                            TlsException.class,
+                            () ->
+                                    Connection.open(
+                                            advertised,
+                                            server.address(),
+                                            client(),
+                                            ServerIdentity.anyNode(),
+                                            TIMEOUT,
+                                            new Recorder()));
+            assertEquals(Optional.of(server.address()), e.dialed());
+            assertEquals(Optional.of(advertised), e.advertised());
         }
     }
 
@@ -288,15 +303,18 @@ class ConnectionTest {
         // The server trusts another CA for clients.
         try (FakeServer server =
                 new FakeServer(TestTls.context("node", "other-ca"), p -> p.read())) {
-            assertThrows(
-                    TlsException.class,
-                    () ->
-                            Connection.open(
-                                    server.address(),
-                                    client(),
-                                    ServerIdentity.anyNode(),
-                                    TIMEOUT,
-                                    new Recorder()));
+            TlsException e =
+                    assertThrows(
+                            TlsException.class,
+                            () ->
+                                    Connection.open(
+                                            server.address(),
+                                            client(),
+                                            ServerIdentity.anyNode(),
+                                            TIMEOUT,
+                                            new Recorder()));
+            assertEquals(Optional.of(server.address()), e.dialed());
+            assertEquals(Optional.of(server.address()), e.advertised());
         }
     }
 
@@ -368,6 +386,8 @@ class ConnectionTest {
                                             new Recorder()));
             long ms = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
             assertTrue(e.getMessage().contains("timed out"), e.getMessage());
+            assertEquals(ConnectionException.Failure.TIMED_OUT, e.failure());
+            assertEquals(Optional.of(server.address()), e.dialed());
             assertTrue(ms >= 400 && ms < 4000, "took " + ms + " ms");
             finish.countDown();
         }
@@ -381,17 +401,44 @@ class ConnectionTest {
             port = s.getLocalPort();
         }
 
+        NodeAddress advertised = NodeAddress.of("n1.example", 7443);
+        NodeAddress dialed = NodeAddress.of("127.0.0.1", port);
         ConnectionException e =
                 assertThrows(
                         ConnectionException.class,
                         () ->
                                 Connection.open(
-                                        NodeAddress.of("127.0.0.1", port),
+                                        advertised,
+                                        dialed,
                                         client(),
                                         ServerIdentity.anyNode(),
                                         TIMEOUT,
                                         new Recorder()));
         assertTrue(e.isRetryable());
+        assertEquals(ConnectionException.Failure.REFUSED, e.failure());
+        assertInstanceOf(ConnectException.class, e.getCause());
+        assertEquals(Optional.of(dialed), e.dialed());
+        assertEquals(Optional.of(advertised), e.advertised());
+    }
+
+    @Test
+    void aHostThatDoesNotResolveIsAnUnknownHost() {
+        // The top-level domain "invalid" never resolves (RFC 2606).
+        NodeAddress dialed = NodeAddress.of("no-such-node.invalid", 7443);
+        ConnectionException e =
+                assertThrows(
+                        ConnectionException.class,
+                        () ->
+                                Connection.open(
+                                        dialed,
+                                        client(),
+                                        ServerIdentity.anyNode(),
+                                        TIMEOUT,
+                                        new Recorder()));
+        assertEquals(ConnectionException.Failure.UNKNOWN_HOST, e.failure());
+        assertInstanceOf(UnknownHostException.class, e.getCause());
+        assertEquals(Optional.of(dialed), e.dialed());
+        assertEquals(Optional.of(dialed), e.advertised());
     }
 
     @Test
@@ -417,6 +464,10 @@ class ConnectionTest {
                             server.address(), client(), ServerIdentity.anyNode(), TIMEOUT, rec);
             assertTrue(rec.closed.await(5, TimeUnit.SECONDS));
             assertTrue(rec.cause.get().getMessage().contains("CRC"), rec.cause.get().getMessage());
+            ConnectionException corrupt =
+                    assertInstanceOf(ConnectionException.class, rec.cause.get());
+            assertEquals(ConnectionException.Failure.PROTOCOL, corrupt.failure());
+            assertEquals(Optional.of(server.address()), corrupt.dialed());
             assertFalse(c.isOpen());
             assertTrue(rec.frames.isEmpty());
             finish.countDown();

@@ -438,7 +438,10 @@ final class SessionImpl implements Session {
                             + ": "
                             + e.getMessage()
                             + "; the outcome is unknown",
-                    e);
+                    e,
+                    e.failure(),
+                    c.advertised(),
+                    c.address());
         }
     }
 
@@ -576,14 +579,16 @@ final class SessionImpl implements Session {
 
     private ConnectionException protocolError(Connection c, String what, String detail) {
         lose(c);
-        return new ConnectionException(
+        return c.failure(
                 "protocol error: "
                         + c.address()
                         + " "
                         + detail
                         + " ("
                         + what
-                        + "); the transaction is gone");
+                        + "); the transaction is gone",
+                null,
+                ConnectionException.Failure.PROTOCOL);
     }
 
     private void checkOpen() {
