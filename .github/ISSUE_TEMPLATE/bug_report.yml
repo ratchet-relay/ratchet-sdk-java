@@ -1,0 +1,76 @@
+name: Bug report
+description: Something in the Java SDK or its Spring support does not work as documented.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Never paste keys, certificates with their keys, or message payloads here. A security
+        problem goes to the private report form, not a public issue.
+  - type: input
+    id: version
+    attributes:
+      label: SDK version
+      description: The version of `ratchet-sdk` (or the starter) you use, or the commit you built.
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: input
+    id: server
+    attributes:
+      label: Ratchet Server version
+      description: The output of `rrd --version` on the server the SDK talks to.
+      placeholder: rrd 0.1.0-rc.1
+    validations:
+      required: true
+  - type: input
+    id: java
+    attributes:
+      label: Java version, OS and architecture
+      placeholder: Temurin 21.0.5, Ubuntu 24.04, arm64
+    validations:
+      required: true
+  - type: dropdown
+    id: module
+    attributes:
+      label: Module
+      multiple: true
+      options:
+        - ratchet-sdk
+        - ratchet-spring
+        - ratchet-spring-boot-autoconfigure or the starter
+        - ratchet-test (LocalRrd, LocalCluster)
+    validations:
+      required: true
+  - type: input
+    id: spring
+    attributes:
+      label: Spring Boot version
+      description: Only when you use the Spring modules.
+      placeholder: 4.2.0
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what you expected
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The smallest code or test that shows it.
+      render: java
+    validations:
+      required: true
+  - type: textarea
+    id: config
+    attributes:
+      label: Relevant ratchet.* properties
+      description: Only the properties that matter. Paths are fine; keys and passwords are not.
+      render: properties
+  - type: textarea
+    id: logs
+    attributes:
+      label: Stack trace and log lines
+      description: The full stack trace of the RatchetException, if one was thrown.
+      render: text
