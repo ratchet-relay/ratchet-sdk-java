@@ -40,7 +40,7 @@ public final class Protocol {
     public static final int CLIENT_HELLO_BYTES = 8;
 
     /** See {@link #CLIENT_HELLO_BYTES}. */
-    public static final int SERVER_HELLO_BYTES = 36;
+    public static final int SERVER_HELLO_BYTES = 40;
 
     /** See {@link #CLIENT_HELLO_BYTES}. */
     public static final int ERROR_BYTES = 8;

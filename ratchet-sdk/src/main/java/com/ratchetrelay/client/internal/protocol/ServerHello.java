@@ -3,7 +3,7 @@ package com.ratchetrelay.client.internal.protocol;
 /**
  * {@code SERVER_HELLO}: version (2), reserved (2), capabilities (4), session id (8), max message
  * (4), max frame body (4), transaction max bytes (4), transaction max messages (4), transaction
- * timeout ms (4). The unsigned 32-bit fields are kept as {@code long}.
+ * timeout ms (4), max in flight (4). The unsigned 32-bit fields are kept as {@code long}.
  */
 public final class ServerHello {
 
@@ -15,6 +15,7 @@ public final class ServerHello {
     private final long transactionMaxBytes;
     private final long transactionMaxMessages;
     private final long transactionTimeoutMillis;
+    private final long maxInFlight;
 
     /**
      * Makes a hello. Tests use it to play a server.
@@ -27,6 +28,7 @@ public final class ServerHello {
      * @param transactionMaxBytes      the most bytes in a transaction
      * @param transactionMaxMessages   the most messages in a transaction
      * @param transactionTimeoutMillis the transaction timeout in milliseconds
+     * @param maxInFlight              the requests a client may send before it reads a reply
      */
     public ServerHello(
             int version,
@@ -36,7 +38,8 @@ public final class ServerHello {
             long maxFrameBytes,
             long transactionMaxBytes,
             long transactionMaxMessages,
-            long transactionTimeoutMillis) {
+            long transactionTimeoutMillis,
+            long maxInFlight) {
         this.version = version;
         this.capabilities = capabilities;
         this.sessionId = sessionId;
@@ -45,6 +48,7 @@ public final class ServerHello {
         this.transactionMaxBytes = transactionMaxBytes;
         this.transactionMaxMessages = transactionMaxMessages;
         this.transactionTimeoutMillis = transactionTimeoutMillis;
+        this.maxInFlight = maxInFlight;
     }
 
     /**
@@ -72,7 +76,8 @@ public final class ServerHello {
                 LittleEndian.getUnsignedInt(body, 20),
                 LittleEndian.getUnsignedInt(body, 24),
                 LittleEndian.getUnsignedInt(body, 28),
-                LittleEndian.getUnsignedInt(body, 32));
+                LittleEndian.getUnsignedInt(body, 32),
+                LittleEndian.getUnsignedInt(body, 36));
     }
 
     /**
@@ -90,6 +95,7 @@ public final class ServerHello {
         LittleEndian.putInt(out, 24, (int) transactionMaxBytes);
         LittleEndian.putInt(out, 28, (int) transactionMaxMessages);
         LittleEndian.putInt(out, 32, (int) transactionTimeoutMillis);
+        LittleEndian.putInt(out, 36, (int) maxInFlight);
         return out;
     }
 
@@ -123,5 +129,9 @@ public final class ServerHello {
 
     public long transactionTimeoutMillis() {
         return transactionTimeoutMillis;
+    }
+
+    public long maxInFlight() {
+        return maxInFlight;
     }
 }

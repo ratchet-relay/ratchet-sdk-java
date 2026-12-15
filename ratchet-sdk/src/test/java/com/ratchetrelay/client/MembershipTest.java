@@ -52,7 +52,7 @@ import org.junit.jupiter.api.Timeout;
 class MembershipTest {
 
     private static final ServerHello HELLO =
-            new ServerHello(1, 0, 9L, 1048576L, 8454144L, 0xFFFFFFFFL, 1000L, 30000L);
+            new ServerHello(1, 0, 9L, 1048576L, 8454144L, 0xFFFFFFFFL, 1000L, 30000L, 16L);
     private static final SettingsBlock SETTINGS = new SettingsBlock(1048577, 1024, 2, 256);
     private static final Duration WAIT = Duration.ofSeconds(10);
 

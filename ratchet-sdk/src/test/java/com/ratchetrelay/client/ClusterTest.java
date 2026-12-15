@@ -51,7 +51,7 @@ import org.junit.jupiter.api.Timeout;
 class ClusterTest {
 
     private static final ServerHello HELLO =
-            new ServerHello(1, 0, 9L, 1048576L, 8454144L, 0xFFFFFFFFL, 1000L, 30000L);
+            new ServerHello(1, 0, 9L, 1048576L, 8454144L, 0xFFFFFFFFL, 1000L, 30000L, 16L);
 
     private static final NodeRow N1 =
             new NodeRow(

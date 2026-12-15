@@ -44,7 +44,7 @@ class ConnectionTest {
 
     private static final Duration TIMEOUT = Duration.ofSeconds(5);
     private static final ServerHello HELLO =
-            new ServerHello(1, 0, 42L, 1048576L, 8454144L, 16777216L, 1000L, 30000L);
+            new ServerHello(1, 0, 42L, 1048576L, 8454144L, 16777216L, 1000L, 30000L, 16L);
 
     /** Records what the reader thread hands over. */
     static final class Recorder implements FrameHandler {
@@ -205,7 +205,7 @@ class ConnectionTest {
                             p.read();
                             p.send(
                                     FrameType.SERVER_HELLO,
-                                    new ServerHello(2, 0, 1L, 1L, 1L, 1L, 1L, 1L).encode());
+                                    new ServerHello(2, 0, 1L, 1L, 1L, 1L, 1L, 1L, 1L).encode());
                         })) {
             ConnectionException e =
                     assertThrows(
