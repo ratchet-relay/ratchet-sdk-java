@@ -143,7 +143,11 @@ class SubscribeTest {
         return SubscribeOptions.builder().start(start).build();
     }
 
-    /** Pushes a BATCH of messages with these sequences; the value of each is its sequence as text. */
+    /**
+     * Pushes a BATCH of messages with these sequences; the value of each is its sequence as text.
+     * {@link BatchFrame#REDELIVERED} in the flags marks every entry, as the server marks a batch it
+     * sends again whole.
+     */
     private static void batch(
             FakeServer.Peer p, long subscriptionId, long generation, int flags, long... sequences)
             throws IOException {
@@ -154,13 +158,24 @@ class SubscribeTest {
                     new BatchFrame.Entry(
                             s,
                             1733400000000000L + s,
-                            0,
+                            flags & BatchFrame.REDELIVERED,
                             0,
                             MessageId.fromParts("m", Long.toString(s)).toBytes(),
                             Long.toString(s).getBytes(StandardCharsets.UTF_8)));
         }
 
         p.send(FrameType.BATCH, new BatchFrame(subscriptionId, generation, flags, 1, es).encode());
+    }
+
+    /** One message alone in its transaction, with extra flags. */
+    private static BatchFrame.Entry entry(long sequence, int flags) {
+        return new BatchFrame.Entry(
+                sequence,
+                1733400000000000L + sequence,
+                flags | BatchFrame.TXN_FIRST | BatchFrame.TXN_LAST,
+                0,
+                MessageId.fromParts("m", Long.toString(sequence)).toBytes(),
+                new byte[0]);
     }
 
     /** Returns once the client has handled every frame pushed before. */
@@ -279,7 +294,8 @@ class SubscribeTest {
                                                     new BatchFrame.Entry(
                                                             7,
                                                             1,
-                                                            BatchFrame.TXN_FIRST,
+                                                            BatchFrame.TXN_FIRST
+                                                                    | BatchFrame.REDELIVERED,
                                                             3,
                                                             MessageId.fromParts("a").toBytes(),
                                                             new byte[0]),
@@ -304,8 +320,59 @@ class SubscribeTest {
             assertEquals(3, ds.get(0).schemaVersion());
             assertFalse(ds.get(1).isTransactionStart());
             assertTrue(ds.get(1).isTransactionEnd());
-            assertTrue(ds.get(0).isRedelivered(), "the batch flag marks every message");
-            assertTrue(ds.get(1).isRedelivered(), "the batch flag marks every message");
+            assertTrue(ds.get(0).isRedelivered(), "the entry's own flag");
+            assertFalse(ds.get(1).isRedelivered(), "sent before and new in one batch");
+            sub.close();
+            client.close();
+            server.done.get(5, TimeUnit.SECONDS);
+        }
+    }
+
+    @Test
+    @ClientProtocol1
+    void redeliveredIsReadFromEachEntryNotTheHead() throws Exception {
+        try (FakeServer server =
+                        server(
+                                SubscribeTest::idle,
+                                p -> {
+                                    hello(p);
+                                    subscribeOk(p, 5, 1);
+                                    // A server before 9fe9e03: the head alone, no entry marked.
+                                    p.send(
+                                            FrameType.BATCH,
+                                            new BatchFrame(
+                                                            5,
+                                                            1,
+                                                            BatchFrame.REDELIVERED,
+                                                            2,
+                                                            Arrays.asList(entry(1, 0), entry(2, 0)))
+                                                    .encode());
+                                    // An order the server does not send: a new message, then
+                                    // one sent before.
+                                    p.send(
+                                            FrameType.BATCH,
+                                            new BatchFrame(
+                                                            5,
+                                                            1,
+                                                            0,
+                                                            1,
+                                                            Arrays.asList(
+                                                                    entry(3, 0),
+                                                                    entry(
+                                                                            4,
+                                                                            BatchFrame
+                                                                                    .REDELIVERED)))
+                                                    .encode());
+                                    untilClosed(p);
+                                });
+                RatchetClient client = client(server).build();
+                Subscription sub = client.subscribe("orders", "billing")) {
+            List<Delivery> ds = sub.take().deliveries();
+            assertFalse(ds.get(0).isRedelivered(), "the head flag is not the message's");
+            assertFalse(ds.get(1).isRedelivered(), "the head flag is not the message's");
+            ds = sub.take().deliveries();
+            assertFalse(ds.get(0).isRedelivered());
+            assertTrue(ds.get(1).isRedelivered(), "the second entry's own flag");
             sub.close();
             client.close();
             server.done.get(5, TimeUnit.SECONDS);

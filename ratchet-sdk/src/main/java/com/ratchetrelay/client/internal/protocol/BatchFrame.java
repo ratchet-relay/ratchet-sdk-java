@@ -8,9 +8,10 @@ import java.util.List;
  * {@code BATCH}, pushed by the server: subscription id (4), generation (4), flags (1: bit 0
  * REDELIVERED, for the first message), reserved (1), delivery count (2, of the first message), first
  * topic sequence (8), count (4, 1 to 4096), then count entries: topic sequence (8), commit time in
- * microseconds (8), flags (1: bit 1 first and bit 2 last of its transaction), reserved (1), record
- * (zero deltas). From {@code src/net/client_consume_frame.c}; the flags as
- * {@code src/server/server_deliver.c} sets them.
+ * microseconds (8), flags (1: bit 0 REDELIVERED, bit 1 first and bit 2 last of its transaction),
+ * reserved (1), record (zero deltas). From {@code src/net/client_consume_frame.c}; the flags as
+ * {@code src/server/server_deliver.c} sets them: each entry carries its own REDELIVERED (server
+ * {@code 9fe9e03}), and the head's flag and delivery count follow the first entry.
  */
 public final class BatchFrame {
 
@@ -62,7 +63,7 @@ public final class BatchFrame {
             return commitTimeMicros;
         }
 
-        /** {@link #TXN_FIRST} and {@link #TXN_LAST} bits. */
+        /** {@link #REDELIVERED}, {@link #TXN_FIRST} and {@link #TXN_LAST} bits of this message. */
         public int flags() {
             return flags;
         }

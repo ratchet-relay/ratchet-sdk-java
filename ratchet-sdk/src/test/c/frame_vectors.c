@@ -1036,10 +1036,11 @@ int main(void)
 	check("batch", "unknown_flags", batch_ok(bad, one), bad, one);
 
 	/* batch_many: subscription 0x80000001, generation 0x80000002, redelivered, delivery count 2,
-	 * three messages from sequence 0x8000000000000001:
-	 *   1: time 1000001 us, first of its transaction, schema 2, id 0x01..0x10, key "k1", header
-	 *      trace=abc, value "a"
-	 *   2: time 1000002 us, no flag, no schema, id 0x11..0x20, empty value
+	 * three messages from sequence 0x8000000000000001, the first two sent before (each entry carries
+	 * its own redelivered flag, as server_deliver.c sets it since 9fe9e03):
+	 *   1: time 1000001 us, redelivered, first of its transaction, schema 2, id 0x01..0x10, key
+	 *      "k1", header trace=abc, value "a"
+	 *   2: time 1000002 us, redelivered, no schema, id 0x11..0x20, empty value
 	 *   3: time 1000003 us, last of its transaction, schema 0xFFFFFFFF, id 0x21..0x30, value "ccc" */
 	static const uint8_t trace_hdr[] = {1, 0, 5, 0, 't', 'r', 'a', 'c', 'e', 3, 0, 'a', 'b', 'c'};
 	memset(&bh, 0, sizeof(bh));
@@ -1062,8 +1063,8 @@ int main(void)
 	rec.key_len = 2;
 	rec.value = (const uint8_t *) "a";
 	rec.value_len = 1;
-	if (!batch_entry(body, sizeof(body), &pos, 0x8000000000000001ull, 1000001ull, RR_NET_DELIVER_TXN_FIRST,
-	                 &rec)) {
+	if (!batch_entry(body, sizeof(body), &pos, 0x8000000000000001ull, 1000001ull,
+	                 RR_NET_DELIVER_REDELIVERED | RR_NET_DELIVER_TXN_FIRST, &rec)) {
 		return 1;
 	}
 	memset(&rec, 0, sizeof(rec));
@@ -1073,7 +1074,8 @@ int main(void)
 	rec.hdr_block = no_hdr;
 	rec.hdr_block_len = sizeof(no_hdr);
 	rec.value = (const uint8_t *) "";
-	if (!batch_entry(body, sizeof(body), &pos, 0x8000000000000002ull, 1000002ull, 0, &rec)) {
+	if (!batch_entry(body, sizeof(body), &pos, 0x8000000000000002ull, 1000002ull,
+	                 RR_NET_DELIVER_REDELIVERED, &rec)) {
 		return 1;
 	}
 	memset(&rec, 0, sizeof(rec));
