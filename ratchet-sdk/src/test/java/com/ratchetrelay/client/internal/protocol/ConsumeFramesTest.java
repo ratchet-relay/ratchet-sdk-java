@@ -199,20 +199,20 @@ class ConsumeFramesTest {
 
         assertEquals(0x8000000000000001L, es.get(0).sequence());
         assertEquals(1000001L, es.get(0).commitTimeMicros());
-        assertEquals(BatchFrame.TXN_FIRST, es.get(0).flags());
+        assertEquals(BatchFrame.REDELIVERED | BatchFrame.TXN_FIRST, es.get(0).flags());
         assertEquals(2, es.get(0).schemaVersion());
         assertArrayEquals(id(0x01), es.get(0).id());
         assertArrayEquals(text("a"), es.get(0).value(), "the key and the header are skipped");
 
         assertEquals(0x8000000000000002L, es.get(1).sequence());
-        assertEquals(0, es.get(1).flags());
+        assertEquals(BatchFrame.REDELIVERED, es.get(1).flags());
         assertEquals(0, es.get(1).schemaVersion());
         assertArrayEquals(id(0x11), es.get(1).id());
         assertEquals(0, es.get(1).value().length);
 
         assertEquals(0x8000000000000003L, es.get(2).sequence());
         assertEquals(1000003L, es.get(2).commitTimeMicros());
-        assertEquals(BatchFrame.TXN_LAST, es.get(2).flags());
+        assertEquals(BatchFrame.TXN_LAST, es.get(2).flags(), "a new message after two sent before");
         assertEquals(0xFFFFFFFFL, es.get(2).schemaVersion());
         assertArrayEquals(id(0x21), es.get(2).id());
         assertArrayEquals(text("ccc"), es.get(2).value());

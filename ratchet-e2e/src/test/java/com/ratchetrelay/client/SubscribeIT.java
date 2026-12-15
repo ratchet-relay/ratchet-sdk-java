@@ -128,6 +128,17 @@ class SubscribeIT {
         return out;
     }
 
+    /** Whether each delivery is marked redelivered, in order. */
+    private static List<Boolean> redelivered(List<Delivery> ds) {
+        List<Boolean> out = new ArrayList<>();
+
+        for (Delivery d : ds) {
+            out.add(d.isRedelivered());
+        }
+
+        return out;
+    }
+
     private static void ackAll(List<Batch> batches) {
         for (Batch b : batches) {
             b.ack();
@@ -190,13 +201,19 @@ class SubscribeIT {
 
         try (Subscription sub = client.subscribe(t, "billing")) {
             List<Delivery> ds = take(sub, 2);
-            assertFalse(ds.get(0).isRedelivered());
+            assertEquals(Arrays.asList(false, false), redelivered(ds));
         }
 
+        publish(t, "c");
+
         try (Subscription sub = client.subscribe(t, "billing")) {
-            List<Delivery> ds = take(sub, 2);
-            assertEquals(Arrays.asList("a", "b"), values(ds));
-            assertTrue(ds.get(0).isRedelivered(), "sent before by this node");
+            List<Delivery> ds = take(sub, 3);
+            assertEquals(Arrays.asList("a", "b", "c"), values(ds));
+            assertEquals(
+                    Arrays.asList(true, true, false),
+                    redelivered(ds),
+                    "a and b were sent before by this node, c is new: each message has its own"
+                            + " flag");
         }
     }
 
@@ -224,9 +241,12 @@ class SubscribeIT {
 
         try (Subscription sub = client.subscribe(t, "billing")) {
             List<Delivery> all = take(sub, 5);
+            assertEquals(Arrays.asList(false, false, false, false, false), redelivered(all));
 
             sub.seek(SeekPosition.sequence(2));
-            assertEquals(Arrays.asList("b", "c", "d", "e"), values(take(sub, 4)));
+            List<Delivery> back = take(sub, 4);
+            assertEquals(Arrays.asList("b", "c", "d", "e"), values(back));
+            assertEquals(Arrays.asList(true, true, true, true), redelivered(back), "a seek back");
 
             sub.seek(SeekPosition.earliest());
             assertEquals(Arrays.asList("a", "b", "c", "d", "e"), values(take(sub, 5)));
@@ -240,6 +260,7 @@ class SubscribeIT {
             List<Delivery> f = take(sub, 1);
             assertEquals(Arrays.asList("f"), values(f));
             assertEquals(6, f.get(0).sequence());
+            assertFalse(f.get(0).isRedelivered(), "new after the seek to the end");
         }
     }
 
@@ -280,8 +301,10 @@ class SubscribeIT {
                                 ServerException.class, () -> standby.seek(SeekPosition.earliest()));
                 assertEquals(ErrorCode.BAD_REQUEST, e.errorCode());
                 active.close();
+                List<Delivery> ds = take(standby, 2);
+                assertEquals(Arrays.asList("a", "b"), values(ds), "nothing was acked");
                 assertEquals(
-                        Arrays.asList("a", "b"), values(take(standby, 2)), "nothing was acked");
+                        Arrays.asList(true, true), redelivered(ds), "sent to the active consumer");
             }
         }
     }
