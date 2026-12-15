@@ -19,5 +19,13 @@ public enum HealthReason {
      * {@link com.ratchetrelay.client.exception.ErrorCode#NO_LEADER}. Repair it: drop the node, empty
      * its data folder and add it again.
      */
-    CLUSTER_HELD_OUT
+    CLUSTER_HELD_OUT,
+    /**
+     * The log of a group on the node found its disk full and waits for space. The node is
+     * {@link HealthState#DEGRADED}: it keeps the group, reads go on, it hands the lead of the group
+     * to another voter, and until then a write to the group on it is refused with
+     * {@link com.ratchetrelay.client.exception.ErrorCode#BUSY}. It resumes once space is freed in
+     * its log folder, with no restart.
+     */
+    LOG_FULL
 }

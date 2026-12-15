@@ -86,6 +86,10 @@ final class NodeInfos {
             known.add(HealthReason.CLUSTER_HELD_OUT);
         }
 
+        if ((reasons & NodeRow.REASON_LOG_FULL) != 0) {
+            known.add(HealthReason.LOG_FULL);
+        }
+
         Set<HealthReason> out = Collections.unmodifiableSet(known);
         return Values.nodeHealth()
                 .create(
@@ -95,6 +99,7 @@ final class NodeInfos {
                                 & ~(NodeRow.REASON_EXTENSION_MISSING
                                         | NodeRow.REASON_APPLY_STOPPED
                                         | NodeRow.REASON_GROUP_NOT_OPEN
-                                        | NodeRow.REASON_CLUSTER_HELD_OUT));
+                                        | NodeRow.REASON_CLUSTER_HELD_OUT
+                                        | NodeRow.REASON_LOG_FULL));
     }
 }
