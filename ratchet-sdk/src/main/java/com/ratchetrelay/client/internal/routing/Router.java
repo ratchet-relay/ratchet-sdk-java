@@ -368,8 +368,8 @@ public final class Router implements FrameHandler {
 
             try {
                 c = toPrimary ? primaryConnection() : connectionTo(target);
-            } catch (ConnectionException e) {
-                if (!fromHint) {
+            } catch (ConnectionException | ServerException e) {
+                if (!fromHint || !(e instanceof ConnectionException || isStopping(e))) {
                     throw e;
                 }
 
@@ -434,7 +434,9 @@ public final class Router implements FrameHandler {
 
                     ErrorCode code = WireErrorCodes.fromWire(error.code());
 
-                    if (toPrimary && code == ErrorCode.NO_LEADER) {
+                    if (code == ErrorCode.STOPPING) {
+                        stoppingAt(c.address());
+                    } else if (toPrimary && code == ErrorCode.NO_LEADER) {
                         noLeaderAt(c.address());
                     } else if (toPrimary && !toLeader && code == ErrorCode.BUSY && forGroup(type)) {
                         busyAt(c.address());
@@ -555,6 +557,35 @@ public final class Router implements FrameHandler {
         busyAt(node);
     }
 
+    /**
+     * Tells the router that a node answered {@code STOPPING}, to a request or to the hello: it is
+     * stopping and took nothing. It is forgotten as the leader of the cluster group and of every
+     * topic's group, and when it is the primary, the next of the builder's nodes becomes the
+     * primary, as in {@link #noLeaderAt}. Its connections stay open: what it took before still gets
+     * its answer while it drains, and it closes them when it stops. Nothing is sent again here.
+     *
+     * @param node the node that answered
+     */
+    public void stoppingAt(NodeAddress node) {
+        if (node.equals(clusterLeader)) {
+            clusterLeader = null;
+        }
+
+        topicLeaders.values().removeIf(node::equals);
+        moveOn(node, "is stopping");
+    }
+
+    /**
+     * Tells whether a failure is a {@code STOPPING} refusal.
+     *
+     * @param e the failure
+     * @return {@code true} for a {@link ServerException} with {@link ErrorCode#STOPPING}
+     */
+    public static boolean isStopping(RatchetException e) {
+        return e instanceof ServerException
+                && ((ServerException) e).errorCode() == ErrorCode.STOPPING;
+    }
+
     /** The requests that any node takes for a topic's data group, apart from the session's. */
     private static boolean forGroup(int type) {
         return type == FrameType.SAMPLE
@@ -644,7 +675,11 @@ public final class Router implements FrameHandler {
         if (hint != null) {
             try {
                 c = connectionTo(hint);
-            } catch (ConnectionException e) {
+            } catch (ConnectionException | ServerException e) {
+                if (!(e instanceof ConnectionException || isStopping(e))) {
+                    throw e;
+                }
+
                 LOG.log(
                         System.Logger.Level.DEBUG,
                         "cannot reach {0}, the last known leader of topic {1}: {2}",
@@ -840,17 +875,44 @@ public final class Router implements FrameHandler {
             }
         }
 
-        List<ConnectionException> failures = new ArrayList<>();
+        List<RatchetException> failures = new ArrayList<>();
+        ConnectionException last = null;
 
         for (NodeAddress node : order) {
             try {
                 return dial(node);
             } catch (ConnectionException e) {
                 failures.add(e);
+                last = e;
+            } catch (RatchetException e) {
+                if (!e.isRetryable() || order.size() < 2) {
+                    // TLS failures and final refusals are the same on every node.
+                    throw e;
+                }
+
+                // A node that refused the hello for now, as one that stops: try the next.
+                failures.add(e);
             }
         }
 
-        throw noneOf(order, failures, failures.get(failures.size() - 1));
+        if (last == null) {
+            throw noNodeTook(order, failures);
+        }
+
+        throw noneOf(order, failures, last);
+    }
+
+    /** Every node of a list refused the hello for now: each refusal is a suppressed exception. */
+    private static ConnectionException noNodeTook(
+            List<NodeAddress> nodes, List<RatchetException> failures) {
+        ConnectionException none =
+                new ConnectionException("no node of " + nodes + " took the connection");
+
+        for (RatchetException e : failures) {
+            none.addSuppressed(e);
+        }
+
+        return none;
     }
 
     /**
@@ -888,6 +950,10 @@ public final class Router implements FrameHandler {
         try {
             c = Connection.open(advertised, node, context, identity, connectTimeout, this);
         } catch (RatchetException e) {
+            if (isStopping(e)) {
+                stoppingAt(node);
+            }
+
             if (listener != null) {
                 try {
                     listener.failed(advertised, node, e);
@@ -1136,14 +1202,7 @@ public final class Router implements FrameHandler {
         }
 
         if (last == null) {
-            ConnectionException none =
-                    new ConnectionException("no node of " + seeds + " took the connection");
-
-            for (RatchetException e : failures) {
-                none.addSuppressed(e);
-            }
-
-            throw none;
+            throw noNodeTook(seeds, failures);
         }
 
         throw noneOf(seeds, failures, last);
@@ -1195,7 +1254,13 @@ public final class Router implements FrameHandler {
         }
 
         if (id == 0 && type == FrameType.ERROR) {
-            // Request id 0 is never used: the server ends a subscription.
+            // Request id 0 is never used: the server ends a subscription. With STOPPING, at the end
+            // of a drain, the node is passed over first, so the subscription subscribes again
+            // through another node.
+            if (pushedStopping(body)) {
+                stoppingAt(connection.address());
+            }
+
             push(connection, type, body);
             return;
         }
@@ -1221,6 +1286,15 @@ public final class Router implements FrameHandler {
         }
 
         p.reply.complete(new Reply(connection.address(), type, body));
+    }
+
+    /** Tells whether a pushed {@code ERROR} is {@code STOPPING}; a corrupt one is the listener's. */
+    private static boolean pushedStopping(byte[] body) {
+        try {
+            return WireErrorCodes.fromWire(ErrorFrame.decode(body).code()) == ErrorCode.STOPPING;
+        } catch (ConnectionException e) {
+            return false;
+        }
     }
 
     private void push(Connection connection, int type, byte[] body) {

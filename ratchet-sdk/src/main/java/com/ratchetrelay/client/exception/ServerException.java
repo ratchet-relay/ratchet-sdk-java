@@ -48,9 +48,11 @@ public final class ServerException extends RatchetException {
 
     /**
      * {@code true} for the codes the server marks as worth a retry: {@code NO_LEADER}, {@code BUSY},
-     * {@code NOT_ACCEPTING}, {@code NOT_CAUGHT_UP}, {@code MEMBER_IS_LEADER}, {@code FORMING} and
-     * {@code FOUNDED}. Also for {@code NO_CANDIDATE}, which the server does not mark: the voters
-     * it waits for are often ready a moment later.
+     * {@code NOT_ACCEPTING}, {@code NOT_CAUGHT_UP}, {@code MEMBER_IS_LEADER}, {@code FORMING},
+     * {@code FOUNDED} and {@code STOPPING}. {@code NO_LEADER}, {@code BUSY} and {@code STOPPING}
+     * mean that the node did not take the request: sending it again is always safe. Also for
+     * {@code NO_CANDIDATE}, which the server does not mark: the voters it waits for are often ready
+     * a moment later.
      *
      * @return {@code true} when a retry may succeed
      */
@@ -65,6 +67,7 @@ public final class ServerException extends RatchetException {
             case FORMING:
             case NO_CANDIDATE:
             case FOUNDED:
+            case STOPPING:
                 return true;
             default:
                 return false;

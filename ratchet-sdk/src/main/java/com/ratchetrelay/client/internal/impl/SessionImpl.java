@@ -6,6 +6,7 @@ import com.ratchetrelay.client.exception.ConnectionException;
 import com.ratchetrelay.client.exception.ErrorCode;
 import com.ratchetrelay.client.exception.RatchetException;
 import com.ratchetrelay.client.exception.RejectedException;
+import com.ratchetrelay.client.exception.ServerException;
 import com.ratchetrelay.client.exception.TransactionLostException;
 import com.ratchetrelay.client.internal.net.Connection;
 import com.ratchetrelay.client.internal.protocol.ErrorFrame;
@@ -174,9 +175,10 @@ final class SessionImpl implements Session {
 
             try {
                 c = connectionTo(target);
-            } catch (ConnectionException e) {
-                if (fromHint) {
-                    // The node last known to lead is gone: ask any node, which redirects.
+            } catch (ConnectionException | ServerException e) {
+                if (fromHint && (e instanceof ConnectionException || Router.isStopping(e))) {
+                    // The node last known to lead is gone or stopping: ask any node, which
+                    // redirects.
                     router.topicLeader(topic, null);
                     fromHint = false;
                     target = null;
@@ -184,6 +186,11 @@ final class SessionImpl implements Session {
                 }
 
                 state = State.NONE;
+
+                if (e instanceof ServerException) {
+                    throw e;
+                }
+
                 throw new TransactionLostException("cannot " + what + ": " + e.getMessage(), e);
             } catch (RuntimeException e) {
                 state = State.NONE;
@@ -229,7 +236,13 @@ final class SessionImpl implements Session {
                     state = State.NONE;
                     ErrorCode code = WireErrorCodes.fromWire(ErrorFrame.decode(r.body()).code());
 
-                    if (target == null && code == ErrorCode.NO_LEADER) {
+                    if (code == ErrorCode.STOPPING) {
+                        // The node stops: the next BEGIN asks another node, on a new connection.
+                        // Nothing was open yet, so nothing is lost.
+                        router.stoppingAt(c.address());
+                        lose(c);
+                        throw Router.refusal(c.address(), what, r.body());
+                    } else if (target == null && code == ErrorCode.NO_LEADER) {
                         // Sent to the primary node, or any node, with no leader known: the next
                         // BEGIN asks another node, on a new connection.
                         router.noLeaderAt(c.address());
@@ -541,11 +554,27 @@ final class SessionImpl implements Session {
         }
     }
 
-    /** An {@code ERROR} during the transaction: {@code TXN_ABORTED} means it is gone. */
+    /**
+     * An {@code ERROR} during the transaction: {@code TXN_ABORTED} means it is gone, and so does
+     * {@code STOPPING}, since the node that holds it stops.
+     */
     private RatchetException refused(Connection c, String what, byte[] body) {
         ErrorFrame e = ErrorFrame.decode(body);
+        ErrorCode code = WireErrorCodes.fromWire(e.code());
 
-        if (WireErrorCodes.fromWire(e.code()) == ErrorCode.TXN_ABORTED) {
+        if (code == ErrorCode.STOPPING) {
+            router.stoppingAt(c.address());
+            lose(c);
+            return new TransactionLostException(
+                    "server "
+                            + c.address()
+                            + " refused to "
+                            + what
+                            + ": it is stopping, so the transaction is gone",
+                    Router.refusal(c.address(), what, body));
+        }
+
+        if (code == ErrorCode.TXN_ABORTED) {
             state = State.NONE;
             return new TransactionLostException(
                     "server "

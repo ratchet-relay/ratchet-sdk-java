@@ -95,12 +95,13 @@ final class SubscriptionImpl implements Subscription {
 
     /**
      * Opens a subscription: connects and subscribes before it returns. A refusal with
-     * {@code NO_LEADER} or {@code BUSY} (a node that cannot answer from current state yet) is tried
-     * again with backoff until the request timeout has passed.
+     * {@code NO_LEADER} or {@code BUSY} (a node that cannot answer from current state yet), or
+     * {@code STOPPING} (on another node), is tried again with backoff until the request timeout has
+     * passed.
      *
      * @param onDone told once when the subscription is closed or ends; not told when this throws
-     * @throws ServerException     when the server refuses, or still refuses with {@code NO_LEADER}
-     *                             or {@code BUSY} after the request timeout
+     * @throws ServerException     when the server refuses, or still refuses with {@code NO_LEADER},
+     *                             {@code BUSY} or {@code STOPPING} after the request timeout
      * @throws ConnectionException when no node answers
      */
     static SubscriptionImpl open(
@@ -144,7 +145,7 @@ final class SubscriptionImpl implements Subscription {
 
     /** The refusals of the first {@code SUBSCRIBE} that {@link #open} tries again. */
     private static boolean triedAgainAtOpen(ErrorCode code) {
-        return code == ErrorCode.NO_LEADER || code == ErrorCode.BUSY;
+        return code == ErrorCode.NO_LEADER || code == ErrorCode.BUSY || code == ErrorCode.STOPPING;
     }
 
     /** True once closed or ended. */
@@ -409,7 +410,10 @@ final class SubscriptionImpl implements Subscription {
 
                     ErrorCode code = WireErrorCodes.fromWire(ErrorFrame.decode(r.body()).code());
 
-                    if (node == null && code == ErrorCode.NO_LEADER) {
+                    if (code == ErrorCode.STOPPING) {
+                        // The node stops: the next try asks another node.
+                        router.stoppingAt(c.address());
+                    } else if (node == null && code == ErrorCode.NO_LEADER) {
                         // Opened to the primary node first: the next try asks another node.
                         router.noLeaderAt(c.address());
                     } else if (code == ErrorCode.BUSY) {
@@ -837,6 +841,7 @@ final class SubscriptionImpl implements Subscription {
                                     + ")",
                             new ServerException(code, e.code(), "the server stopped " + this)));
         } else {
+            // STOPPING too: the router moved off the node, so it subscribes again elsewhere.
             dropConnection(l, "the server stopped it with " + code + " (" + e.code() + ")");
         }
     }

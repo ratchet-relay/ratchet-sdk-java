@@ -48,6 +48,8 @@ public final class NodeRow {
 
     public static final long REASON_GROUP_NOT_OPEN = 4;
 
+    public static final long REASON_CLUSTER_HELD_OUT = 8;
+
     /** The age of a node with no report. */
     public static final long AGE_NONE = 0xFFFFFFFFL;
 
