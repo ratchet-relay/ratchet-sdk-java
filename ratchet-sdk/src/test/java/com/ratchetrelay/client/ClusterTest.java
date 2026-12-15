@@ -817,6 +817,7 @@ class ClusterTest {
                                             NodeRow.REASON_EXTENSION_MISSING
                                                     | NodeRow.REASON_GROUP_NOT_OPEN
                                                     | NodeRow.REASON_CLUSTER_HELD_OUT
+                                                    | NodeRow.REASON_LOG_FULL
                                                     | 0x100)
                                     .encode());
                     p.send(
@@ -832,7 +833,8 @@ class ClusterTest {
                             EnumSet.of(
                                     HealthReason.EXTENSION_MISSING,
                                     HealthReason.GROUP_NOT_OPEN,
-                                    HealthReason.CLUSTER_HELD_OUT),
+                                    HealthReason.CLUSTER_HELD_OUT,
+                                    HealthReason.LOG_FULL),
                             h.reasons());
                     assertEquals(0x100L, h.unknownReasonBits());
                     NodeHealth ok =
