@@ -29,6 +29,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.locks.LockSupport;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -66,7 +67,14 @@ class RatchetListenerIT {
                                         AclAction.CONSUME));
 
         for (String topic :
-                List.of("it-orders", "it-stops", "it-dead", "it-dead.dlt", "it-wide", "it-async")) {
+                List.of(
+                        "it-orders",
+                        "it-stops",
+                        "it-dead",
+                        "it-dead.dlt",
+                        "it-wide",
+                        "it-async",
+                        "it-latest")) {
             client.admin().topics().create(topic, TopicOptions.defaults());
         }
     }
@@ -155,6 +163,39 @@ class RatchetListenerIT {
                 context -> {
                     Wait.until(() -> SEEN.size() == 2, "two more orders");
                     assertThat(SEEN).containsExactly("o4", "o5");
+                });
+    }
+
+    static class Latest {
+        @RatchetListener(topic = "it-latest", subscription = "new", start = "LATEST")
+        void onValue(String value) {
+            SEEN.add(value);
+        }
+    }
+
+    /** The container subscribes on its own thread: publishes until a delivery comes. */
+    private static void publishUntilSeen(String topic) {
+        long end = System.nanoTime() + Duration.ofSeconds(30).toNanos();
+
+        for (int i = 0; SEEN.isEmpty(); i++) {
+            assertThat(System.nanoTime()).as("a delivery within 30 s").isLessThan(end);
+            publish(topic, "new" + i);
+            long next = System.nanoTime() + Duration.ofMillis(500).toNanos();
+
+            while (SEEN.isEmpty() && System.nanoTime() < next) {
+                LockSupport.parkNanos(10_000_000L);
+            }
+        }
+    }
+
+    @Test
+    void aNewSubscriptionThatStartsLatestSkipsWhatWasPublishedBefore() {
+        publish("it-latest", "old1", "old2");
+        withContext(
+                Latest.class,
+                context -> {
+                    publishUntilSeen("it-latest");
+                    assertThat(SEEN).noneMatch(value -> value.startsWith("old"));
                 });
     }
 

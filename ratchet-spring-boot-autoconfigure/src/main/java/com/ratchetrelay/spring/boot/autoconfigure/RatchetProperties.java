@@ -1,5 +1,6 @@
 package com.ratchetrelay.spring.boot.autoconfigure;
 
+import com.ratchetrelay.client.messaging.SubscribeStart;
 import com.ratchetrelay.spring.listener.AckMode;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -159,7 +160,7 @@ public class RatchetProperties {
         }
     }
 
-    /** The subscriptions of listener containers: their batch sizes. */
+    /** The subscriptions of listener containers: their batch sizes and where they start. */
     public static class Consumer {
 
         /** Most messages in one batch, 1 to 4096. Unset: the server's default. */
@@ -167,6 +168,13 @@ public class RatchetProperties {
 
         /** Most bytes in one batch; a larger message comes alone. Unset: the server's default. */
         private DataSize batchMaxBytes;
+
+        /**
+         * Where a subscription starts when its name has no usable place (a new name, or one whose
+         * next message retention deleted): resume, earliest or latest. A usable place resumes
+         * whatever the start. Unset: resume.
+         */
+        private SubscribeStart start;
 
         public Integer getBatchMaxMessages() {
             return batchMaxMessages;
@@ -182,6 +190,14 @@ public class RatchetProperties {
 
         public void setBatchMaxBytes(DataSize batchMaxBytes) {
             this.batchMaxBytes = batchMaxBytes;
+        }
+
+        public SubscribeStart getStart() {
+            return start;
+        }
+
+        public void setStart(SubscribeStart start) {
+            this.start = start;
         }
     }
 

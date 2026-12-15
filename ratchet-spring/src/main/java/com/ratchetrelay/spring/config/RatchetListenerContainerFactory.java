@@ -147,7 +147,9 @@ public class RatchetListenerContainerFactory implements ApplicationEventPublishe
             properties.setDeliveryConcurrency(endpoint.getDeliveryConcurrency());
         }
 
-        if (endpoint.getBatchMaxMessages() != null || endpoint.getBatchMaxBytes() != null) {
+        if (endpoint.getBatchMaxMessages() != null
+                || endpoint.getBatchMaxBytes() != null
+                || endpoint.getStart() != null) {
             properties.setSubscribeOptions(merge(properties.getSubscribeOptions(), endpoint));
         }
 
@@ -210,6 +212,7 @@ public class RatchetListenerContainerFactory implements ApplicationEventPublishe
         return copy;
     }
 
+    /** The factory's options with the endpoint's settings over them; every field is kept. */
     private static SubscribeOptions merge(SubscribeOptions base, RatchetListenerEndpoint endpoint) {
         SubscribeOptions.Builder builder = SubscribeOptions.builder();
         int messages =
@@ -229,6 +232,7 @@ public class RatchetListenerContainerFactory implements ApplicationEventPublishe
             builder.batchMaxBytes(bytes);
         }
 
+        builder.start(endpoint.getStart() != null ? endpoint.getStart() : base.start());
         return builder.build();
     }
 }

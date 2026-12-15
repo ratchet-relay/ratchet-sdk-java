@@ -1,5 +1,6 @@
 package com.ratchetrelay.spring.config;
 
+import com.ratchetrelay.client.messaging.SubscribeStart;
 import com.ratchetrelay.spring.listener.AckMode;
 import com.ratchetrelay.spring.listener.DefaultRatchetListenerContainer;
 import com.ratchetrelay.spring.listener.RatchetListenerContainer;
@@ -25,6 +26,7 @@ public class MethodRatchetListenerEndpoint implements RatchetListenerEndpoint {
     private Integer deliveryConcurrency;
     private Integer batchMaxMessages;
     private Integer batchMaxBytes;
+    private SubscribeStart start;
     private Object bean;
     private Method method;
     private MessageHandlerMethodFactory messageHandlerMethodFactory;
@@ -156,6 +158,20 @@ public class MethodRatchetListenerEndpoint implements RatchetListenerEndpoint {
      */
     public void setBatchMaxBytes(Integer batchMaxBytes) {
         this.batchMaxBytes = batchMaxBytes;
+    }
+
+    @Override
+    public SubscribeStart getStart() {
+        return start;
+    }
+
+    /**
+     * Sets where the subscription starts when its name has no usable place.
+     *
+     * @param start the start, or {@code null} for the factory's
+     */
+    public void setStart(SubscribeStart start) {
+        this.start = start;
     }
 
     /**

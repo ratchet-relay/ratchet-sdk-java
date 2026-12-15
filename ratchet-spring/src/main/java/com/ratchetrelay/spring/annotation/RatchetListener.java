@@ -113,4 +113,14 @@ public @interface RatchetListener {
      * @return the size; empty for the factory's
      */
     String batchMaxBytes() default "";
+
+    /**
+     * Where the subscription starts when its name has no usable place (a new name, or one whose
+     * next message retention deleted): {@code RESUME}, {@code EARLIEST} or {@code LATEST}, in any
+     * case. A usable place resumes whatever the start. See
+     * {@link com.ratchetrelay.client.messaging.SubscribeStart}.
+     *
+     * @return the start; empty for the factory's ({@code ratchet.consumer.start} in Spring Boot)
+     */
+    String start() default "";
 }
