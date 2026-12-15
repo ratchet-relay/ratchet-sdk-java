@@ -2,8 +2,8 @@ package com.ratchetrelay.client.exception;
 
 /**
  * A subscription ended for good: it was closed, its client closed, its topic dropped, or the server
- * refused to go on (for example its cursor fell behind retention). Opening it again may work where
- * the cause allows, but taking from this one never will.
+ * refused to go on (for example its cursor fell behind retention, with the start {@code RESUME}).
+ * Opening it again may work where the cause allows, but taking from this one never will.
  */
 public final class SubscriptionEndedException extends RatchetException {
 
