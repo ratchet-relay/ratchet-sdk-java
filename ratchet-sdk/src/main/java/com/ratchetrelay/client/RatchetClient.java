@@ -67,7 +67,8 @@ public interface RatchetClient extends AutoCloseable {
     /**
      * Opens a named subscription to a topic with the server's batch sizes. The server keeps the
      * cursor by name: a new name starts at the first message left in the topic, a known one resumes
-     * after its last ack. It connects and subscribes before it returns, on a connection of its own.
+     * after its last ack, and one whose next message retention deleted is refused (see {@link
+     * com.ratchetrelay.client.messaging.SubscribeStart} to move it instead). It connects and subscribes before it returns, on a connection of its own.
      * A node that cannot answer from current state yet refuses with {@code NO_LEADER} or {@code
      * BUSY}: those refusals are tried again, with backoff, until the request timeout has passed.
      * When another consumer of the name is active, this one waits as a standby: {@link
@@ -78,7 +79,8 @@ public interface RatchetClient extends AutoCloseable {
      * @return the subscription; close it when done
      * @throws IllegalArgumentException when a name is not valid
      * @throws com.ratchetrelay.client.exception.ServerException with {@code DENIED} without the
-     *         {@code consume} right, {@code UNKNOWN_TOPIC}, {@code BAD_REQUEST} or {@code LIMIT};
+     *         {@code consume} right, {@code UNKNOWN_TOPIC}, {@code CURSOR_BEHIND_RETENTION},
+     *         {@code BAD_REQUEST} or {@code LIMIT};
      *         {@code NO_LEADER} or {@code BUSY} (retryable) when still refused after the request
      *         timeout
      * @throws com.ratchetrelay.client.exception.ConnectionException when no node can be reached
@@ -88,15 +90,18 @@ public interface RatchetClient extends AutoCloseable {
 
     /**
      * Opens a named subscription to a topic, as {@link #subscribe(String, String)} does, with batch
-     * sizes of its own.
+     * sizes and a start of its own. The start applies only when the name has no usable place: a new
+     * name, or one whose next message retention deleted; see {@link
+     * com.ratchetrelay.client.messaging.SubscribeStart}.
      *
      * @param topic   the topic
      * @param name    the subscription name: the topic name rule, at most 127 characters
-     * @param options the batch sizes
+     * @param options the batch sizes and the start
      * @return the subscription; close it when done
      * @throws IllegalArgumentException when a name is not valid
      * @throws com.ratchetrelay.client.exception.ServerException with {@code DENIED} without the
-     *         {@code consume} right, {@code UNKNOWN_TOPIC}, {@code BAD_REQUEST} or {@code LIMIT};
+     *         {@code consume} right, {@code UNKNOWN_TOPIC}, {@code CURSOR_BEHIND_RETENTION},
+     *         {@code BAD_REQUEST} or {@code LIMIT};
      *         {@code NO_LEADER} or {@code BUSY} (retryable) when still refused after the request
      *         timeout
      * @throws com.ratchetrelay.client.exception.ConnectionException when no node can be reached

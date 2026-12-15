@@ -6,12 +6,15 @@ import java.util.Optional;
 /**
  * A named subscription to a topic, opened with
  * {@link com.ratchetrelay.client.RatchetClient#subscribe(String, String)}. The server keeps its
- * cursor by name: a subscription opened again resumes after the last ack. Of all consumers of one
+ * cursor by name: a subscription opened again resumes after the last ack, and {@link
+ * SubscribeOptions#start()} says where a name with no usable place starts. Of all consumers of one
  * name, one is active and gets the messages; the others wait as standbys and take over when it goes.
  *
  * <p>The SDK reads pushed batches on its own thread and buffers them; {@link #take()} hands them out.
  * When the connection is lost, the SDK connects and subscribes again by itself until
- * {@link #close()}: messages after the last ack come again, marked redelivered.
+ * {@link #close()}: messages after the last ack come again, marked redelivered. When its place
+ * falls behind retention it ends, unless the start is {@link SubscribeStart#EARLIEST} or {@link
+ * SubscribeStart#LATEST}: then it moves on, skipping the messages retention deleted.
  *
  * <p>{@link #take()} and {@link #seek(SeekPosition)} are for one thread at a time;
  * {@link Batch#ack()} and {@link #close()} may be called from any thread.

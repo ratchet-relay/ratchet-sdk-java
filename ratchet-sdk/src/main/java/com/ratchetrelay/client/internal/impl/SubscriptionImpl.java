@@ -19,6 +19,7 @@ import com.ratchetrelay.client.messaging.Delivery;
 import com.ratchetrelay.client.messaging.MessageId;
 import com.ratchetrelay.client.messaging.SeekPosition;
 import com.ratchetrelay.client.messaging.SubscribeOptions;
+import com.ratchetrelay.client.messaging.SubscribeStart;
 import com.ratchetrelay.client.messaging.Subscription;
 import java.time.Duration;
 import java.time.Instant;
@@ -41,9 +42,16 @@ import java.util.function.Consumer;
  * {@code BATCH} frames into a queue that {@link #take()} empties; the server's window bounds the
  * queue.
  *
- * <p>Each connection is an epoch. A lost connection starts a reconnect thread that subscribes again
- * with RESUME, with backoff, until it works, the server refuses for good, or {@link #close()}. Batches
- * of an earlier epoch are dropped and their acks do nothing: their messages come again.
+ * <p>Each connection is an epoch. A lost connection starts a reconnect thread that subscribes again,
+ * with backoff, until it works, the server refuses for good, or {@link #close()}. Batches of an
+ * earlier epoch are dropped and their acks do nothing: their messages come again.
+ *
+ * <p>The start byte: the first {@code SUBSCRIBE} sends the start of the options. A reconnect sends
+ * EARLIEST for EARLIEST (on a usable cursor it is RESUME), else RESUME: LATEST again would move an
+ * unused cursor (a topic empty at the open) past messages delivered and not acked. With LATEST a
+ * reconnect refused with {@code CURSOR_BEHIND_RETENTION} is sent again at once with LATEST. With
+ * EARLIEST or LATEST a pushed {@code CURSOR_BEHIND_RETENTION} drops the connection, so the
+ * reconnect moves the cursor; with RESUME it ends the subscription.
  *
  * <p>Inside an epoch the generation filters stale batches: a {@code SEEK} raises it, and batches of
  * a lower generation are dropped. The server also restarts delivery from the cursor in the same
@@ -116,7 +124,7 @@ final class SubscriptionImpl implements Subscription {
 
         for (; ; ) {
             try {
-                s.subscribe();
+                s.subscribe(startByte(options.start()));
                 return s;
             } catch (ServerException e) {
                 long left = deadline - System.nanoTime();
@@ -141,6 +149,23 @@ final class SubscriptionImpl implements Subscription {
                 backoff = Math.min(backoff * 2, BACKOFF_MAX_NANOS);
             }
         }
+    }
+
+    /** The start byte of the first {@code SUBSCRIBE}. */
+    private static int startByte(SubscribeStart start) {
+        switch (start) {
+            case EARLIEST:
+                return SubscribeFrame.START_EARLIEST;
+            case LATEST:
+                return SubscribeFrame.START_LATEST;
+            default:
+                return SubscribeFrame.START_RESUME;
+        }
+    }
+
+    /** True when the options move a cursor behind retention instead of ending. */
+    private boolean movesBehindRetention() {
+        return options.start() != SubscribeStart.RESUME;
     }
 
     /** The refusals of the first {@code SUBSCRIBE} that {@link #open} tries again. */
@@ -335,8 +360,10 @@ final class SubscriptionImpl implements Subscription {
     /**
      * Connects and subscribes, following redirects. Starts a new epoch first, so batches that come
      * right after {@code SUBSCRIBE_OK} are kept.
+     *
+     * @param start the start byte of {@code SUBSCRIBE}
      */
-    private void subscribe() {
+    private void subscribe(int start) {
         String what = "subscribe " + this;
         NodeAddress node = null;
 
@@ -354,7 +381,7 @@ final class SubscriptionImpl implements Subscription {
                                 id ->
                                         SubscribeFrame.encodeRequest(
                                                 id,
-                                                SubscribeFrame.START_RESUME,
+                                                start,
                                                 name,
                                                 topic,
                                                 options.batchMaxMessages(),
@@ -515,6 +542,10 @@ final class SubscriptionImpl implements Subscription {
 
     private void reconnectLoop() {
         long backoff = BACKOFF_FIRST_NANOS;
+        int start =
+                options.start() == SubscribeStart.EARLIEST
+                        ? SubscribeFrame.START_EARLIEST
+                        : SubscribeFrame.START_RESUME;
 
         for (; ; ) {
             lock.lock();
@@ -529,7 +560,7 @@ final class SubscriptionImpl implements Subscription {
             }
 
             try {
-                subscribe();
+                subscribe(start);
                 lock.lock();
 
                 try {
@@ -552,6 +583,18 @@ final class SubscriptionImpl implements Subscription {
                 end(e);
                 return;
             } catch (ServerException e) {
+                if (e.errorCode() == ErrorCode.CURSOR_BEHIND_RETENTION
+                        && options.start() == SubscribeStart.LATEST
+                        && start != SubscribeFrame.START_LATEST) {
+                    LOG.log(
+                            System.Logger.Level.WARNING,
+                            "{0} fell behind retention: it moves after the last message, and the"
+                                    + " messages retention deleted are skipped",
+                            this);
+                    start = SubscribeFrame.START_LATEST;
+                    continue;
+                }
+
                 if (endsForGood(e.errorCode())) {
                     end(new SubscriptionEndedException(this + " ended: " + e.getMessage(), e));
                     return;
@@ -591,8 +634,8 @@ final class SubscriptionImpl implements Subscription {
 
     /**
      * The codes after which subscribing again cannot help: the topic is gone, access is gone, or the
-     * cursor fell behind retention (a {@code seek} needs a live subscription, so the caller has to
-     * open one again after an admin moves the cursor). {@code BAD_REQUEST} too: it would repeat.
+     * cursor fell behind retention with RESUME (a {@code seek} needs a live subscription; the caller
+     * opens it again with EARLIEST or LATEST). {@code BAD_REQUEST} too: it would repeat.
      */
     private static boolean endsForGood(ErrorCode code) {
         switch (code) {
@@ -830,7 +873,15 @@ final class SubscriptionImpl implements Subscription {
 
         ErrorCode code = WireErrorCodes.fromWire(e.code());
 
-        if (endsForGood(code)) {
+        if (code == ErrorCode.CURSOR_BEHIND_RETENTION && movesBehindRetention()) {
+            LOG.log(
+                    System.Logger.Level.WARNING,
+                    "{0} fell behind retention: it subscribes again with start {1}, and the"
+                            + " messages retention deleted are skipped",
+                    this,
+                    options.start());
+            dropConnection(l, "the server stopped it with " + code + " (" + e.code() + ")");
+        } else if (endsForGood(code)) {
             end(
                     new SubscriptionEndedException(
                             this

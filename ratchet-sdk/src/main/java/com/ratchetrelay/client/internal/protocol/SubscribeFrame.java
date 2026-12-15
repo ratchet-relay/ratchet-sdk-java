@@ -13,11 +13,23 @@ public final class SubscribeFrame {
     /** Form: one frame per run of messages. */
     public static final int FORM_BATCH = 1;
 
-    /** Start: resume from the cursor; a new subscription starts at the first message left. */
+    /**
+     * Start: resume from the cursor; a new subscription starts at the first message left, a cursor
+     * behind retention is refused with {@code CURSOR_BEHIND_RETENTION}.
+     */
     public static final int START_RESUME = 0;
 
-    /** Start: the first message left; only for a cursor that was never acked. */
+    /**
+     * Start: a name with a usable cursor opens on it; a new name at the first message left; a
+     * cursor behind retention moves to the first message left.
+     */
     public static final int START_EARLIEST = 1;
+
+    /**
+     * Start: a name with a usable cursor opens on it; a new name with no open consumer, or a cursor
+     * behind retention, moves after the last message.
+     */
+    public static final int START_LATEST = 2;
 
     /** Most bytes of a subscription name. */
     public static final int NAME_MAX = 127;
@@ -52,7 +64,8 @@ public final class SubscribeFrame {
      * Encodes a {@code SUBSCRIBE} of the BATCH form.
      *
      * @param requestId        the request id
-     * @param start            {@link #START_RESUME} or {@link #START_EARLIEST}
+     * @param start            {@link #START_RESUME}, {@link #START_EARLIEST} or {@link
+     *                         #START_LATEST}
      * @param name             a subscription name that passed {@link Names#topicName(String, String)}
      *                         and has at most {@link #NAME_MAX} bytes
      * @param topic            a topic name that passed {@link Names#topicName(String, String)}

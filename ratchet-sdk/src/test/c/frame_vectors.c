@@ -897,6 +897,26 @@ int main(void)
 	}
 	frame("subscribe_default", RR_NET_FRAME_SUBSCRIBE, body, n);
 
+	/* subscribe_earliest: request 49, EARLIEST, s on t, server defaults */
+	memset(&sub, 0, sizeof(sub));
+	sub.request_id = 49u;
+	sub.form = RR_NET_SUB_BATCH;
+	sub.start = RR_NET_START_EARLIEST;
+	strcpy(sub.name, "s");
+	strcpy(sub.topic, "t");
+	if (rr_net_subscribe_encode(&sub, body, &n) != RR_OK) {
+		return 1;
+	}
+	frame("subscribe_earliest", RR_NET_FRAME_SUBSCRIBE, body, n);
+
+	/* subscribe_latest: request 50, LATEST, s on t, server defaults */
+	sub.request_id = 50u;
+	sub.start = RR_NET_START_LATEST;
+	if (rr_net_subscribe_encode(&sub, body, &n) != RR_OK) {
+		return 1;
+	}
+	frame("subscribe_latest", RR_NET_FRAME_SUBSCRIBE, body, n);
+
 	/* subscribe_ok: request 40, subscription 0x80000001, generation 0x80000002, cursor
 	 * 0x8000000000000003, 500 messages, 0x80000004 bytes */
 	rr_net_subscribe_ok_t sok;

@@ -1,7 +1,10 @@
 package com.ratchetrelay.client.messaging;
 
+import java.util.Objects;
+
 /**
- * The settings of a subscription. Every setting left unset takes the server default. Made by
+ * The settings of a subscription. Every batch size left unset takes the server default, and the
+ * start is {@link SubscribeStart#RESUME} unless set. Made by
  * {@link #builder()}, or {@link #defaults()} for no setting at all. The server caps each value at
  * its own limit.
  *
@@ -20,10 +23,12 @@ public final class SubscribeOptions {
 
     private final int batchMaxMessages;
     private final int batchMaxBytes;
+    private final SubscribeStart start;
 
     private SubscribeOptions(Builder b) {
         this.batchMaxMessages = b.batchMaxMessages;
         this.batchMaxBytes = b.batchMaxBytes;
+        this.start = b.start;
     }
 
     /**
@@ -36,7 +41,7 @@ public final class SubscribeOptions {
     }
 
     /**
-     * No setting: the server default for each.
+     * No setting: the server default for each batch size, and {@link SubscribeStart#RESUME}.
      *
      * @return the default options
      */
@@ -62,12 +67,23 @@ public final class SubscribeOptions {
         return batchMaxBytes;
     }
 
+    /**
+     * Where the subscription starts when its name has no usable place.
+     *
+     * @return the start; {@link SubscribeStart#RESUME} unless set
+     */
+    public SubscribeStart start() {
+        return start;
+    }
+
     @Override
     public String toString() {
         return "SubscribeOptions{batchMaxMessages="
                 + batchMaxMessages
                 + ", batchMaxBytes="
                 + batchMaxBytes
+                + ", start="
+                + start
                 + "}";
     }
 
@@ -76,6 +92,7 @@ public final class SubscribeOptions {
 
         private int batchMaxMessages;
         private int batchMaxBytes;
+        private SubscribeStart start = SubscribeStart.RESUME;
 
         private Builder() {}
 
@@ -109,6 +126,21 @@ public final class SubscribeOptions {
             }
 
             this.batchMaxBytes = bytes;
+            return this;
+        }
+
+        /**
+         * Sets where the subscription starts when its name has no usable place: a name never used,
+         * or one whose next message retention deleted. A name with a usable place resumes after its
+         * last ack whatever the start. {@link SubscribeStart#EARLIEST} and {@link
+         * SubscribeStart#LATEST} skip the messages retention deleted; see {@link SubscribeStart}.
+         *
+         * @param start the start
+         * @return this builder
+         * @throws NullPointerException when {@code start} is null
+         */
+        public Builder start(SubscribeStart start) {
+            this.start = Objects.requireNonNull(start, "start");
             return this;
         }
 

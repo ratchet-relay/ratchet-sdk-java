@@ -28,6 +28,19 @@ class ConsumeValuesTest {
         SubscribeOptions b = SubscribeOptions.builder().build();
         assertEquals(0, b.batchMaxMessages());
         assertEquals(0, b.batchMaxBytes());
+        assertEquals(SubscribeStart.RESUME, d.start());
+        assertEquals(SubscribeStart.RESUME, b.start());
+    }
+
+    @Test
+    void subscribeOptionsStart() {
+        for (SubscribeStart start : SubscribeStart.values()) {
+            SubscribeOptions o = SubscribeOptions.builder().start(start).build();
+            assertEquals(start, o.start());
+            assertTrue(o.toString().contains("start=" + start), o.toString());
+        }
+
+        assertThrows(NullPointerException.class, () -> SubscribeOptions.builder().start(null));
     }
 
     @Test

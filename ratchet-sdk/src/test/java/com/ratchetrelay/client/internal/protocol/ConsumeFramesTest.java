@@ -73,6 +73,24 @@ class ConsumeFramesTest {
     }
 
     @Test
+    void subscribeStarts() {
+        sameFrame(
+                "subscribe_earliest",
+                FrameType.SUBSCRIBE,
+                SubscribeFrame.encodeRequest(49, SubscribeFrame.START_EARLIEST, "s", "t", 0, 0));
+        sameFrame(
+                "subscribe_latest",
+                FrameType.SUBSCRIBE,
+                SubscribeFrame.encodeRequest(50, SubscribeFrame.START_LATEST, "s", "t", 0, 0));
+        assertEquals(
+                SubscribeFrame.START_EARLIEST,
+                SubscribeFrame.decodeRequest(body("subscribe_earliest")).start());
+        assertEquals(
+                SubscribeFrame.START_LATEST,
+                SubscribeFrame.decodeRequest(body("subscribe_latest")).start());
+    }
+
+    @Test
     void subscribeRefusesALongName() {
         char[] n = new char[SubscribeFrame.NAME_MAX + 1];
         Arrays.fill(n, 'a');
