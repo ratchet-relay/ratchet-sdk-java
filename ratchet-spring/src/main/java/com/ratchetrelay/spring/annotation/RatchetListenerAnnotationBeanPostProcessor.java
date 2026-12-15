@@ -1,5 +1,6 @@
 package com.ratchetrelay.spring.annotation;
 
+import com.ratchetrelay.client.messaging.SubscribeStart;
 import com.ratchetrelay.spring.config.MethodRatchetListenerEndpoint;
 import com.ratchetrelay.spring.config.RatchetListenerConfigUtils;
 import com.ratchetrelay.spring.config.RatchetListenerContainerFactory;
@@ -212,6 +213,16 @@ public class RatchetListenerAnnotationBeanPostProcessor
             } catch (IllegalArgumentException | ArithmeticException e) {
                 throw invalid(
                         where, "batchMaxBytes", bytes, "a size such as 1048576 or 1MB, below 2GB");
+            }
+        }
+
+        String start = resolve(annotation.start());
+
+        if (StringUtils.hasText(start)) {
+            try {
+                endpoint.setStart(SubscribeStart.valueOf(start.trim().toUpperCase(Locale.ROOT)));
+            } catch (IllegalArgumentException e) {
+                throw invalid(where, "start", start, "RESUME, EARLIEST or LATEST");
             }
         }
 

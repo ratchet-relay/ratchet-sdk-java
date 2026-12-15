@@ -1,5 +1,6 @@
 package com.ratchetrelay.spring.config;
 
+import com.ratchetrelay.client.messaging.SubscribeStart;
 import com.ratchetrelay.spring.listener.AckMode;
 import com.ratchetrelay.spring.listener.RatchetListenerContainer;
 import com.ratchetrelay.spring.support.RatchetMessageConverter;
@@ -74,6 +75,15 @@ public interface RatchetListenerEndpoint {
      * @return the size, or {@code null} for the factory's
      */
     Integer getBatchMaxBytes();
+
+    /**
+     * Where the subscription starts when its name has no usable place.
+     *
+     * @return the start, or {@code null} for the factory's (what this default returns)
+     */
+    default SubscribeStart getStart() {
+        return null;
+    }
 
     /**
      * Gives the container its listener, through

@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.ratchetrelay.client.RatchetClient;
 import com.ratchetrelay.client.admin.AclAction;
 import com.ratchetrelay.client.admin.AclChange;
+import com.ratchetrelay.client.admin.TopicOptions;
 import com.ratchetrelay.client.messaging.Message;
 import com.ratchetrelay.client.messaging.MessageId;
 import com.ratchetrelay.client.messaging.Session;
@@ -24,10 +25,12 @@ import com.ratchetrelay.spring.core.Wait;
 import com.ratchetrelay.spring.listener.RatchetListenerContainer;
 import com.ratchetrelay.test.LocalRrd;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.locks.LockSupport;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -246,6 +249,67 @@ class RatchetAutoConfigurationIT {
                             (Map<String, Map<String, Object>>) down.getDetails().get("stopped");
                     assertThat(stopped.get("boot-events/app"))
                             .containsEntry("reason", "SUBSCRIPTION_ENDED");
+                });
+    }
+
+    static class Starts {
+        final List<String> property = Collections.synchronizedList(new ArrayList<>());
+        final List<String> annotation = Collections.synchronizedList(new ArrayList<>());
+
+        @RatchetListener(topic = "boot-starts", subscription = "property")
+        void byProperty(String value) {
+            property.add(value);
+        }
+
+        @RatchetListener(topic = "boot-starts", subscription = "annotation", start = "LATEST")
+        void byAnnotation(String value) {
+            annotation.add(value);
+        }
+    }
+
+    private static void publish(RatchetClient client, String value) {
+        try (Session session = client.openSession()) {
+            session.begin();
+            session.publish(
+                    "boot-starts",
+                    Message.of(MessageId.random(), value.getBytes(StandardCharsets.UTF_8)));
+            session.commit();
+        }
+    }
+
+    @Test
+    void theAnnotationsStartGoesOverTheConsumerProperty() {
+        try (RatchetClient admin =
+                RatchetClient.builder()
+                        .node(rrd.address().toString())
+                        .tls(rrd.clientTls())
+                        .build()) {
+            admin.admin().topics().create("boot-starts", TopicOptions.defaults());
+            publish(admin, "old");
+        }
+
+        runner.withPropertyValues("ratchet.consumer.start=earliest")
+                .withBean(Starts.class)
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    RatchetClient client = context.getBean(RatchetClient.class);
+                    Starts starts = context.getBean(Starts.class);
+                    long end = System.nanoTime() + Duration.ofSeconds(30).toNanos();
+
+                    // Containers subscribe on their own threads: wait for the LATEST one.
+                    for (int i = 0; starts.annotation.isEmpty(); i++) {
+                        assertThat(System.nanoTime()).as("a delivery within 30 s").isLessThan(end);
+                        publish(client, "new" + i);
+                        long next = System.nanoTime() + Duration.ofMillis(500).toNanos();
+
+                        while (starts.annotation.isEmpty() && System.nanoTime() < next) {
+                            LockSupport.parkNanos(10_000_000L);
+                        }
+                    }
+
+                    Wait.until(() -> starts.property.contains("old"), "the old message");
+                    assertThat(starts.property.get(0)).isEqualTo("old");
+                    assertThat(starts.annotation).doesNotContain("old");
                 });
     }
 }

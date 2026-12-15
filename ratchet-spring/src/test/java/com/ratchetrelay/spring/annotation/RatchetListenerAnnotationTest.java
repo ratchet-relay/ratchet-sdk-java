@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.ratchetrelay.client.messaging.Delivery;
 import com.ratchetrelay.client.messaging.MessageId;
+import com.ratchetrelay.client.messaging.SubscribeOptions;
+import com.ratchetrelay.client.messaging.SubscribeStart;
 import com.ratchetrelay.spring.config.RatchetListenerConfigUtils;
 import com.ratchetrelay.spring.config.RatchetListenerContainerFactory;
 import com.ratchetrelay.spring.config.RatchetListenerEndpointRegistry;
@@ -54,7 +56,14 @@ class RatchetListenerAnnotationTest {
                 .getPropertySources()
                 .addFirst(
                         new MapPropertySource(
-                                "test", Map.of("app.topic", "orders", "app.size", "512KB")));
+                                "test",
+                                Map.of(
+                                        "app.topic",
+                                        "orders",
+                                        "app.size",
+                                        "512KB",
+                                        "app.start",
+                                        "earliest")));
         context.register(Infrastructure.class);
         context.register(classes);
         context.refresh();
@@ -270,6 +279,83 @@ class RatchetListenerAnnotationTest {
         container.start();
         subscription("orders", "later").push(1, "now");
         Wait.until(() -> SEEN.contains("now"), "call");
+    }
+
+    @Configuration
+    static class LatestFactory {
+        @Bean
+        RatchetListenerContainerFactory latestFactory() {
+            RatchetListenerContainerFactory factory = new RatchetListenerContainerFactory();
+            factory.setClient(FAKE.client());
+            factory.getContainerProperties()
+                    .setSubscribeOptions(
+                            SubscribeOptions.builder()
+                                    .batchMaxBytes(4096)
+                                    .start(SubscribeStart.LATEST)
+                                    .build());
+            return factory;
+        }
+    }
+
+    static class Starts {
+        @RatchetListener(topic = "orders", subscription = "plain")
+        void plain(String value) {}
+
+        @RatchetListener(topic = "orders", subscription = "latest", start = " latest ")
+        void latest(String value) {}
+
+        @RatchetListener(topic = "orders", subscription = "placeholder", start = "${app.start}")
+        void placeholder(String value) {}
+
+        @RatchetListener(
+                topic = "orders",
+                subscription = "kept",
+                containerFactory = "latestFactory",
+                batchMaxMessages = "10")
+        void kept(String value) {}
+
+        @RatchetListener(
+                topic = "orders",
+                subscription = "over",
+                containerFactory = "latestFactory",
+                start = "RESUME")
+        void over(String value) {}
+    }
+
+    static class BadStart {
+        @RatchetListener(topic = "orders", subscription = "x", start = "sideways")
+        void bad(String value) {}
+    }
+
+    private SubscribeOptions optionsOf(String id) {
+        return ((DefaultRatchetListenerContainer)
+                        context.getBean(RatchetListenerEndpointRegistry.class)
+                                .getListenerContainer(id)
+                                .orElseThrow())
+                .getContainerProperties()
+                .getSubscribeOptions();
+    }
+
+    @Test
+    void theStartIsReadFromTheAnnotationInAnyCaseAndWithPlaceholders() {
+        start(LatestFactory.class, Starts.class);
+        assertThat(optionsOf("orders/plain").start()).isEqualTo(SubscribeStart.RESUME);
+        assertThat(optionsOf("orders/latest").start()).isEqualTo(SubscribeStart.LATEST);
+        assertThat(optionsOf("orders/placeholder").start()).isEqualTo(SubscribeStart.EARLIEST);
+        context.close();
+        assertStartFails(BadStart.class, "start 'sideways' is not RESUME, EARLIEST or LATEST");
+    }
+
+    @Test
+    void anAnnotationKeepsTheFactoryOptionsItDoesNotSet() {
+        start(LatestFactory.class, Starts.class);
+        SubscribeOptions kept = optionsOf("orders/kept");
+        assertThat(kept.batchMaxMessages()).isEqualTo(10);
+        assertThat(kept.batchMaxBytes()).isEqualTo(4096);
+        assertThat(kept.start()).isEqualTo(SubscribeStart.LATEST);
+        SubscribeOptions over = optionsOf("orders/over");
+        assertThat(over.batchMaxBytes()).isEqualTo(4096);
+        assertThat(over.start()).isEqualTo(SubscribeStart.RESUME);
     }
 
     @Test

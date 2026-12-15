@@ -129,6 +129,10 @@ public class RatchetListenerContainerFactoryConfigurer {
             }
         }
 
+        if (consumer.getStart() != null) {
+            builder.start(consumer.getStart());
+        }
+
         return builder.build();
     }
 }

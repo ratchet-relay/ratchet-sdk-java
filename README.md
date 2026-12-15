@@ -1,5 +1,6 @@
 # Ratchet Java SDK
 
+[![CI](https://github.com/ratchet-relay/ratchet-sdk-java/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/ratchet-relay/ratchet-sdk-java/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush)
 [![Ratchet server compatibility](https://github.com/ratchet-relay/ratchet-sdk-java/actions/workflows/server-compatibility.yml/badge.svg)](https://github.com/ratchet-relay/ratchet-sdk-java/actions/workflows/server-compatibility.yml)
 
 The Java client for Ratchet Relay. It speaks the Ratchet wire protocol directly over TLS 1.3. It needs no

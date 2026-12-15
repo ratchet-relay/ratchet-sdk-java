@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.google.protobuf.Timestamp;
 import com.ratchetrelay.client.RatchetClient;
+import com.ratchetrelay.client.messaging.SubscribeStart;
 import com.ratchetrelay.spring.annotation.EnableRatchet;
 import com.ratchetrelay.spring.annotation.RatchetListener;
 import com.ratchetrelay.spring.annotation.RatchetListenerAnnotationBeanPostProcessor;
@@ -83,6 +84,7 @@ class RatchetListenerAutoConfigurationTest {
             assertThat(properties.getDeliveryConcurrency()).isEqualTo(1);
             assertThat(properties.getShutdownTimeout()).isEqualTo(Duration.ofSeconds(30));
             assertThat(properties.getListenerTaskExecutor()).isNull();
+            assertThat(properties.getSubscribeOptions().start()).isEqualTo(SubscribeStart.RESUME);
         });
     }
 
@@ -95,7 +97,8 @@ class RatchetListenerAutoConfigurationTest {
                         "ratchet.listener.shutdown-timeout=5s",
                         "ratchet.listener.delivery-concurrency=4",
                         "ratchet.consumer.batch-max-messages=100",
-                        "ratchet.consumer.batch-max-bytes=1MB")
+                        "ratchet.consumer.batch-max-bytes=1MB",
+                        "ratchet.consumer.start=latest")
                 .run(context -> {
                     RatchetListenerContainerFactory factory =
                             context.getBean(RatchetListenerContainerFactory.class);
@@ -106,6 +109,8 @@ class RatchetListenerAutoConfigurationTest {
                     assertThat(properties.getSubscribeOptions().batchMaxMessages()).isEqualTo(100);
                     assertThat(properties.getSubscribeOptions().batchMaxBytes())
                             .isEqualTo(1024 * 1024);
+                    assertThat(properties.getSubscribeOptions().start())
+                            .isEqualTo(SubscribeStart.LATEST);
                     DefaultRatchetListenerContainer container =
                             factory.createContainer("orders", "billing");
                     assertThat(container.isAutoStartup()).isFalse();
@@ -157,6 +162,8 @@ class RatchetListenerAutoConfigurationTest {
                                 .rootCause()
                                 .hasMessageContaining("deliveryConcurrency must be 1 or more"));
         runner.withPropertyValues("ratchet.consumer.batch-max-messages=5000")
+                .run(context -> assertThat(context).hasFailed());
+        runner.withPropertyValues("ratchet.consumer.start=sideways")
                 .run(context -> assertThat(context).hasFailed());
     }
 
