@@ -90,14 +90,11 @@ public final class Delivery {
 
     /**
      * Whether the message may have been delivered before: after a reconnect, a seek back, or a
-     * consumer that took over. A hint, not a guarantee, in both directions:
-     * <ul>
-     * <li>The server marks a whole batch by its first message, so a batch that starts with a message
-     * sent before marks every message in it.</li>
-     * <li>The server remembers what it sent per node. A repeat after the subscription moved to
-     * another node is not marked.</li>
-     * </ul>
-     * Handle messages idempotently, by {@link #messageId()} or {@link #sequence()}.
+     * consumer that took over. A hint, not a guarantee: the server remembers what it sent per node,
+     * so a repeat after the subscription moved to another node is not marked. The server marks each
+     * message of a batch on its own; a server older than ratchet-server {@code 9fe9e03} (2026-12-15)
+     * marks none, so there this is always {@code false}. Handle messages idempotently, by
+     * {@link #messageId()} or {@link #sequence()}.
      *
      * @return {@code true} when it may be a repeat
      */

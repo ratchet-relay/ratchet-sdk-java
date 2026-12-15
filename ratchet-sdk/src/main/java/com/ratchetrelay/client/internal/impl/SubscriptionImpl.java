@@ -805,7 +805,6 @@ final class SubscriptionImpl implements Subscription {
     }
 
     private List<Delivery> deliveries(BatchFrame f) {
-        boolean redelivered = (f.flags() & BatchFrame.REDELIVERED) != 0;
         List<Delivery> out = new ArrayList<>(f.entries().size());
 
         for (BatchFrame.Entry e : f.entries()) {
@@ -842,7 +841,7 @@ final class SubscriptionImpl implements Subscription {
                                     id,
                                     e.value(),
                                     e.schemaVersion(),
-                                    redelivered,
+                                    (e.flags() & BatchFrame.REDELIVERED) != 0,
                                     (e.flags() & BatchFrame.TXN_FIRST) != 0,
                                     (e.flags() & BatchFrame.TXN_LAST) != 0));
         }
