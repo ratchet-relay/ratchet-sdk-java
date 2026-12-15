@@ -13,11 +13,14 @@ public enum ErrorCode {
     DENIED,
     /** The topic name or id is taken. */
     TOPIC_EXISTS,
-    /** No leader is known. Retryable. */
+    /** No leader is known: the node did not take the request. Retryable, after a wait. */
     NO_LEADER,
     /** The node is at its connection limit. */
     TOO_MANY_CONNECTIONS,
-    /** The node cannot take the request now. Retryable. */
+    /**
+     * The node did not take the request: it was never logged, or a new leader cut its log entry.
+     * Retryable: sending the same request again is always safe.
+     */
     BUSY,
     /** The node failed: the outcome may be unknown. */
     INTERNAL,
@@ -100,5 +103,10 @@ public enum ErrorCode {
      * The node saved its member list and restarts as a member: it answers this between its founding
      * commit and the restart. Retryable.
      */
-    FOUNDED
+    FOUNDED,
+    /**
+     * The node is stopping and did not take the request. Retryable on another node: the client
+     * sends its next request, and a subscription subscribes again, through another node.
+     */
+    STOPPING
 }

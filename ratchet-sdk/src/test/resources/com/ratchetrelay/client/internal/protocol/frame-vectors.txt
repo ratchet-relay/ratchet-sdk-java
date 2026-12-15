@@ -228,7 +228,7 @@ header corrupt 012c00010000000008000000d4c3b2a1
 header corrupt 012c00000100000008000000d4c3b2a1
 header corrupt 011100000000008024000000d4c3b2a1
 header corrupt 010000000000000000000000d4c3b2a1
-header corrupt 010b00000000000000000000d4c3b2a1
+header corrupt 010d00000000000000000000d4c3b2a1
 header corrupt 010f00000000000000000000d4c3b2a1
 header corrupt 014d00000000000000000000d4c3b2a1
 header corrupt 01ff00000000000000000000d4c3b2a1
@@ -245,6 +245,8 @@ frametype EXT_LOADED 7
 frametype NODE_HEALTH 8
 frametype READ_INDEX 9
 frametype READ_INDEX_OK 10
+frametype MEMBERS_ASK 11
+frametype MEMBERS 12
 frametype CLIENT_HELLO 16
 frametype SERVER_HELLO 17
 frametype ERROR 18
@@ -347,3 +349,4 @@ errorcode GROUP_EXISTS 39
 errorcode NOT_VOTER 40
 errorcode NO_CANDIDATE 41
 errorcode FOUNDED 42
+errorcode STOPPING 43

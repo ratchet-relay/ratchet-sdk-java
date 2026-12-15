@@ -13,7 +13,7 @@ trap 'rm -rf "$tmp"' EXIT
 
 cc -std=c11 -Wall -Wextra -Werror -I"$server/include" -o "$tmp/frame_vectors" "$here/frame_vectors.c" \
 	"$server/build/src/net/librr_net.a" "$server/build/src/format/librr_format.a" \
-	"$server/build/src/core/librr_core.a"
+	"$server/build/src/core/librr_core.a" "$server/build/src/platform/librr_platform.a"
 mkdir -p "$(dirname "$out")"
 "$tmp/frame_vectors" > "$out"
 # The two enums of protocol.h: "frametype NAME NUMBER" and "errorcode NAME NUMBER".
