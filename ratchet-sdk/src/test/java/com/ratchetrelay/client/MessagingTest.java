@@ -51,7 +51,7 @@ import org.junit.jupiter.api.Timeout;
 class MessagingTest {
 
     private static final ServerHello HELLO =
-            new ServerHello(1, 0, 9L, 1048576L, 8454144L, 0xFFFFFFFFL, 1000L, 30000L);
+            new ServerHello(1, 0, 9L, 1048576L, 8454144L, 0xFFFFFFFFL, 1000L, 30000L, 16L);
     private static final byte[] TXN_ID = {2, 0, 0, (byte) 0x80, 8, 7, 6, 5, 4, 3, 2, 1};
 
     private static TlsConfig tls() {

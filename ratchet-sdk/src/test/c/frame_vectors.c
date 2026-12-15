@@ -200,6 +200,7 @@ int main(void)
 	    .txn_max_bytes = 0xFFFFFFFFu,
 	    .txn_max_messages = 10000u,
 	    .txn_timeout_ms = 30000u,
+	    .max_in_flight = 256u,
 	};
 	rr_net_server_hello_encode(&sh, body);
 	frame("server_hello", RR_NET_FRAME_SERVER_HELLO, body, RR_NET_SERVER_HELLO_BYTES);

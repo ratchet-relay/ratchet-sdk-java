@@ -57,6 +57,7 @@ class FrameCodecTest {
         assertEquals(0xFFFFFFFFL, sh.transactionMaxBytes());
         assertEquals(10000L, sh.transactionMaxMessages());
         assertEquals(30000L, sh.transactionTimeoutMillis());
+        assertEquals(256L, sh.maxInFlight());
         assertArrayEquals(frame, FrameCodec.encode(FrameType.SERVER_HELLO, sh.encode()));
     }
 
@@ -208,7 +209,8 @@ class FrameCodecTest {
 
     @Test
     void bodyDecodersRefuseWrongLengthsAndReservedBytes() {
-        assertThrows(ConnectionException.class, () -> ServerHello.decode(new byte[35]));
+        assertThrows(ConnectionException.class, () -> ServerHello.decode(new byte[36]));
+        assertThrows(ConnectionException.class, () -> ServerHello.decode(new byte[41]));
         byte[] sh = new byte[Protocol.SERVER_HELLO_BYTES];
         sh[3] = 1;
         assertThrows(ConnectionException.class, () -> ServerHello.decode(sh));

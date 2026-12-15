@@ -48,7 +48,7 @@ import org.junit.jupiter.api.Timeout;
 class FounderTest {
 
     private static final ServerHello HELLO =
-            new ServerHello(1, 0, 9L, 1048576L, 8454144L, 0xFFFFFFFFL, 1000L, 30000L);
+            new ServerHello(1, 0, 9L, 1048576L, 8454144L, 0xFFFFFFFFL, 1000L, 30000L, 16L);
     private static final Duration WAIT = Duration.ofSeconds(10);
 
     private static FakeServer node(FakeServer.Script first, FakeServer.Script... more)
