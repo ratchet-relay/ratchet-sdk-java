@@ -15,7 +15,7 @@ import com.ratchetrelay.client.internal.protocol.SubscribeFrame;
 import com.ratchetrelay.client.internal.protocol.WireErrorCodes;
 import com.ratchetrelay.client.internal.routing.Router;
 import com.ratchetrelay.client.messaging.Batch;
-import com.ratchetrelay.client.messaging.Delivery;
+import com.ratchetrelay.client.messaging.IncomingMessage;
 import com.ratchetrelay.client.messaging.MessageId;
 import com.ratchetrelay.client.messaging.SeekPosition;
 import com.ratchetrelay.client.messaging.SubscribeOptions;
@@ -737,7 +737,7 @@ final class SubscriptionImpl implements Subscription {
 
     private void onBatch(Listener l, byte[] body) {
         BatchFrame f;
-        List<Delivery> deliveries;
+        List<IncomingMessage> deliveries;
 
         try {
             f = BatchFrame.decode(body);
@@ -804,8 +804,8 @@ final class SubscriptionImpl implements Subscription {
         }
     }
 
-    private List<Delivery> deliveries(BatchFrame f) {
-        List<Delivery> out = new ArrayList<>(f.entries().size());
+    private List<IncomingMessage> deliveries(BatchFrame f) {
+        List<IncomingMessage> out = new ArrayList<>(f.entries().size());
 
         for (BatchFrame.Entry e : f.entries()) {
             MessageId id;

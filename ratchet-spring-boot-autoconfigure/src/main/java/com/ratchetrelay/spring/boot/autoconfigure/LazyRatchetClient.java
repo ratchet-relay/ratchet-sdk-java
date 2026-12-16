@@ -6,7 +6,7 @@ import com.ratchetrelay.client.admin.Admin;
 import com.ratchetrelay.client.cluster.Cluster;
 import com.ratchetrelay.client.exception.ConnectionException;
 import com.ratchetrelay.client.exception.RatchetException;
-import com.ratchetrelay.client.messaging.Message;
+import com.ratchetrelay.client.messaging.OutgoingMessage;
 import com.ratchetrelay.client.messaging.Session;
 import com.ratchetrelay.client.messaging.SubscribeOptions;
 import com.ratchetrelay.client.messaging.Subscription;
@@ -131,7 +131,7 @@ final class LazyRatchetClient implements RatchetClient {
     }
 
     @Override
-    public void send(String topic, Message message) {
+    public void send(String topic, OutgoingMessage message) {
         client().send(topic, message);
     }
 

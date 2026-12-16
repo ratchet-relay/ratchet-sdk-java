@@ -23,7 +23,7 @@ import java.util.Optional;
  * try (Subscription sub = client.subscribe("orders", "billing")) {
  *     while (running) {
  *         Batch batch = sub.take();
- *         for (Delivery d : batch.deliveries()) {
+ *         for (IncomingMessage d : batch.messages()) {
  *             handle(d.value());
  *         }
  *         batch.ack();

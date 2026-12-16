@@ -1,7 +1,7 @@
 package com.ratchetrelay.spring.core;
 
-import com.ratchetrelay.client.messaging.Message;
 import com.ratchetrelay.client.messaging.MessageId;
+import com.ratchetrelay.client.messaging.OutgoingMessage;
 import com.ratchetrelay.client.messaging.PublishResult;
 import com.ratchetrelay.client.messaging.Session;
 import com.ratchetrelay.spring.support.MessagingRatchetMessageConverter;
@@ -150,7 +150,8 @@ public class RatchetTemplate implements RatchetOperations {
     }
 
     private void doSend(String topic, MessageId messageId, Object value) {
-        Message message = Message.of(messageId, messageConverter.toValue(topic, value));
+        OutgoingMessage message =
+                OutgoingMessage.of(messageId, messageConverter.toValue(topic, value));
         Session session = transactionSession();
 
         if (session == null) {
@@ -162,7 +163,7 @@ public class RatchetTemplate implements RatchetOperations {
 
         if (result == PublishResult.DUPLICATE) {
             LOG.debug(() ->
-                    "Message id "
+                    "OutgoingMessage id "
                             + messageId
                             + " to "
                             + topic

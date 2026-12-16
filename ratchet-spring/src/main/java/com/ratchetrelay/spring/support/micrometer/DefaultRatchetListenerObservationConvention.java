@@ -1,6 +1,6 @@
 package com.ratchetrelay.spring.support.micrometer;
 
-import com.ratchetrelay.client.messaging.Delivery;
+import com.ratchetrelay.client.messaging.IncomingMessage;
 import com.ratchetrelay.spring.support.micrometer.RatchetListenerObservation.ListenerHighCardinalityTags;
 import com.ratchetrelay.spring.support.micrometer.RatchetListenerObservation.ListenerLowCardinalityTags;
 import io.micrometer.common.KeyValues;
@@ -34,7 +34,7 @@ public class DefaultRatchetListenerObservationConvention
 
     @Override
     public KeyValues getHighCardinalityKeyValues(RatchetReceiverContext context) {
-        Delivery delivery = context.getDelivery();
+        IncomingMessage delivery = context.getDelivery();
         return KeyValues.of(
                 ListenerHighCardinalityTags.MESSAGE_ID.withValue(delivery.messageId().toString()),
                 ListenerHighCardinalityTags.SEQUENCE.withValue(

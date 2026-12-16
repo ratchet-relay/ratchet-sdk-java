@@ -8,12 +8,12 @@ import java.util.Objects;
  * The array is kept as given, not copied: do not change it until the publish returns. Headers come
  * later.
  */
-public final class Message {
+public final class OutgoingMessage {
 
     private final MessageId id;
     private final byte[] value;
 
-    private Message(MessageId id, byte[] value) {
+    private OutgoingMessage(MessageId id, byte[] value) {
         this.id = id;
         this.value = value;
     }
@@ -25,8 +25,8 @@ public final class Message {
      * @param value the value, possibly empty; kept, not copied
      * @return the message
      */
-    public static Message of(MessageId id, byte[] value) {
-        return new Message(
+    public static OutgoingMessage of(MessageId id, byte[] value) {
+        return new OutgoingMessage(
                 Objects.requireNonNull(id, "id"), Objects.requireNonNull(value, "value"));
     }
 
@@ -55,11 +55,11 @@ public final class Message {
             return true;
         }
 
-        if (!(o instanceof Message)) {
+        if (!(o instanceof OutgoingMessage)) {
             return false;
         }
 
-        Message other = (Message) o;
+        OutgoingMessage other = (OutgoingMessage) o;
         return id.equals(other.id) && Arrays.equals(value, other.value);
     }
 
@@ -71,6 +71,6 @@ public final class Message {
     /** The id and the size of the value; never the value itself. */
     @Override
     public String toString() {
-        return "Message{id=" + id + ", value=" + value.length + " bytes}";
+        return "OutgoingMessage{id=" + id + ", value=" + value.length + " bytes}";
     }
 }

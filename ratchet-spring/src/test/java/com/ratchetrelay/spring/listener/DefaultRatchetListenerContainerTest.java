@@ -7,7 +7,7 @@ import com.ratchetrelay.client.exception.ConnectionException;
 import com.ratchetrelay.client.exception.ErrorCode;
 import com.ratchetrelay.client.exception.ServerException;
 import com.ratchetrelay.client.exception.SubscriptionEndedException;
-import com.ratchetrelay.client.messaging.Delivery;
+import com.ratchetrelay.client.messaging.IncomingMessage;
 import com.ratchetrelay.spring.config.RatchetListenerContainerFactory;
 import com.ratchetrelay.spring.core.FakeClient;
 import com.ratchetrelay.spring.core.FakeSubscription;
@@ -58,7 +58,7 @@ class DefaultRatchetListenerContainerTest {
         return (FakeSubscription) fake.subscriptions.get(fake.subscriptions.size() - 1);
     }
 
-    private static String text(Delivery d) {
+    private static String text(IncomingMessage d) {
         return new String(d.value(), StandardCharsets.UTF_8);
     }
 

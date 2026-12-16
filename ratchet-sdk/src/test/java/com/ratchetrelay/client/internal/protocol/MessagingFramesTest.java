@@ -5,8 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.ratchetrelay.client.exception.ConnectionException;
-import com.ratchetrelay.client.messaging.Message;
 import com.ratchetrelay.client.messaging.MessageId;
+import com.ratchetrelay.client.messaging.OutgoingMessage;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Collections;
@@ -59,10 +59,10 @@ class MessagingFramesTest {
 
     @Test
     void publishInTransaction() {
-        List<Message> messages =
+        List<OutgoingMessage> messages =
                 Arrays.asList(
-                        Message.of(id(1), "abc".getBytes(StandardCharsets.US_ASCII)),
-                        Message.of(id(0xF0), new byte[0]));
+                        OutgoingMessage.of(id(1), "abc".getBytes(StandardCharsets.US_ASCII)),
+                        OutgoingMessage.of(id(0xF0), new byte[0]));
         byte[] b =
                 PublishFrame.encode(
                         18,
@@ -95,7 +95,8 @@ class MessagingFramesTest {
                         PublishFrame.MODE_ALONE,
                         PublishFrame.ACK_NONE,
                         "t",
-                        Collections.singletonList(Message.of(id(1), new byte[] {0, (byte) 0xFF}))));
+                        Collections.singletonList(
+                                OutgoingMessage.of(id(1), new byte[] {0, (byte) 0xFF}))));
     }
 
     @Test
@@ -108,7 +109,7 @@ class MessagingFramesTest {
                                 PublishFrame.MODE_IN_TXN,
                                 PublishFrame.ACK_COMMIT,
                                 "t",
-                                Collections.<Message>emptyList()));
+                                Collections.<OutgoingMessage>emptyList()));
         assertThrows(
                 IllegalArgumentException.class,
                 () ->
@@ -117,7 +118,7 @@ class MessagingFramesTest {
                                 PublishFrame.MODE_IN_TXN,
                                 PublishFrame.ACK_COMMIT,
                                 "t",
-                                Collections.nCopies(513, Message.of(id(1), new byte[0]))));
+                                Collections.nCopies(513, OutgoingMessage.of(id(1), new byte[0]))));
     }
 
     @Test

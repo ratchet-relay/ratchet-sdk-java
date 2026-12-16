@@ -3,8 +3,8 @@ package com.ratchetrelay.spring.core;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.ratchetrelay.client.messaging.Message;
 import com.ratchetrelay.client.messaging.MessageId;
+import com.ratchetrelay.client.messaging.OutgoingMessage;
 import com.ratchetrelay.client.messaging.Session;
 import org.junit.jupiter.api.Test;
 
@@ -30,7 +30,7 @@ class DefaultRatchetSessionFactoryTest {
     void closingRollsBackAnOpenTransaction() {
         Session session = factory.createSession();
         session.begin();
-        session.publish("orders", Message.of(MessageId.random(), new byte[0]));
+        session.publish("orders", OutgoingMessage.of(MessageId.random(), new byte[0]));
         session.close();
         assertThat(fake.calls).endsWith("rollback");
         Session again = factory.createSession();

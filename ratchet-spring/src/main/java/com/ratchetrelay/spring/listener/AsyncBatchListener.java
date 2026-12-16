@@ -1,6 +1,6 @@
 package com.ratchetrelay.spring.listener;
 
-import com.ratchetrelay.client.messaging.Delivery;
+import com.ratchetrelay.client.messaging.IncomingMessage;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -30,5 +30,5 @@ public interface AsyncBatchListener {
      * @param acknowledgment acks the batch; {@code null} unless the ack mode is {@link AckMode#MANUAL}
      * @return completes when the batch is handled; {@code null} counts as handled
      */
-    CompletableFuture<?> onBatch(List<Delivery> deliveries, Acknowledgment acknowledgment);
+    CompletableFuture<?> onBatch(List<IncomingMessage> deliveries, Acknowledgment acknowledgment);
 }

@@ -11,8 +11,8 @@ import com.ratchetrelay.client.admin.TopicOptions;
 import com.ratchetrelay.client.exception.ErrorCode;
 import com.ratchetrelay.client.exception.ServerException;
 import com.ratchetrelay.client.exception.TransactionLostException;
-import com.ratchetrelay.client.messaging.Message;
 import com.ratchetrelay.client.messaging.MessageId;
+import com.ratchetrelay.client.messaging.OutgoingMessage;
 import com.ratchetrelay.client.messaging.PublishResult;
 import com.ratchetrelay.client.messaging.Session;
 import com.ratchetrelay.client.messaging.TransactionId;
@@ -85,8 +85,8 @@ class MessagingIT {
         return client.admin().topics().get(topic).get().messageCount();
     }
 
-    private static Message message(String text) {
-        return Message.of(MessageId.fromParts(text), text.getBytes(StandardCharsets.UTF_8));
+    private static OutgoingMessage message(String text) {
+        return OutgoingMessage.of(MessageId.fromParts(text), text.getBytes(StandardCharsets.UTF_8));
     }
 
     /** Waits for a count that a publish with no reply will reach. */
@@ -292,8 +292,8 @@ class MessagingIT {
     @Test
     void manyMessagesAndTwoSessionsAtOnce() {
         String t = topic("many");
-        List<Message> first = new ArrayList<>();
-        List<Message> second = new ArrayList<>();
+        List<OutgoingMessage> first = new ArrayList<>();
+        List<OutgoingMessage> second = new ArrayList<>();
 
         for (int i = 0; i < 600; i++) {
             first.add(message("many-a-" + i));

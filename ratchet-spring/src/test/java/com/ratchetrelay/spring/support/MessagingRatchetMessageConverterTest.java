@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.google.protobuf.Timestamp;
 import com.ratchetrelay.client.internal.impl.TestValues;
-import com.ratchetrelay.client.messaging.Delivery;
+import com.ratchetrelay.client.messaging.IncomingMessage;
 import com.ratchetrelay.client.messaging.MessageId;
 import com.ratchetrelay.spring.core.FakeSubscription;
 import com.ratchetrelay.spring.listener.Acknowledgment;
@@ -24,7 +24,7 @@ class MessagingRatchetMessageConverterTest {
 
     private final MessagingRatchetMessageConverter converter =
             new MessagingRatchetMessageConverter();
-    private final Delivery delivery = FakeSubscription.delivery(42, "{\"a\":1}");
+    private final IncomingMessage delivery = FakeSubscription.delivery(42, "{\"a\":1}");
 
     public static class Value {
         public int a;
@@ -76,7 +76,7 @@ class MessagingRatchetMessageConverterTest {
 
     @Test
     void aValueThatCannotBeReadThrowsAConversionException() {
-        Delivery bad = FakeSubscription.delivery(1, "not json");
+        IncomingMessage bad = FakeSubscription.delivery(1, "not json");
         assertThatThrownBy(() -> converter.toMessage(bad, "t", "s", null, Value.class))
                 .isInstanceOf(MessageConversionException.class);
         converter.setMessagingConverter(new StringMessageConverter());
@@ -99,7 +99,7 @@ class MessagingRatchetMessageConverterTest {
                 .isEqualTo("{\"n\":1}");
     }
 
-    private static Delivery protobuf(byte[] value, long schemaVersion) {
+    private static IncomingMessage protobuf(byte[] value, long schemaVersion) {
         return TestValues.delivery(
                 7,
                 Instant.ofEpochSecond(1_700_000_000L),
@@ -138,7 +138,7 @@ class MessagingRatchetMessageConverterTest {
     @Test
     void aProtobufValueIsNotReadAsTextOrJson() {
         // {"a":1} is valid JSON and text, but the schema version says it is Protobuf.
-        Delivery marked = protobuf("{\"a\":1}".getBytes(StandardCharsets.UTF_8), 3);
+        IncomingMessage marked = protobuf("{\"a\":1}".getBytes(StandardCharsets.UTF_8), 3);
 
         for (Class<?> type : List.of(String.class, Value.class, Map.class)) {
             assertThatThrownBy(() -> converter.toMessage(marked, "t", "s", null, type))

@@ -1,6 +1,6 @@
 package com.ratchetrelay.spring.listener;
 
-import com.ratchetrelay.client.messaging.Delivery;
+import com.ratchetrelay.client.messaging.IncomingMessage;
 import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
 
@@ -30,5 +30,5 @@ public interface AsyncDeliveryListener {
      * @param delivery the delivery
      * @return completes when the delivery is handled; {@code null} counts as handled
      */
-    CompletableFuture<?> onDelivery(Delivery delivery);
+    CompletableFuture<?> onDelivery(IncomingMessage delivery);
 }

@@ -4,7 +4,7 @@ import java.util.List;
 
 /**
  * Publishes messages in transactions, like a JDBC connection: {@link #begin()}, then
- * {@link #publish(String, Message)}, then {@link #commit()}, {@link #rollback()} or
+ * {@link #publish(String, OutgoingMessage)}, then {@link #commit()}, {@link #rollback()} or
  * {@link #prepare()}. Made by {@link com.ratchetrelay.client.RatchetClient#openSession()}. Use it
  * from one thread at a time. It has its own connection, opened at the first publish of a
  * transaction, because the server keeps one open transaction per connection; close it when done.
@@ -26,7 +26,7 @@ import java.util.List;
  * <pre>{@code
  * try (Session session = client.openSession()) {
  *     session.begin();
- *     session.publish("orders", Message.of(MessageId.fromParts("order", orderNo, "created"), bytes));
+ *     session.publish("orders", OutgoingMessage.of(MessageId.fromParts("order", orderNo, "created"), bytes));
  *     session.commit();
  * }
  * }</pre>
@@ -55,7 +55,7 @@ public interface Session extends AutoCloseable {
      * @throws com.ratchetrelay.client.exception.ServerException          when the server refused; the
      *                                                                    transaction ends
      */
-    PublishResult publish(String topic, Message message);
+    PublishResult publish(String topic, OutgoingMessage message);
 
     /**
      * Publishes messages in the open transaction, in requests of at most 512 messages.
@@ -63,9 +63,9 @@ public interface Session extends AutoCloseable {
      * @param topic    the topic
      * @param messages the messages, in order
      * @return one result per message, in the same order
-     * @see #publish(String, Message)
+     * @see #publish(String, OutgoingMessage)
      */
-    List<PublishResult> publish(String topic, List<Message> messages);
+    List<PublishResult> publish(String topic, List<OutgoingMessage> messages);
 
     /**
      * Commits the open transaction and waits until it is stored. A transaction with no publish

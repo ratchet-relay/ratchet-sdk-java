@@ -27,8 +27,8 @@ import com.ratchetrelay.client.extension.protobuf.ProtobufSchema;
 import com.ratchetrelay.client.extension.protobuf.ProtobufSchemas;
 import com.ratchetrelay.client.extension.protobuf.SchemaState;
 import com.ratchetrelay.client.extension.protobuf.SchemaVersion;
-import com.ratchetrelay.client.messaging.Message;
 import com.ratchetrelay.client.messaging.MessageId;
+import com.ratchetrelay.client.messaging.OutgoingMessage;
 import com.ratchetrelay.client.messaging.Session;
 import com.ratchetrelay.e2e.RequiresRrd;
 import com.ratchetrelay.test.LocalRrd;
@@ -119,7 +119,7 @@ class ExtensionIT {
     private static void publish(String topic, byte[] value) {
         try (Session s = client.openSession()) {
             s.begin();
-            s.publish(topic, Message.of(MessageId.random(), value));
+            s.publish(topic, OutgoingMessage.of(MessageId.random(), value));
             s.commit();
         }
     }

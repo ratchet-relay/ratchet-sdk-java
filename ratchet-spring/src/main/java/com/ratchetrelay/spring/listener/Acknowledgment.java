@@ -17,7 +17,7 @@ public interface Acknowledgment {
      * them in the subscription: the rest of the batch stays unacked. Sends without waiting, and is
      * not sent for a batch taken before the subscription reconnected, as {@link #acknowledge()}.
      *
-     * @param sequence the {@link com.ratchetrelay.client.messaging.Delivery#sequence()} of a message
+     * @param sequence the {@link com.ratchetrelay.client.messaging.IncomingMessage#sequence()} of a message
      *     in the batch
      * @throws IllegalArgumentException when {@code sequence} is before the first message of the
      *     batch or after its last

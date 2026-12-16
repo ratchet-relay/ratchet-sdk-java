@@ -1,6 +1,6 @@
 package com.ratchetrelay.spring.listener;
 
-import com.ratchetrelay.client.messaging.Delivery;
+import com.ratchetrelay.client.messaging.IncomingMessage;
 import java.util.List;
 import java.util.Objects;
 
@@ -11,14 +11,14 @@ import java.util.Objects;
 public final class ListenerFailure {
 
     private final Exception exception;
-    private final List<Delivery> deliveries;
+    private final List<IncomingMessage> deliveries;
     private final int attempts;
     private final boolean batch;
     private final RatchetListenerContainer container;
 
     ListenerFailure(
             Exception exception,
-            List<Delivery> deliveries,
+            List<IncomingMessage> deliveries,
             int attempts,
             boolean batch,
             RatchetListenerContainer container) {
@@ -43,7 +43,7 @@ public final class ListenerFailure {
      *
      * @return the deliveries, unmodifiable
      */
-    public List<Delivery> deliveries() {
+    public List<IncomingMessage> deliveries() {
         return deliveries;
     }
 

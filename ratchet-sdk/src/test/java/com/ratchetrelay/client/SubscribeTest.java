@@ -26,7 +26,7 @@ import com.ratchetrelay.client.internal.protocol.ServerHello;
 import com.ratchetrelay.client.internal.protocol.SubscribeFrame;
 import com.ratchetrelay.client.internal.protocol.WireErrorCodes;
 import com.ratchetrelay.client.messaging.Batch;
-import com.ratchetrelay.client.messaging.Delivery;
+import com.ratchetrelay.client.messaging.IncomingMessage;
 import com.ratchetrelay.client.messaging.MessageId;
 import com.ratchetrelay.client.messaging.SeekPosition;
 import com.ratchetrelay.client.messaging.SubscribeOptions;
@@ -200,7 +200,7 @@ class SubscribeTest {
     private static List<Long> sequences(Batch b) {
         List<Long> out = new ArrayList<>();
 
-        for (Delivery d : b.deliveries()) {
+        for (IncomingMessage d : b.messages()) {
             out.add(d.sequence());
         }
 
@@ -268,7 +268,7 @@ class SubscribeTest {
             assertEquals("billing", sub.name());
             Batch b = sub.take();
             assertEquals(Arrays.asList(1L, 2L), sequences(b));
-            Delivery d = b.deliveries().get(0);
+            IncomingMessage d = b.messages().get(0);
             assertEquals(MessageId.fromParts("m", "1"), d.messageId());
             assertArrayEquals("1".getBytes(StandardCharsets.UTF_8), d.value());
             assertEquals(Instant.ofEpochSecond(1733400000L, 1000L), d.commitTime());
@@ -314,7 +314,7 @@ class SubscribeTest {
                                 });
                 RatchetClient client = client(server).build();
                 Subscription sub = client.subscribe("orders", "billing")) {
-            List<Delivery> ds = sub.take().deliveries();
+            List<IncomingMessage> ds = sub.take().messages();
             assertTrue(ds.get(0).isTransactionStart());
             assertFalse(ds.get(0).isTransactionEnd());
             assertEquals(3, ds.get(0).schemaVersion());
@@ -367,10 +367,10 @@ class SubscribeTest {
                                 });
                 RatchetClient client = client(server).build();
                 Subscription sub = client.subscribe("orders", "billing")) {
-            List<Delivery> ds = sub.take().deliveries();
+            List<IncomingMessage> ds = sub.take().messages();
             assertFalse(ds.get(0).isRedelivered(), "the head flag is not the message's");
             assertFalse(ds.get(1).isRedelivered(), "the head flag is not the message's");
-            ds = sub.take().deliveries();
+            ds = sub.take().messages();
             assertFalse(ds.get(0).isRedelivered());
             assertTrue(ds.get(1).isRedelivered(), "the second entry's own flag");
             sub.close();
@@ -634,7 +634,7 @@ class SubscribeTest {
             assertTrue(synced.await(5, TimeUnit.SECONDS));
             Batch first = sub.take();
             assertEquals(Arrays.asList(1L, 2L), sequences(first));
-            assertTrue(first.deliveries().get(0).isRedelivered(), "the batch of the restart");
+            assertTrue(first.messages().get(0).isRedelivered(), "the batch of the restart");
             assertEquals(Arrays.asList(3L, 4L), sequences(sub.take()));
             noBatch(sub);
             sub.close();
@@ -736,7 +736,7 @@ class SubscribeTest {
                 Subscription sub = client.subscribe("orders", "billing")) {
             Batch b = sub.take();
             assertEquals(Arrays.asList(1L), sequences(b));
-            assertTrue(b.deliveries().get(0).isRedelivered());
+            assertTrue(b.messages().get(0).isRedelivered());
             b.ack();
             sub.close();
             client.close();
@@ -956,7 +956,7 @@ class SubscribeTest {
             taken.countDown();
             Batch again = sub.take();
             assertEquals(Arrays.asList(1L, 2L), sequences(again));
-            assertTrue(again.deliveries().get(0).isRedelivered());
+            assertTrue(again.messages().get(0).isRedelivered());
             old.ack();
             again.ack();
             sub.close();

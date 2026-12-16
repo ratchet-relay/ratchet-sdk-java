@@ -3,7 +3,7 @@ package com.ratchetrelay.spring.listener;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.ratchetrelay.client.messaging.Delivery;
+import com.ratchetrelay.client.messaging.IncomingMessage;
 import com.ratchetrelay.spring.core.FakeClient;
 import com.ratchetrelay.spring.core.FakeSubscription;
 import com.ratchetrelay.spring.core.RecordingObservations;
@@ -49,7 +49,7 @@ class AsyncListenerContainerTest {
         return (FakeSubscription) fake.subscriptions.get(fake.subscriptions.size() - 1);
     }
 
-    private static String text(Delivery d) {
+    private static String text(IncomingMessage d) {
         return new String(d.value(), StandardCharsets.UTF_8);
     }
 
@@ -332,11 +332,11 @@ class AsyncListenerContainerTest {
 
     private static final class Both implements DeliveryListener, AsyncBatchListener {
         @Override
-        public void onDelivery(Delivery delivery) {}
+        public void onDelivery(IncomingMessage delivery) {}
 
         @Override
         public CompletableFuture<?> onBatch(
-                List<Delivery> deliveries, Acknowledgment acknowledgment) {
+                List<IncomingMessage> deliveries, Acknowledgment acknowledgment) {
             return null;
         }
     }

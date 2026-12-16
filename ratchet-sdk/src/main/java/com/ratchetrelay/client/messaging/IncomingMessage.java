@@ -8,10 +8,10 @@ import java.util.Objects;
 /**
  * One message delivered to a subscription, in a {@link Batch}.
  */
-public final class Delivery {
+public final class IncomingMessage {
 
     static {
-        Values.registerDelivery(Delivery::new);
+        Values.registerDelivery(IncomingMessage::new);
     }
 
     private final long sequence;
@@ -23,7 +23,7 @@ public final class Delivery {
     private final boolean transactionStart;
     private final boolean transactionEnd;
 
-    private Delivery(
+    private IncomingMessage(
             long sequence,
             Instant commitTime,
             MessageId messageId,
@@ -128,11 +128,11 @@ public final class Delivery {
             return true;
         }
 
-        if (!(o instanceof Delivery)) {
+        if (!(o instanceof IncomingMessage)) {
             return false;
         }
 
-        Delivery other = (Delivery) o;
+        IncomingMessage other = (IncomingMessage) o;
         return sequence == other.sequence
                 && schemaVersion == other.schemaVersion
                 && redelivered == other.redelivered
@@ -159,7 +159,7 @@ public final class Delivery {
 
     @Override
     public String toString() {
-        return "Delivery{sequence="
+        return "IncomingMessage{sequence="
                 + sequence
                 + ", commitTime="
                 + commitTime

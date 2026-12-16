@@ -1,6 +1,6 @@
 package com.ratchetrelay.spring.listener;
 
-import com.ratchetrelay.client.messaging.Delivery;
+import com.ratchetrelay.client.messaging.IncomingMessage;
 
 /**
  * A listener called once per delivery, for a container made in code. Give it to
@@ -14,5 +14,5 @@ public interface DeliveryListener {
      *
      * @param delivery the delivery
      */
-    void onDelivery(Delivery delivery);
+    void onDelivery(IncomingMessage delivery);
 }

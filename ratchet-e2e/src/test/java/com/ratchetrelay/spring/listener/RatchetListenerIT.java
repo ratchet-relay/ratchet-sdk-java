@@ -7,9 +7,9 @@ import com.ratchetrelay.client.admin.AclAction;
 import com.ratchetrelay.client.admin.AclChange;
 import com.ratchetrelay.client.admin.TopicOptions;
 import com.ratchetrelay.client.messaging.Batch;
-import com.ratchetrelay.client.messaging.Delivery;
-import com.ratchetrelay.client.messaging.Message;
+import com.ratchetrelay.client.messaging.IncomingMessage;
 import com.ratchetrelay.client.messaging.MessageId;
+import com.ratchetrelay.client.messaging.OutgoingMessage;
 import com.ratchetrelay.client.messaging.Session;
 import com.ratchetrelay.client.messaging.Subscription;
 import com.ratchetrelay.e2e.RequiresRrd;
@@ -97,7 +97,7 @@ class RatchetListenerIT {
             for (String value : values) {
                 session.publish(
                         topic,
-                        Message.of(
+                        OutgoingMessage.of(
                                 MessageId.fromParts(topic, value),
                                 value.getBytes(StandardCharsets.UTF_8)));
             }
@@ -295,7 +295,7 @@ class RatchetListenerIT {
             Wait.until(() -> SEEN.contains("good2"), "the batch handled");
             Optional<Batch> batch = dlt.poll(Duration.ofSeconds(30));
             assertThat(batch).isPresent();
-            Delivery dead = batch.get().deliveries().get(0);
+            IncomingMessage dead = batch.get().messages().get(0);
             assertThat(new String(dead.value(), StandardCharsets.UTF_8)).isEqualTo("bad1");
             assertThat(dead.messageId()).isEqualTo(MessageId.fromParts("it-dead", "bad1"));
             assertThat(

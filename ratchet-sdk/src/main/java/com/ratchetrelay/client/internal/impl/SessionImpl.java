@@ -17,7 +17,7 @@ import com.ratchetrelay.client.internal.protocol.PublishFrame;
 import com.ratchetrelay.client.internal.protocol.TxnFrames;
 import com.ratchetrelay.client.internal.protocol.WireErrorCodes;
 import com.ratchetrelay.client.internal.routing.Router;
-import com.ratchetrelay.client.messaging.Message;
+import com.ratchetrelay.client.messaging.OutgoingMessage;
 import com.ratchetrelay.client.messaging.PublishResult;
 import com.ratchetrelay.client.messaging.Session;
 import com.ratchetrelay.client.messaging.TransactionId;
@@ -74,13 +74,13 @@ final class SessionImpl implements Session {
     }
 
     @Override
-    public PublishResult publish(String topic, Message message) {
+    public PublishResult publish(String topic, OutgoingMessage message) {
         Objects.requireNonNull(message, "message");
         return publish(topic, Collections.singletonList(message)).get(0);
     }
 
     @Override
-    public List<PublishResult> publish(String topic, List<Message> messages) {
+    public List<PublishResult> publish(String topic, List<OutgoingMessage> messages) {
         checkOpen();
         Names.topicName("topic name", topic);
         Objects.requireNonNull(messages, "messages");
@@ -90,7 +90,7 @@ final class SessionImpl implements Session {
                     "no transaction: call begin() first, or use RatchetClient.send()");
         }
 
-        List<List<Message>> chunks = chunks(topic, messages, limits);
+        List<List<OutgoingMessage>> chunks = chunks(topic, messages, limits);
 
         if (chunks.isEmpty()) {
             return Collections.emptyList();
@@ -102,7 +102,7 @@ final class SessionImpl implements Session {
 
         List<PublishResult> results = new ArrayList<>(messages.size());
 
-        for (List<Message> chunk : chunks) {
+        for (List<OutgoingMessage> chunk : chunks) {
             results.addAll(publishChunk(topic, chunk));
         }
 
@@ -113,14 +113,15 @@ final class SessionImpl implements Session {
      * Splits messages into requests of at most {@link PublishFrame#COUNT_MAX} messages and the frame
      * size of the server. Checks every message first, so a bad one sends nothing.
      */
-    static List<List<Message>> chunks(String topic, List<Message> messages, ServerLimits limits) {
+    static List<List<OutgoingMessage>> chunks(
+            String topic, List<OutgoingMessage> messages, ServerLimits limits) {
         int topicBytes = topic.length();
-        List<List<Message>> out = new ArrayList<>();
-        List<Message> chunk = new ArrayList<>();
+        List<List<OutgoingMessage>> out = new ArrayList<>();
+        List<OutgoingMessage> chunk = new ArrayList<>();
         long chunkBytes = PublishFrame.FIXED;
 
         for (int i = 0; i < messages.size(); i++) {
-            Message m = messages.get(i);
+            OutgoingMessage m = messages.get(i);
 
             if (m == null) {
                 throw new NullPointerException("message " + i + " is null");
@@ -148,7 +149,7 @@ final class SessionImpl implements Session {
     }
 
     /** A message the server would refuse for its size, or that does not fit a frame. */
-    static void checkSize(Message m, long frameBytes, ServerLimits limits) {
+    static void checkSize(OutgoingMessage m, long frameBytes, ServerLimits limits) {
         if (m.value().length > limits.maxMessageBytes()) {
             throw new IllegalArgumentException(
                     m
@@ -279,7 +280,7 @@ final class SessionImpl implements Session {
         return connection;
     }
 
-    private List<PublishResult> publishChunk(String topic, List<Message> chunk) {
+    private List<PublishResult> publishChunk(String topic, List<OutgoingMessage> chunk) {
         Connection c = connection;
         String what =
                 "publish "

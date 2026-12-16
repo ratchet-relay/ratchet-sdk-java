@@ -14,7 +14,7 @@ import com.ratchetrelay.client.internal.protocol.PublishFrame;
 import com.ratchetrelay.client.internal.protocol.SubscribeFrame;
 import com.ratchetrelay.client.internal.protocol.TxnFrames;
 import com.ratchetrelay.client.internal.routing.Router;
-import com.ratchetrelay.client.messaging.Message;
+import com.ratchetrelay.client.messaging.OutgoingMessage;
 import com.ratchetrelay.client.messaging.Session;
 import com.ratchetrelay.client.messaging.SubscribeOptions;
 import com.ratchetrelay.client.messaging.Subscription;
@@ -76,12 +76,12 @@ public final class ClientImpl implements RatchetClient {
     }
 
     @Override
-    public void send(String topic, Message message) {
+    public void send(String topic, OutgoingMessage message) {
         Names.topicName("topic name", topic);
         Objects.requireNonNull(message, "message");
         SessionImpl.checkSize(
                 message, PublishFrame.messageBytes(topic.length(), message.value().length), limits);
-        List<Message> one = Collections.singletonList(message);
+        List<OutgoingMessage> one = Collections.singletonList(message);
         router.sendNoReply(
                 topic,
                 "send " + message.id() + " to topic '" + topic + "'",

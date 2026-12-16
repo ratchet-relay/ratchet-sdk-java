@@ -1,12 +1,12 @@
 package com.ratchetrelay.spring.support;
 
-import com.ratchetrelay.client.messaging.Delivery;
+import com.ratchetrelay.client.messaging.IncomingMessage;
 import com.ratchetrelay.spring.listener.Acknowledgment;
 import java.lang.reflect.Type;
 import org.springframework.messaging.Message;
 
 /**
- * Converts values both ways. Receiving, it turns a {@link Delivery} into a spring-messaging
+ * Converts values both ways. Receiving, it turns a {@link IncomingMessage} into a spring-messaging
  * {@link Message}: the headers of {@link RatchetHeaders} and the value converted to the type the
  * listener method asks for. Publishing, it turns the template's payload into the value's bytes.
  */
@@ -26,7 +26,7 @@ public interface RatchetMessageConverter {
      *         be converted
      */
     Message<?> toMessage(
-            Delivery delivery,
+            IncomingMessage delivery,
             String topic,
             String subscription,
             Acknowledgment acknowledgment,

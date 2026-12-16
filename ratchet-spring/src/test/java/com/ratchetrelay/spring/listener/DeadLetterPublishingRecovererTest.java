@@ -3,7 +3,7 @@ package com.ratchetrelay.spring.listener;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.ratchetrelay.client.exception.ConnectionException;
-import com.ratchetrelay.client.messaging.Delivery;
+import com.ratchetrelay.client.messaging.IncomingMessage;
 import com.ratchetrelay.spring.core.FakeClient;
 import com.ratchetrelay.spring.core.FakeSubscription;
 import java.util.List;
@@ -15,8 +15,8 @@ class DeadLetterPublishingRecovererTest {
     private final DefaultRatchetListenerContainer container =
             new DefaultRatchetListenerContainer(
                     fake.client(), "orders", "billing", new ContainerProperties());
-    private final Delivery a = FakeSubscription.delivery(1, "a");
-    private final Delivery b = FakeSubscription.delivery(2, "b");
+    private final IncomingMessage a = FakeSubscription.delivery(1, "a");
+    private final IncomingMessage b = FakeSubscription.delivery(2, "b");
     private final ListenerFailure failure =
             new ListenerFailure(new IllegalStateException("x"), List.of(a, b), 3, true, container);
 
