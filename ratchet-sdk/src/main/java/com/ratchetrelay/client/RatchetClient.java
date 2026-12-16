@@ -4,7 +4,7 @@ import com.ratchetrelay.client.admin.Admin;
 import com.ratchetrelay.client.cluster.Cluster;
 import com.ratchetrelay.client.internal.impl.ClientImpl;
 import com.ratchetrelay.client.internal.net.ServerIdentity;
-import com.ratchetrelay.client.messaging.Message;
+import com.ratchetrelay.client.messaging.OutgoingMessage;
 import com.ratchetrelay.client.messaging.Session;
 import com.ratchetrelay.client.messaging.SubscribeOptions;
 import com.ratchetrelay.client.messaging.Subscription;
@@ -24,7 +24,7 @@ import java.util.Objects;
  *         .build()) {
  *     ServerLimits limits = client.serverLimits();
  *     TopicInfo topic = client.admin().topics().create("orders", TopicOptions.defaults());
- *     client.send("orders", Message.of(MessageId.random(), value));
+ *     client.send("orders", OutgoingMessage.of(MessageId.random(), value));
  * }
  * }</pre>
  */
@@ -54,7 +54,7 @@ public interface RatchetClient extends AutoCloseable {
      *                                                               write fails
      * @throws IllegalStateException    when the client is closed
      */
-    void send(String topic, Message message);
+    void send(String topic, OutgoingMessage message);
 
     /**
      * Opens a session for transactions. It connects at its first publish, on a connection of its own.

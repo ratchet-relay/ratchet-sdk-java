@@ -58,9 +58,9 @@ Gradle: `implementation("com.ratchetrelay:ratchet-sdk:0.1.0")`.
 import com.ratchetrelay.client.RatchetClient;
 import com.ratchetrelay.client.TlsConfig;
 import com.ratchetrelay.client.messaging.Batch;
-import com.ratchetrelay.client.messaging.Delivery;
-import com.ratchetrelay.client.messaging.Message;
+import com.ratchetrelay.client.messaging.IncomingMessage;
 import com.ratchetrelay.client.messaging.MessageId;
+import com.ratchetrelay.client.messaging.OutgoingMessage;
 import com.ratchetrelay.client.messaging.Subscription;
 
 import java.nio.charset.StandardCharsets;
@@ -71,14 +71,14 @@ public final class Example {
         TlsConfig tls = TlsConfig.fromPem(Path.of("client.crt"), Path.of("client.key"), Path.of("ca.crt"));
         try (RatchetClient client = RatchetClient.builder().node("localhost:7443").tls(tls).build()) {
             // The message id is the idempotency key: a resend with the same id is not stored twice.
-            client.send("orders", Message.of(MessageId.random(), "hello".getBytes(StandardCharsets.UTF_8)));
+            client.send("orders", OutgoingMessage.of(MessageId.random(), "hello".getBytes(StandardCharsets.UTF_8)));
 
             // The server keeps the subscription's position by its name ("billing").
             try (Subscription subscription = client.subscribe("orders", "billing")) {
                 Batch batch = subscription.take();
-                for (Delivery delivery : batch.deliveries()) {
-                    System.out.println(delivery.sequence() + ": "
-                            + new String(delivery.value(), StandardCharsets.UTF_8));
+                for (IncomingMessage message : batch.messages()) {
+                    System.out.println(message.sequence() + ": "
+                            + new String(message.value(), StandardCharsets.UTF_8));
                 }
                 batch.ack();
             }

@@ -21,7 +21,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 /**
- * {@link MessageId}, {@link Message} and {@link TransactionId}. The {@link MessageId#fromParts(String...)}
+ * {@link MessageId}, {@link OutgoingMessage} and {@link TransactionId}. The {@link MessageId#fromParts(String...)}
  * vectors come from a separate implementation of the algorithm (see {@code spec/message-id.md}).
  */
 class MessagingValuesTest {
@@ -168,17 +168,17 @@ class MessagingValuesTest {
     void messageKeepsTheValueArray() {
         byte[] value = {1, 2, 3};
         MessageId id = MessageId.fromParts("m");
-        Message m = Message.of(id, value);
+        OutgoingMessage m = OutgoingMessage.of(id, value);
         assertSame(value, m.value());
         assertSame(id, m.id());
-        assertEquals(Message.of(id, new byte[] {1, 2, 3}), m);
-        assertEquals(Message.of(id, new byte[] {1, 2, 3}).hashCode(), m.hashCode());
-        assertNotEquals(Message.of(id, new byte[] {1, 2}), m);
+        assertEquals(OutgoingMessage.of(id, new byte[] {1, 2, 3}), m);
+        assertEquals(OutgoingMessage.of(id, new byte[] {1, 2, 3}).hashCode(), m.hashCode());
+        assertNotEquals(OutgoingMessage.of(id, new byte[] {1, 2}), m);
         assertFalse(m.toString().contains("[1, 2, 3]"), "toString shows no value");
         assertTrue(m.toString().contains("3 bytes"));
-        assertTrue(Message.of(id, new byte[0]).value().length == 0);
-        assertThrows(NullPointerException.class, () -> Message.of(null, value));
-        assertThrows(NullPointerException.class, () -> Message.of(id, null));
+        assertTrue(OutgoingMessage.of(id, new byte[0]).value().length == 0);
+        assertThrows(NullPointerException.class, () -> OutgoingMessage.of(null, value));
+        assertThrows(NullPointerException.class, () -> OutgoingMessage.of(id, null));
     }
 
     @Test

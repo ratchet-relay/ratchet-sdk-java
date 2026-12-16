@@ -9,7 +9,7 @@ import com.ratchetrelay.client.admin.AclChange;
 import com.ratchetrelay.client.admin.TopicOptions;
 import com.ratchetrelay.client.exception.ServerException;
 import com.ratchetrelay.client.messaging.Batch;
-import com.ratchetrelay.client.messaging.Delivery;
+import com.ratchetrelay.client.messaging.IncomingMessage;
 import com.ratchetrelay.client.messaging.MessageId;
 import com.ratchetrelay.client.messaging.Subscription;
 import com.ratchetrelay.e2e.RequiresRrd;
@@ -103,7 +103,7 @@ class RatchetTemplateIT {
                 Optional<Batch> batch = sub.poll(Duration.ofSeconds(1));
 
                 if (batch.isPresent()) {
-                    for (Delivery delivery : batch.get().deliveries()) {
+                    for (IncomingMessage delivery : batch.get().messages()) {
                         values.add(new String(delivery.value(), StandardCharsets.UTF_8));
                     }
 
@@ -128,7 +128,7 @@ class RatchetTemplateIT {
             while (values.size() < 2 && System.nanoTime() < deadline) {
                 sub.poll(Duration.ofSeconds(1))
                         .ifPresent(batch -> {
-                            batch.deliveries()
+                            batch.messages()
                                     .forEach(d ->
                                             values.add(
                                                     new String(d.value(), StandardCharsets.UTF_8)));

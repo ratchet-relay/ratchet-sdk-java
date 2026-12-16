@@ -1,7 +1,7 @@
 package com.ratchetrelay.client.messaging;
 
 /**
- * What the server did with one message of {@link Session#publish(String, Message)}.
+ * What the server did with one message of {@link Session#publish(String, OutgoingMessage)}.
  */
 public enum PublishResult {
 

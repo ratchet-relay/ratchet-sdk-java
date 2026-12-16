@@ -1,6 +1,6 @@
 package com.ratchetrelay.spring.listener;
 
-import com.ratchetrelay.client.messaging.Delivery;
+import com.ratchetrelay.client.messaging.IncomingMessage;
 import java.util.List;
 
 /**
@@ -17,5 +17,5 @@ public interface BatchListener {
      * @param deliveries     the deliveries, in sequence order
      * @param acknowledgment acks the batch; {@code null} unless the ack mode is {@link AckMode#MANUAL}
      */
-    void onBatch(List<Delivery> deliveries, Acknowledgment acknowledgment);
+    void onBatch(List<IncomingMessage> deliveries, Acknowledgment acknowledgment);
 }

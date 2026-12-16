@@ -24,8 +24,8 @@ import com.ratchetrelay.client.internal.protocol.Redirect;
 import com.ratchetrelay.client.internal.protocol.ServerHello;
 import com.ratchetrelay.client.internal.protocol.TxnFrames;
 import com.ratchetrelay.client.internal.protocol.WireErrorCodes;
-import com.ratchetrelay.client.messaging.Message;
 import com.ratchetrelay.client.messaging.MessageId;
+import com.ratchetrelay.client.messaging.OutgoingMessage;
 import com.ratchetrelay.client.messaging.PublishResult;
 import com.ratchetrelay.client.messaging.Session;
 import com.ratchetrelay.client.messaging.TransactionId;
@@ -112,8 +112,8 @@ class MessagingTest {
         return new ErrorFrame(id, WireErrorCodes.toWire(code)).encode();
     }
 
-    private static Message message(String text) {
-        return Message.of(MessageId.fromParts(text), text.getBytes(StandardCharsets.UTF_8));
+    private static OutgoingMessage message(String text) {
+        return OutgoingMessage.of(MessageId.fromParts(text), text.getBytes(StandardCharsets.UTF_8));
     }
 
     private static void begin(FakeServer.Peer p, String topic) throws IOException {
@@ -147,7 +147,7 @@ class MessagingTest {
 
     @Test
     void sendPublishesAloneWithNoReply() throws Exception {
-        Message m = message("one");
+        OutgoingMessage m = message("one");
 
         try (FakeServer server =
                         server(p -> {
@@ -169,8 +169,8 @@ class MessagingTest {
 
     @Test
     void sendFollowsARedirectAndRemembersTheLeader() throws Exception {
-        Message first = message("first");
-        Message second = message("second");
+        OutgoingMessage first = message("first");
+        OutgoingMessage second = message("second");
         CountDownLatch resent = new CountDownLatch(1);
 
         try (FakeServer leader =
@@ -242,8 +242,9 @@ class MessagingTest {
     void sendChecksTheMessageBeforeItSends() throws Exception {
         try (FakeServer server = server(MessagingTest::idle);
                 RatchetClient client = client(server).build()) {
-            Message big =
-                    Message.of(MessageId.random(), new byte[(int) HELLO.maxMessageBytes() + 1]);
+            OutgoingMessage big =
+                    OutgoingMessage.of(
+                            MessageId.random(), new byte[(int) HELLO.maxMessageBytes() + 1]);
             assertThrows(IllegalArgumentException.class, () -> client.send("orders", big));
             assertThrows(
                     IllegalArgumentException.class, () -> client.send("bad name", message("x")));
@@ -258,7 +259,7 @@ class MessagingTest {
 
     @Test
     void aSessionCommitsOnItsOwnConnection() throws Exception {
-        Message a = message("a");
+        OutgoingMessage a = message("a");
 
         try (FakeServer server =
                         server(
@@ -682,13 +683,13 @@ class MessagingTest {
             assertThrows(IllegalStateException.class, session::begin);
             assertThrows(IllegalStateException.class, session::prepare, "nothing published yet");
             assertTrue(session.isInTransaction());
-            assertEquals(0, session.publish("orders", new ArrayList<Message>()).size());
+            assertEquals(0, session.publish("orders", new ArrayList<OutgoingMessage>()).size());
             assertThrows(
                     IllegalArgumentException.class,
                     () ->
                             session.publish(
                                     "orders",
-                                    Message.of(
+                                    OutgoingMessage.of(
                                             MessageId.random(),
                                             new byte[(int) HELLO.maxMessageBytes() + 1])));
             assertTrue(
@@ -705,7 +706,7 @@ class MessagingTest {
     @Test
     @ClientProtocol1
     void aLongListGoesIn512MessageRequests() throws Exception {
-        List<Message> messages = new ArrayList<>();
+        List<OutgoingMessage> messages = new ArrayList<>();
 
         for (int i = 0; i < 1000; i++) {
             messages.add(message("m" + i));

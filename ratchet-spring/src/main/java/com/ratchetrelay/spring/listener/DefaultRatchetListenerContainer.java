@@ -5,7 +5,7 @@ import com.ratchetrelay.client.exception.ConnectionException;
 import com.ratchetrelay.client.exception.RatchetException;
 import com.ratchetrelay.client.exception.SubscriptionEndedException;
 import com.ratchetrelay.client.messaging.Batch;
-import com.ratchetrelay.client.messaging.Delivery;
+import com.ratchetrelay.client.messaging.IncomingMessage;
 import com.ratchetrelay.client.messaging.Subscription;
 import com.ratchetrelay.spring.support.micrometer.DefaultRatchetListenerObservationConvention;
 import com.ratchetrelay.spring.support.micrometer.RatchetListenerObservation;
@@ -477,7 +477,7 @@ public class DefaultRatchetListenerContainer implements RatchetListenerContainer
     }
 
     private Outcome process(Run run, Batch batch) throws InterruptedException {
-        List<Delivery> deliveries = batch.deliveries();
+        List<IncomingMessage> deliveries = batch.messages();
         Object current = run.listener;
         Outcome outcome;
 
@@ -501,7 +501,7 @@ public class DefaultRatchetListenerContainer implements RatchetListenerContainer
             AsyncDeliveryListener deliveryListener = (AsyncDeliveryListener) current;
             List<AsyncCall> calls = new ArrayList<>(deliveries.size());
 
-            for (Delivery delivery : deliveries) {
+            for (IncomingMessage delivery : deliveries) {
                 calls.add(
                         new AsyncCall(
                                 List.of(delivery),
@@ -514,7 +514,7 @@ public class DefaultRatchetListenerContainer implements RatchetListenerContainer
             DeliveryListener deliveryListener = (DeliveryListener) current;
             outcome = Outcome.DONE;
 
-            for (Delivery delivery : deliveries) {
+            for (IncomingMessage delivery : deliveries) {
                 outcome = invokeDelivery(run, delivery, deliveryListener);
 
                 if (outcome.isStop()) {
@@ -538,14 +538,14 @@ public class DefaultRatchetListenerContainer implements RatchetListenerContainer
 
     /** Model B: the deliveries of a batch on at most N workers; the outcomes come back as futures. */
     private Outcome processConcurrently(
-            Run run, List<Delivery> deliveries, DeliveryListener deliveryListener)
+            Run run, List<IncomingMessage> deliveries, DeliveryListener deliveryListener)
             throws InterruptedException {
         Semaphore permits = new Semaphore(containerProperties.getDeliveryConcurrency());
         AtomicBoolean stopSeen = new AtomicBoolean();
         List<CompletableFuture<Outcome>> outcomes = new ArrayList<>(deliveries.size());
 
         try {
-            for (Delivery delivery : deliveries) {
+            for (IncomingMessage delivery : deliveries) {
                 if (stopSeen.get()) {
                     break;
                 }
@@ -781,7 +781,8 @@ public class DefaultRatchetListenerContainer implements RatchetListenerContainer
     }
 
     /** Calls a single listener for one delivery: one observation when observations are on. */
-    private Outcome invokeDelivery(Run run, Delivery delivery, DeliveryListener deliveryListener) {
+    private Outcome invokeDelivery(
+            Run run, IncomingMessage delivery, DeliveryListener deliveryListener) {
         Supplier<Outcome> call =
                 () ->
                         invoke(
@@ -806,7 +807,8 @@ public class DefaultRatchetListenerContainer implements RatchetListenerContainer
     }
 
     /** Calls the listener, then the error handler on each failure, until done, skipped or stopped. */
-    private Outcome invoke(Run run, List<Delivery> deliveries, boolean batch, Runnable call) {
+    private Outcome invoke(
+            Run run, List<IncomingMessage> deliveries, boolean batch, Runnable call) {
         int attempts = 1;
 
         while (true) {
@@ -1021,7 +1023,7 @@ public class DefaultRatchetListenerContainer implements RatchetListenerContainer
 
     /** One call of an async listener: a delivery, or a batch, and its current attempt. */
     private static final class AsyncCall {
-        final List<Delivery> deliveries;
+        final List<IncomingMessage> deliveries;
         final boolean batch;
         final Supplier<CompletableFuture<?>> listener;
         int attempts = 1;
@@ -1030,7 +1032,9 @@ public class DefaultRatchetListenerContainer implements RatchetListenerContainer
         volatile Throwable failure;
 
         AsyncCall(
-                List<Delivery> deliveries, boolean batch, Supplier<CompletableFuture<?>> listener) {
+                List<IncomingMessage> deliveries,
+                boolean batch,
+                Supplier<CompletableFuture<?>> listener) {
             this.deliveries = deliveries;
             this.batch = batch;
             this.listener = listener;
@@ -1057,7 +1061,7 @@ public class DefaultRatchetListenerContainer implements RatchetListenerContainer
                 String topic,
                 String subscription,
                 String listenerId,
-                Delivery delivery) {
+                IncomingMessage delivery) {
             return RatchetListenerObservation.LISTENER_OBSERVATION
                     .observation(
                             convention,
@@ -1094,7 +1098,7 @@ public class DefaultRatchetListenerContainer implements RatchetListenerContainer
                 String topic,
                 String subscription,
                 String listenerId,
-                Delivery delivery,
+                IncomingMessage delivery,
                 Supplier<Outcome> call) {
             Observation observation =
                     RatchetListenerObservation.LISTENER_OBSERVATION.observation(

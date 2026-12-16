@@ -3,7 +3,7 @@ package com.ratchetrelay.spring.annotation;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.ratchetrelay.client.messaging.Delivery;
+import com.ratchetrelay.client.messaging.IncomingMessage;
 import com.ratchetrelay.client.messaging.MessageId;
 import com.ratchetrelay.client.messaging.SubscribeOptions;
 import com.ratchetrelay.client.messaging.SubscribeStart;
@@ -108,7 +108,7 @@ class RatchetListenerAnnotationTest {
         }
 
         @RatchetListener(id = "raw", topic = "orders", subscription = "raw")
-        void raw(byte[] value, Delivery delivery) {
+        void raw(byte[] value, IncomingMessage delivery) {
             SEEN.add("raw " + value.length + " " + delivery.sequence());
         }
 
@@ -167,7 +167,7 @@ class RatchetListenerAnnotationTest {
         }
 
         @RatchetListener(topic = "orders", subscription = "deliveries", batch = "true")
-        void deliveries(List<Delivery> deliveries) {
+        void deliveries(List<IncomingMessage> deliveries) {
             SEEN.add("deliveries " + deliveries.size());
         }
 
@@ -391,7 +391,7 @@ class RatchetListenerAnnotationTest {
 
     static class DeliveryInBatch {
         @RatchetListener(topic = "orders", subscription = "x", batch = "true")
-        void batch(Delivery delivery) {}
+        void batch(IncomingMessage delivery) {}
     }
 
     static class BadAttribute {

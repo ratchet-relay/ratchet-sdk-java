@@ -1,7 +1,7 @@
 package com.ratchetrelay.client.internal.protocol;
 
-import com.ratchetrelay.client.messaging.Message;
 import com.ratchetrelay.client.messaging.MessageId;
+import com.ratchetrelay.client.messaging.OutgoingMessage;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -68,7 +68,7 @@ public final class PublishFrame {
      * @return the body
      */
     public static byte[] encode(
-            int requestId, int mode, int ack, String topic, List<Message> messages) {
+            int requestId, int mode, int ack, String topic, List<OutgoingMessage> messages) {
         if (messages.isEmpty() || messages.size() > COUNT_MAX) {
             throw new IllegalArgumentException(
                     "a PUBLISH holds 1 to " + COUNT_MAX + " messages: " + messages.size());
@@ -77,7 +77,7 @@ public final class PublishFrame {
         byte[] name = Names.bytes(topic);
         long size = FIXED;
 
-        for (Message m : messages) {
+        for (OutgoingMessage m : messages) {
             size += messageBytes(name.length, m.value().length);
         }
 
@@ -92,7 +92,7 @@ public final class PublishFrame {
         LittleEndian.putShort(out, 6, messages.size());
         int at = FIXED;
 
-        for (Message m : messages) {
+        for (OutgoingMessage m : messages) {
             out[at] = (byte) name.length;
             System.arraycopy(name, 0, out, at + 1, name.length);
             at += 1 + name.length;
@@ -114,9 +114,14 @@ public final class PublishFrame {
         public final int mode;
         public final int ack;
         public final List<String> topics;
-        public final List<Message> messages;
+        public final List<OutgoingMessage> messages;
 
-        Request(int requestId, int mode, int ack, List<String> topics, List<Message> messages) {
+        Request(
+                int requestId,
+                int mode,
+                int ack,
+                List<String> topics,
+                List<OutgoingMessage> messages) {
             this.requestId = requestId;
             this.mode = mode;
             this.ack = ack;
@@ -139,7 +144,7 @@ public final class PublishFrame {
 
         int count = LittleEndian.getShort(body, 6);
         List<String> topics = new ArrayList<>(count);
-        List<Message> messages = new ArrayList<>(count);
+        List<OutgoingMessage> messages = new ArrayList<>(count);
         int at = FIXED;
 
         for (int i = 0; i < count; i++) {
@@ -160,7 +165,7 @@ public final class PublishFrame {
             byte[] value = new byte[valueLength];
             System.arraycopy(body, at, value, 0, valueLength);
             at += valueLength;
-            messages.add(Message.of(MessageId.fromBytes(id), value));
+            messages.add(OutgoingMessage.of(MessageId.fromBytes(id), value));
         }
 
         if (at != body.length) {

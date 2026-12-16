@@ -4,7 +4,7 @@ import com.ratchetrelay.client.exception.ConnectionException;
 import com.ratchetrelay.client.exception.SubscriptionEndedException;
 import com.ratchetrelay.client.internal.impl.TestValues;
 import com.ratchetrelay.client.messaging.Batch;
-import com.ratchetrelay.client.messaging.Delivery;
+import com.ratchetrelay.client.messaging.IncomingMessage;
 import com.ratchetrelay.client.messaging.MessageId;
 import com.ratchetrelay.client.messaging.SeekPosition;
 import com.ratchetrelay.client.messaging.Subscription;
@@ -42,7 +42,7 @@ public final class FakeSubscription implements Subscription {
     }
 
     /** A delivery with a UTF-8 value and a stable message id. */
-    public static Delivery delivery(long sequence, String value) {
+    public static IncomingMessage delivery(long sequence, String value) {
         return TestValues.delivery(
                 sequence,
                 Instant.ofEpochSecond(1_700_000_000L, sequence * 1000),
@@ -56,7 +56,7 @@ public final class FakeSubscription implements Subscription {
 
     /** Queues a batch of UTF-8 values with sequences from {@code first}. */
     public Batch push(long first, String... values) {
-        List<Delivery> deliveries = new ArrayList<>();
+        List<IncomingMessage> deliveries = new ArrayList<>();
 
         for (int i = 0; i < values.length; i++) {
             deliveries.add(delivery(first + i, values[i]));

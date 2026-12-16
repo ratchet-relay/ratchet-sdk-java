@@ -1,6 +1,6 @@
 package com.ratchetrelay.spring.support;
 
-import com.ratchetrelay.client.messaging.Delivery;
+import com.ratchetrelay.client.messaging.IncomingMessage;
 import com.ratchetrelay.spring.listener.Acknowledgment;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
@@ -35,7 +35,7 @@ import org.springframework.util.MimeType;
  * of a topic with a schema) gets the content type {@code application/x-protobuf} in the
  * {@link MessageHeaders#CONTENT_TYPE} header. Text and JSON converters refuse that content type, so a
  * listener whose payload type is not a Protobuf message fails with a clear conversion error instead
- * of reading Protobuf bytes as text or JSON. {@code byte[]} and {@code Delivery} parameters still
+ * of reading Protobuf bytes as text or JSON. {@code byte[]} and {@code IncomingMessage} parameters still
  * work.
  *
  * <p>Publishing is the other way round: a {@code byte[]} payload is the value as it is; any other goes
@@ -74,7 +74,7 @@ public class MessagingRatchetMessageConverter implements RatchetMessageConverter
 
     @Override
     public Message<?> toMessage(
-            Delivery delivery,
+            IncomingMessage delivery,
             String topic,
             String subscription,
             Acknowledgment acknowledgment,

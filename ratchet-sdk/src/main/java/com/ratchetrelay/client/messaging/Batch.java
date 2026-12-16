@@ -16,10 +16,10 @@ public final class Batch {
         Values.registerBatch(Batch::new);
     }
 
-    private final List<Delivery> deliveries;
+    private final List<IncomingMessage> deliveries;
     private final LongConsumer ackTo;
 
-    private Batch(List<Delivery> deliveries, LongConsumer ackTo) {
+    private Batch(List<IncomingMessage> deliveries, LongConsumer ackTo) {
         this.deliveries = deliveries;
         this.ackTo = ackTo;
     }
@@ -29,7 +29,7 @@ public final class Batch {
      *
      * @return at least one message; unmodifiable
      */
-    public List<Delivery> deliveries() {
+    public List<IncomingMessage> messages() {
         return deliveries;
     }
 
@@ -57,7 +57,7 @@ public final class Batch {
      * no-op for a batch taken before a {@link Subscription#seek(SeekPosition)} or before the
      * subscription reconnected, and after {@link Subscription#close()}.
      *
-     * @param sequence the {@link Delivery#sequence()} of a message in this batch
+     * @param sequence the {@link IncomingMessage#sequence()} of a message in this batch
      * @throws IllegalArgumentException when {@code sequence} is before the first message of this
      *     batch or after its last
      */

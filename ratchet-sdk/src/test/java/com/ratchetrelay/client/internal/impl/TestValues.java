@@ -10,7 +10,7 @@ import com.ratchetrelay.client.admin.TopicInfo;
 import com.ratchetrelay.client.admin.TopicSetting;
 import com.ratchetrelay.client.admin.UpdateImpact;
 import com.ratchetrelay.client.messaging.Batch;
-import com.ratchetrelay.client.messaging.Delivery;
+import com.ratchetrelay.client.messaging.IncomingMessage;
 import com.ratchetrelay.client.messaging.MessageId;
 import com.ratchetrelay.client.messaging.SeekPosition;
 import java.time.Duration;
@@ -108,7 +108,7 @@ public final class TestValues {
         return Values.extensionChange().disable(c);
     }
 
-    public static Delivery delivery(
+    public static IncomingMessage delivery(
             long sequence,
             Instant commitTime,
             MessageId id,
@@ -130,7 +130,7 @@ public final class TestValues {
     }
 
     /** {@code ackTo} gets the sequence of each ack. */
-    public static Batch batch(List<Delivery> deliveries, LongConsumer ackTo) {
+    public static Batch batch(List<IncomingMessage> deliveries, LongConsumer ackTo) {
         return Values.batch().create(deliveries, ackTo);
     }
 

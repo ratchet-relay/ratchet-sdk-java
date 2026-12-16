@@ -1,8 +1,8 @@
 package com.ratchetrelay.spring.listener;
 
 import com.ratchetrelay.client.RatchetClient;
-import com.ratchetrelay.client.messaging.Delivery;
-import com.ratchetrelay.client.messaging.Message;
+import com.ratchetrelay.client.messaging.IncomingMessage;
+import com.ratchetrelay.client.messaging.OutgoingMessage;
 import com.ratchetrelay.client.messaging.Session;
 import java.util.Objects;
 import java.util.concurrent.locks.ReentrantLock;
@@ -70,8 +70,8 @@ public class DeadLetterPublishingRecoverer implements DeliveryRecoverer {
 
             session.begin();
 
-            for (Delivery delivery : failure.deliveries()) {
-                session.publish(target, Message.of(delivery.messageId(), delivery.value()));
+            for (IncomingMessage delivery : failure.deliveries()) {
+                session.publish(target, OutgoingMessage.of(delivery.messageId(), delivery.value()));
             }
 
             session.commit();
@@ -89,7 +89,7 @@ public class DeadLetterPublishingRecoverer implements DeliveryRecoverer {
             lock.unlock();
         }
 
-        for (Delivery delivery : failure.deliveries()) {
+        for (IncomingMessage delivery : failure.deliveries()) {
             LOG.error(
                     failure.exception(),
                     () ->

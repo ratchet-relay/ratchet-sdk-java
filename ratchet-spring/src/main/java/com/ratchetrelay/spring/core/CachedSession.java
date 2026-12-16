@@ -1,6 +1,6 @@
 package com.ratchetrelay.spring.core;
 
-import com.ratchetrelay.client.messaging.Message;
+import com.ratchetrelay.client.messaging.OutgoingMessage;
 import com.ratchetrelay.client.messaging.PublishResult;
 import com.ratchetrelay.client.messaging.Session;
 import com.ratchetrelay.client.messaging.TransactionId;
@@ -28,13 +28,13 @@ final class CachedSession implements Session {
     }
 
     @Override
-    public PublishResult publish(String topic, Message message) {
+    public PublishResult publish(String topic, OutgoingMessage message) {
         checkOpen();
         return target.publish(topic, message);
     }
 
     @Override
-    public List<PublishResult> publish(String topic, List<Message> messages) {
+    public List<PublishResult> publish(String topic, List<OutgoingMessage> messages) {
         checkOpen();
         return target.publish(topic, messages);
     }

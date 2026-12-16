@@ -14,9 +14,9 @@ import com.ratchetrelay.client.exception.ErrorCode;
 import com.ratchetrelay.client.exception.ServerException;
 import com.ratchetrelay.client.exception.SubscriptionEndedException;
 import com.ratchetrelay.client.messaging.Batch;
-import com.ratchetrelay.client.messaging.Delivery;
-import com.ratchetrelay.client.messaging.Message;
+import com.ratchetrelay.client.messaging.IncomingMessage;
 import com.ratchetrelay.client.messaging.MessageId;
+import com.ratchetrelay.client.messaging.OutgoingMessage;
 import com.ratchetrelay.client.messaging.SeekPosition;
 import com.ratchetrelay.client.messaging.Session;
 import com.ratchetrelay.client.messaging.SubscribeOptions;
@@ -93,35 +93,35 @@ class SubscribeIT {
         try (Session s = client.openSession()) {
             for (String t : texts) {
                 s.begin();
-                s.publish(topic, Message.of(MessageId.fromParts(topic, t), text(t)));
+                s.publish(topic, OutgoingMessage.of(MessageId.fromParts(topic, t), text(t)));
                 s.commit();
             }
         }
     }
 
     /** Takes batches until it has {@code n} messages; fails when one does not come in time. */
-    private static List<Delivery> take(Subscription sub, int n, List<Batch> batches) {
-        List<Delivery> out = new ArrayList<>();
+    private static List<IncomingMessage> take(Subscription sub, int n, List<Batch> batches) {
+        List<IncomingMessage> out = new ArrayList<>();
 
         while (out.size() < n) {
             Optional<Batch> b = sub.poll(WAIT);
             assertTrue(b.isPresent(), "got " + out.size() + " of " + n + " messages");
             batches.add(b.get());
-            out.addAll(b.get().deliveries());
+            out.addAll(b.get().messages());
         }
 
         assertEquals(n, out.size(), "a batch brought more messages than expected");
         return out;
     }
 
-    private static List<Delivery> take(Subscription sub, int n) {
+    private static List<IncomingMessage> take(Subscription sub, int n) {
         return take(sub, n, new ArrayList<>());
     }
 
-    private static List<String> values(List<Delivery> ds) {
+    private static List<String> values(List<IncomingMessage> ds) {
         List<String> out = new ArrayList<>();
 
-        for (Delivery d : ds) {
+        for (IncomingMessage d : ds) {
             out.add(new String(d.value(), StandardCharsets.UTF_8));
         }
 
@@ -129,10 +129,10 @@ class SubscribeIT {
     }
 
     /** Whether each delivery is marked redelivered, in order. */
-    private static List<Boolean> redelivered(List<Delivery> ds) {
+    private static List<Boolean> redelivered(List<IncomingMessage> ds) {
         List<Boolean> out = new ArrayList<>();
 
-        for (Delivery d : ds) {
+        for (IncomingMessage d : ds) {
             out.add(d.isRedelivered());
         }
 
@@ -154,7 +154,7 @@ class SubscribeIT {
 
         try (Subscription sub = client.subscribe(t, "billing")) {
             long start = System.nanoTime();
-            List<Delivery> ds = take(sub, 3, batches);
+            List<IncomingMessage> ds = take(sub, 3, batches);
             System.out.println(
                     "SubscribeIT: the first batch came "
                             + Duration.ofNanos(System.nanoTime() - start).toMillis()
@@ -162,7 +162,7 @@ class SubscribeIT {
             assertEquals(Arrays.asList("a", "b", "c"), values(ds));
 
             for (int i = 0; i < 3; i++) {
-                Delivery d = ds.get(i);
+                IncomingMessage d = ds.get(i);
                 assertEquals(i + 1, d.sequence());
                 assertEquals(MessageId.fromParts(t, values(ds).get(i)), d.messageId());
                 assertFalse(d.isRedelivered());
@@ -181,7 +181,7 @@ class SubscribeIT {
         publish(t, "d", "e");
 
         try (Subscription sub = client.subscribe(t, "billing")) {
-            List<Delivery> ds = take(sub, 2);
+            List<IncomingMessage> ds = take(sub, 2);
             assertEquals(Arrays.asList("d", "e"), values(ds), "resumes after the ack");
             assertEquals(4, ds.get(0).sequence());
         }
@@ -200,14 +200,14 @@ class SubscribeIT {
         publish(t, "a", "b");
 
         try (Subscription sub = client.subscribe(t, "billing")) {
-            List<Delivery> ds = take(sub, 2);
+            List<IncomingMessage> ds = take(sub, 2);
             assertEquals(Arrays.asList(false, false), redelivered(ds));
         }
 
         publish(t, "c");
 
         try (Subscription sub = client.subscribe(t, "billing")) {
-            List<Delivery> ds = take(sub, 3);
+            List<IncomingMessage> ds = take(sub, 3);
             assertEquals(Arrays.asList("a", "b", "c"), values(ds));
             assertEquals(
                     Arrays.asList(true, true, false),
@@ -229,7 +229,7 @@ class SubscribeIT {
             assertEquals(Arrays.asList("a", "b", "c", "d", "e"), values(take(sub, 5, batches)));
 
             for (Batch b : batches) {
-                assertTrue(b.deliveries().size() <= 2, b.toString());
+                assertTrue(b.messages().size() <= 2, b.toString());
             }
         }
     }
@@ -240,11 +240,11 @@ class SubscribeIT {
         publish(t, "a", "b", "c", "d", "e");
 
         try (Subscription sub = client.subscribe(t, "billing")) {
-            List<Delivery> all = take(sub, 5);
+            List<IncomingMessage> all = take(sub, 5);
             assertEquals(Arrays.asList(false, false, false, false, false), redelivered(all));
 
             sub.seek(SeekPosition.sequence(2));
-            List<Delivery> back = take(sub, 4);
+            List<IncomingMessage> back = take(sub, 4);
             assertEquals(Arrays.asList("b", "c", "d", "e"), values(back));
             assertEquals(Arrays.asList(true, true, true, true), redelivered(back), "a seek back");
 
@@ -257,7 +257,7 @@ class SubscribeIT {
             sub.seek(SeekPosition.latest());
             assertEquals(Optional.empty(), sub.poll(Duration.ofMillis(500)));
             publish(t, "f");
-            List<Delivery> f = take(sub, 1);
+            List<IncomingMessage> f = take(sub, 1);
             assertEquals(Arrays.asList("f"), values(f));
             assertEquals(6, f.get(0).sequence());
             assertFalse(f.get(0).isRedelivered(), "new after the seek to the end");
@@ -274,7 +274,7 @@ class SubscribeIT {
             take(sub, 3, batches);
             sub.seek(SeekPosition.sequence(2));
             ackAll(batches); // taken before the seek: the cursor stays at the seek
-            List<Delivery> again = take(sub, 2);
+            List<IncomingMessage> again = take(sub, 2);
             assertEquals(Arrays.asList("b", "c"), values(again));
         }
 
@@ -301,7 +301,7 @@ class SubscribeIT {
                                 ServerException.class, () -> standby.seek(SeekPosition.earliest()));
                 assertEquals(ErrorCode.BAD_REQUEST, e.errorCode());
                 active.close();
-                List<Delivery> ds = take(standby, 2);
+                List<IncomingMessage> ds = take(standby, 2);
                 assertEquals(Arrays.asList("a", "b"), values(ds), "nothing was acked");
                 assertEquals(
                         Arrays.asList(true, true), redelivered(ds), "sent to the active consumer");
@@ -366,13 +366,13 @@ class SubscribeIT {
             s.publish(
                     t,
                     Arrays.asList(
-                            Message.of(MessageId.fromParts("empty"), new byte[0]),
-                            Message.of(MessageId.fromParts("big"), big)));
+                            OutgoingMessage.of(MessageId.fromParts("empty"), new byte[0]),
+                            OutgoingMessage.of(MessageId.fromParts("big"), big)));
             s.commit();
         }
 
         try (Subscription sub = client.subscribe(t, "billing")) {
-            List<Delivery> ds = take(sub, 2);
+            List<IncomingMessage> ds = take(sub, 2);
             assertEquals(0, ds.get(0).value().length);
             assertArrayEquals(big, ds.get(1).value());
             assertTrue(ds.get(0).isTransactionStart());

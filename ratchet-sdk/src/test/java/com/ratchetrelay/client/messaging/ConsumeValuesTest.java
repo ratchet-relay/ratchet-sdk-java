@@ -17,7 +17,7 @@ import java.util.Collections;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
-/** {@link SubscribeOptions}, {@link SeekPosition}, {@link Delivery} and {@link Batch}. */
+/** {@link SubscribeOptions}, {@link SeekPosition}, {@link IncomingMessage} and {@link Batch}. */
 class ConsumeValuesTest {
 
     @Test
@@ -118,7 +118,7 @@ class ConsumeValuesTest {
         byte[] value = "v".getBytes(StandardCharsets.UTF_8);
         MessageId id = MessageId.random();
         Instant at = Instant.ofEpochSecond(1733400000L, 123456000L);
-        Delivery d = TestValues.delivery(10, at, id, value, 2, true, true, false);
+        IncomingMessage d = TestValues.delivery(10, at, id, value, 2, true, true, false);
         assertEquals(10, d.sequence());
         assertEquals(at, d.commitTime());
         assertEquals(id, d.messageId());
@@ -128,7 +128,7 @@ class ConsumeValuesTest {
         assertTrue(d.isTransactionStart());
         assertFalse(d.isTransactionEnd());
 
-        Delivery same = TestValues.delivery(10, at, id, value.clone(), 2, true, true, false);
+        IncomingMessage same = TestValues.delivery(10, at, id, value.clone(), 2, true, true, false);
         assertEquals(d, same);
         assertEquals(d.hashCode(), same.hashCode());
         assertNotEquals(d, TestValues.delivery(10, at, id, value, 2, false, true, false));
@@ -143,7 +143,7 @@ class ConsumeValuesTest {
     @Test
     void batchAckRunsItsCallback() {
         MessageId id = MessageId.random();
-        List<Delivery> ds =
+        List<IncomingMessage> ds =
                 Collections.unmodifiableList(
                         Arrays.asList(
                                 TestValues.delivery(
@@ -152,7 +152,7 @@ class ConsumeValuesTest {
                                         4, Instant.EPOCH, id, new byte[0], 0, false, true, true)));
         List<Long> acks = new ArrayList<>();
         Batch b = TestValues.batch(ds, acks::add);
-        assertSame(ds, b.deliveries());
+        assertSame(ds, b.messages());
         assertEquals(Arrays.asList(), acks);
         b.ack();
         b.ack();
@@ -163,7 +163,7 @@ class ConsumeValuesTest {
     @Test
     void batchAckToAcksASequenceOfTheBatchAndRefusesAnyOther() {
         MessageId id = MessageId.random();
-        List<Delivery> ds =
+        List<IncomingMessage> ds =
                 Collections.unmodifiableList(
                         Arrays.asList(
                                 TestValues.delivery(

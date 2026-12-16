@@ -1,6 +1,6 @@
 package com.ratchetrelay.spring.config;
 
-import com.ratchetrelay.client.messaging.Delivery;
+import com.ratchetrelay.client.messaging.IncomingMessage;
 import com.ratchetrelay.spring.listener.AckMode;
 import com.ratchetrelay.spring.listener.Acknowledgment;
 import com.ratchetrelay.spring.listener.AsyncBatchListener;
@@ -97,7 +97,7 @@ abstract class MessagingListenerAdapter {
             ResolvableType resolvable = ResolvableType.forMethodParameter(parameter);
 
             if (!batch) {
-                if (type == Delivery.class) {
+                if (type == IncomingMessage.class) {
                     continue;
                 }
 
@@ -115,17 +115,17 @@ abstract class MessagingListenerAdapter {
                 continue;
             }
 
-            if (type == Delivery.class || Message.class.isAssignableFrom(type)) {
+            if (type == IncomingMessage.class || Message.class.isAssignableFrom(type)) {
                 throw fail(
                         method,
-                        "a batch listener takes List<Delivery>, List<Message<T>> or List<T>, not "
+                        "a batch listener takes List<IncomingMessage>, List<Message<T>> or List<T>, not "
                                 + resolvable);
             }
 
             if (type != List.class) {
                 throw fail(
                         method,
-                        "a batch listener takes List<Delivery>, List<Message<T>> or List<T>; "
+                        "a batch listener takes List<IncomingMessage>, List<Message<T>> or List<T>; "
                                 + resolvable
                                 + " is none of them (mark headers with @Header)");
             }
@@ -137,7 +137,7 @@ abstract class MessagingListenerAdapter {
             ResolvableType element = resolvable.getGeneric(0);
             Class<?> elementClass = element.resolve(Object.class);
 
-            if (elementClass == Delivery.class) {
+            if (elementClass == IncomingMessage.class) {
                 listKind = ListKind.DELIVERIES;
             } else if (Message.class.isAssignableFrom(elementClass)) {
                 listKind = ListKind.MESSAGES;
@@ -202,11 +202,11 @@ abstract class MessagingListenerAdapter {
         }
 
         @Override
-        public void onDelivery(Delivery delivery) {
+        public void onDelivery(IncomingMessage delivery) {
             invoke(delivery);
         }
 
-        Object invoke(Delivery delivery) {
+        Object invoke(IncomingMessage delivery) {
             return call(
                     converter.toMessage(delivery, topic, subscription, null, payloadType),
                     delivery);
@@ -223,7 +223,7 @@ abstract class MessagingListenerAdapter {
         }
 
         @Override
-        public CompletableFuture<?> onDelivery(Delivery delivery) {
+        public CompletableFuture<?> onDelivery(IncomingMessage delivery) {
             return (CompletableFuture<?>) single.invoke(delivery);
         }
 
@@ -244,7 +244,7 @@ abstract class MessagingListenerAdapter {
 
         @Override
         public CompletableFuture<?> onBatch(
-                List<Delivery> deliveries, Acknowledgment acknowledgment) {
+                List<IncomingMessage> deliveries, Acknowledgment acknowledgment) {
             return (CompletableFuture<?>) batch.invoke(deliveries, acknowledgment);
         }
 
@@ -271,17 +271,17 @@ abstract class MessagingListenerAdapter {
         }
 
         @Override
-        public void onBatch(List<Delivery> deliveries, Acknowledgment acknowledgment) {
+        public void onBatch(List<IncomingMessage> deliveries, Acknowledgment acknowledgment) {
             invoke(deliveries, acknowledgment);
         }
 
-        Object invoke(List<Delivery> deliveries, Acknowledgment acknowledgment) {
+        Object invoke(List<IncomingMessage> deliveries, Acknowledgment acknowledgment) {
             Object payload = deliveries;
 
             if (listKind == ListKind.MESSAGES || listKind == ListKind.PAYLOADS) {
                 List<Object> converted = new ArrayList<>(deliveries.size());
 
-                for (Delivery delivery : deliveries) {
+                for (IncomingMessage delivery : deliveries) {
                     Message<?> message =
                             converter.toMessage(
                                     delivery, topic, subscription, acknowledgment, payloadType);

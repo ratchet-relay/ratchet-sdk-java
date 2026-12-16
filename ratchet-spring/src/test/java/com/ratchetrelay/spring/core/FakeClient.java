@@ -5,7 +5,7 @@ import com.ratchetrelay.client.admin.Admin;
 import com.ratchetrelay.client.admin.TopicInfo;
 import com.ratchetrelay.client.admin.TopicOptions;
 import com.ratchetrelay.client.admin.Topics;
-import com.ratchetrelay.client.messaging.Message;
+import com.ratchetrelay.client.messaging.OutgoingMessage;
 import com.ratchetrelay.client.messaging.PublishResult;
 import com.ratchetrelay.client.messaging.Session;
 import com.ratchetrelay.client.messaging.Subscription;
@@ -113,7 +113,7 @@ public final class FakeClient {
                             }
 
                             if (name.equals("send")) {
-                                Message message = (Message) args[1];
+                                OutgoingMessage message = (OutgoingMessage) args[1];
                                 calls.add("send " + args[0] + " " + message.id());
                                 values.add(message.value());
                                 return null;
@@ -148,7 +148,7 @@ public final class FakeClient {
                                 throw new IllegalStateException("no transaction");
                             }
 
-                            Message message = (Message) args[1];
+                            OutgoingMessage message = (OutgoingMessage) args[1];
                             calls.add("publish " + args[0] + " " + message.id());
                             RuntimeException publishError = publishFailure;
 

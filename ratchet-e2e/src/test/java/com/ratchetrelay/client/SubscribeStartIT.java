@@ -11,9 +11,9 @@ import com.ratchetrelay.client.admin.TopicOptions;
 import com.ratchetrelay.client.exception.ErrorCode;
 import com.ratchetrelay.client.exception.ServerException;
 import com.ratchetrelay.client.messaging.Batch;
-import com.ratchetrelay.client.messaging.Delivery;
-import com.ratchetrelay.client.messaging.Message;
+import com.ratchetrelay.client.messaging.IncomingMessage;
 import com.ratchetrelay.client.messaging.MessageId;
+import com.ratchetrelay.client.messaging.OutgoingMessage;
 import com.ratchetrelay.client.messaging.Session;
 import com.ratchetrelay.client.messaging.SubscribeOptions;
 import com.ratchetrelay.client.messaging.SubscribeStart;
@@ -89,7 +89,7 @@ class SubscribeStartIT {
         try (Session s = client.openSession()) {
             for (byte[] v : values) {
                 s.begin();
-                s.publish(topic, Message.of(MessageId.random(), v));
+                s.publish(topic, OutgoingMessage.of(MessageId.random(), v));
                 s.commit();
             }
         }
@@ -99,14 +99,14 @@ class SubscribeStartIT {
         return s.getBytes(StandardCharsets.UTF_8);
     }
 
-    private static String text(Delivery d) {
+    private static String text(IncomingMessage d) {
         return new String(d.value(), StandardCharsets.UTF_8);
     }
 
-    private static Delivery first(Subscription sub) {
+    private static IncomingMessage first(Subscription sub) {
         Optional<Batch> b = sub.poll(WAIT);
         assertTrue(b.isPresent(), "no batch came");
-        return b.get().deliveries().get(0);
+        return b.get().messages().get(0);
     }
 
     /** Takes the first message under the name and acks it, so the name has a cursor of 1. */
@@ -128,7 +128,7 @@ class SubscribeStartIT {
                 Subscription late = client.subscribe(t, "late", start(SubscribeStart.LATEST))) {
             assertEquals("a", text(first(early)));
             publish(t, text("c"));
-            Delivery d = first(late);
+            IncomingMessage d = first(late);
             assertEquals("c", text(d));
             assertEquals(3, d.sequence());
         }
@@ -187,7 +187,7 @@ class SubscribeStartIT {
 
         try (Subscription sub = client.subscribe(t, "latest", start(SubscribeStart.LATEST))) {
             publish(t, text("after"));
-            Delivery d = first(sub);
+            IncomingMessage d = first(sub);
             assertEquals("after", text(d));
             assertEquals(last + 1, d.sequence());
         }

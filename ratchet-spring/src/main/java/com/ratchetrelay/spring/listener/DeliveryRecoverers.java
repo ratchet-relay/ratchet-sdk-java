@@ -1,6 +1,6 @@
 package com.ratchetrelay.spring.listener;
 
-import com.ratchetrelay.client.messaging.Delivery;
+import com.ratchetrelay.client.messaging.IncomingMessage;
 import org.springframework.core.log.LogAccessor;
 
 /**
@@ -23,7 +23,7 @@ public final class DeliveryRecoverers {
             failure -> {
                 RatchetListenerContainer container = failure.container();
 
-                for (Delivery delivery : failure.deliveries()) {
+                for (IncomingMessage delivery : failure.deliveries()) {
                     LOG.error(
                             failure.exception(),
                             () ->

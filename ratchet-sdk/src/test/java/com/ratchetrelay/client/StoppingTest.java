@@ -22,8 +22,8 @@ import com.ratchetrelay.client.internal.protocol.TopicDrop;
 import com.ratchetrelay.client.internal.protocol.TxnFrames;
 import com.ratchetrelay.client.internal.protocol.WireErrorCodes;
 import com.ratchetrelay.client.messaging.Batch;
-import com.ratchetrelay.client.messaging.Message;
 import com.ratchetrelay.client.messaging.MessageId;
+import com.ratchetrelay.client.messaging.OutgoingMessage;
 import com.ratchetrelay.client.messaging.Session;
 import com.ratchetrelay.client.messaging.Subscription;
 import java.io.IOException;
@@ -139,8 +139,9 @@ class StoppingTest {
                 new SubscribeFrame(r.requestId(), 5, 1, 0, 100, 1 << 20).encode());
     }
 
-    private static Message message() {
-        return Message.of(MessageId.fromParts("m", "1"), "hello".getBytes(StandardCharsets.UTF_8));
+    private static OutgoingMessage message() {
+        return OutgoingMessage.of(
+                MessageId.fromParts("m", "1"), "hello".getBytes(StandardCharsets.UTF_8));
     }
 
     @Test
@@ -202,7 +203,7 @@ class StoppingTest {
 
     @Test
     void aBeginRefusedWithStoppingIsSentToTheNextNode() throws Exception {
-        Message m = message();
+        OutgoingMessage m = message();
 
         try (FakeServer b =
                         server(p -> {
@@ -239,7 +240,7 @@ class StoppingTest {
 
     @Test
     void aCommitRefusedWithStoppingLosesTheTransaction() throws Exception {
-        Message m = message();
+        OutgoingMessage m = message();
 
         try (FakeServer b =
                         server(p -> {
@@ -373,7 +374,7 @@ class StoppingTest {
             // Not ended: the message comes from the next node.
             Optional<Batch> batch = sub.poll(Duration.ofSeconds(10));
             assertTrue(batch.isPresent(), "no batch after the node stopped");
-            assertEquals(1, batch.get().deliveries().size());
+            assertEquals(1, batch.get().messages().size());
             sub.close();
             client.close();
             a.done.get(5, TimeUnit.SECONDS);

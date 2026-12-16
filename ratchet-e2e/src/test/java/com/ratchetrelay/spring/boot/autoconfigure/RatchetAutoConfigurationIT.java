@@ -7,8 +7,8 @@ import com.ratchetrelay.client.RatchetClient;
 import com.ratchetrelay.client.admin.AclAction;
 import com.ratchetrelay.client.admin.AclChange;
 import com.ratchetrelay.client.admin.TopicOptions;
-import com.ratchetrelay.client.messaging.Message;
 import com.ratchetrelay.client.messaging.MessageId;
+import com.ratchetrelay.client.messaging.OutgoingMessage;
 import com.ratchetrelay.client.messaging.Session;
 import com.ratchetrelay.e2e.RequiresRrd;
 import com.ratchetrelay.spring.annotation.RatchetListener;
@@ -224,7 +224,7 @@ class RatchetAutoConfigurationIT {
                         session.begin();
                         session.publish(
                                 "boot-events",
-                                Message.of(
+                                OutgoingMessage.of(
                                         MessageId.random(),
                                         "{\"id\":\"o-1\"}".getBytes(StandardCharsets.UTF_8)));
                         session.commit();
@@ -272,7 +272,7 @@ class RatchetAutoConfigurationIT {
             session.begin();
             session.publish(
                     "boot-starts",
-                    Message.of(MessageId.random(), value.getBytes(StandardCharsets.UTF_8)));
+                    OutgoingMessage.of(MessageId.random(), value.getBytes(StandardCharsets.UTF_8)));
             session.commit();
         }
     }

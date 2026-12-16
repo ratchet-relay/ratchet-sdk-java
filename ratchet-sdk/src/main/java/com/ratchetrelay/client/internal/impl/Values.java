@@ -31,7 +31,7 @@ import com.ratchetrelay.client.extension.protobuf.SchemaVersion;
 import com.ratchetrelay.client.internal.protocol.AclFrames;
 import com.ratchetrelay.client.internal.protocol.ServerHello;
 import com.ratchetrelay.client.messaging.Batch;
-import com.ratchetrelay.client.messaging.Delivery;
+import com.ratchetrelay.client.messaging.IncomingMessage;
 import com.ratchetrelay.client.messaging.MessageId;
 import com.ratchetrelay.client.messaging.SeekPosition;
 import com.ratchetrelay.client.messaging.TransactionId;
@@ -206,11 +206,11 @@ public final class Values {
                 long version, SchemaState state, String rootMessage, Map<String, String> files);
     }
 
-    /** Makes a {@link Delivery}. */
+    /** Makes a {@link IncomingMessage}. */
     @FunctionalInterface
     public interface DeliveryFactory {
         /** {@code value} kept as given. */
-        Delivery create(
+        IncomingMessage create(
                 long sequence,
                 Instant commitTime,
                 MessageId messageId,
@@ -228,7 +228,7 @@ public final class Values {
          * {@code deliveries} unmodifiable, not empty; {@code ackTo} gets the sequence to ack: the
          * last one on {@link Batch#ack()}, the given one on {@link Batch#ackTo(long)}.
          */
-        Batch create(List<Delivery> deliveries, LongConsumer ackTo);
+        Batch create(List<IncomingMessage> deliveries, LongConsumer ackTo);
     }
 
     /** Reads a {@link SeekPosition}: the kind and value of the {@code SEEK} frame. */
@@ -372,7 +372,7 @@ public final class Values {
     private static final Slot<ProtobufSchemaFactory> PROTOBUF_SCHEMA =
             new Slot<>(ProtobufSchema.class);
 
-    private static final Slot<DeliveryFactory> DELIVERY = new Slot<>(Delivery.class);
+    private static final Slot<DeliveryFactory> DELIVERY = new Slot<>(IncomingMessage.class);
     private static final Slot<BatchFactory> BATCH = new Slot<>(Batch.class);
     private static final Slot<SeekPositionReader> SEEK_POSITION = new Slot<>(SeekPosition.class);
 
@@ -470,7 +470,7 @@ public final class Values {
         PROTOBUF_SCHEMA.register(factory);
     }
 
-    /** Called by {@link Delivery} when its class is initialized. */
+    /** Called by {@link IncomingMessage} when its class is initialized. */
     public static void registerDelivery(DeliveryFactory factory) {
         DELIVERY.register(factory);
     }

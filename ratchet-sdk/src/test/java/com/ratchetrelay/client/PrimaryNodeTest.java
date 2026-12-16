@@ -20,8 +20,8 @@ import com.ratchetrelay.client.internal.protocol.SubscribeFrame;
 import com.ratchetrelay.client.internal.protocol.TopicDrop;
 import com.ratchetrelay.client.internal.protocol.TxnFrames;
 import com.ratchetrelay.client.internal.protocol.WireErrorCodes;
-import com.ratchetrelay.client.messaging.Message;
 import com.ratchetrelay.client.messaging.MessageId;
+import com.ratchetrelay.client.messaging.OutgoingMessage;
 import com.ratchetrelay.client.messaging.Session;
 import com.ratchetrelay.client.messaging.Subscription;
 import java.io.IOException;
@@ -128,8 +128,9 @@ class PrimaryNodeTest {
         p.send(FrameType.COMMIT_OK, TxnFrames.encodeCommitOk(expect(p, FrameType.COMMIT), 77));
     }
 
-    private static Message message() {
-        return Message.of(MessageId.fromParts("m", "1"), "hello".getBytes(StandardCharsets.UTF_8));
+    private static OutgoingMessage message() {
+        return OutgoingMessage.of(
+                MessageId.fromParts("m", "1"), "hello".getBytes(StandardCharsets.UTF_8));
     }
 
     private static byte[] dropOk(int id) {
@@ -262,8 +263,9 @@ class PrimaryNodeTest {
 
     @Test
     void aBeginRefusedWithNoLeaderByThePrimaryIsSentToTheNextNode() throws Exception {
-        Message m =
-                Message.of(MessageId.fromParts("m", "1"), "hello".getBytes(StandardCharsets.UTF_8));
+        OutgoingMessage m =
+                OutgoingMessage.of(
+                        MessageId.fromParts("m", "1"), "hello".getBytes(StandardCharsets.UTF_8));
 
         try (FakeServer b =
                         server(p -> {
@@ -426,7 +428,7 @@ class PrimaryNodeTest {
 
     @Test
     void aBeginRefusedWithBusyByThePrimaryIsSentToTheNextNode() throws Exception {
-        Message m = message();
+        OutgoingMessage m = message();
 
         try (FakeServer b =
                         server(p -> {
@@ -463,7 +465,7 @@ class PrimaryNodeTest {
 
     @Test
     void aBeginRefusedWithBusyByARedirectTargetAsksThePrimaryAgain() throws Exception {
-        Message m = message();
+        OutgoingMessage m = message();
 
         try (FakeServer b =
                         server(p -> {

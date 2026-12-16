@@ -1,6 +1,6 @@
 package com.ratchetrelay.spring.support.micrometer;
 
-import com.ratchetrelay.client.messaging.Delivery;
+import com.ratchetrelay.client.messaging.IncomingMessage;
 import io.micrometer.observation.Observation;
 import java.util.Objects;
 
@@ -13,7 +13,7 @@ public final class RatchetReceiverContext extends Observation.Context {
     private final String topic;
     private final String subscription;
     private final String listenerId;
-    private final Delivery delivery;
+    private final IncomingMessage delivery;
 
     /**
      * The context of one delivery.
@@ -24,7 +24,7 @@ public final class RatchetReceiverContext extends Observation.Context {
      * @param delivery     the delivery
      */
     public RatchetReceiverContext(
-            String topic, String subscription, String listenerId, Delivery delivery) {
+            String topic, String subscription, String listenerId, IncomingMessage delivery) {
         this.topic = Objects.requireNonNull(topic, "topic");
         this.subscription = Objects.requireNonNull(subscription, "subscription");
         this.listenerId = Objects.requireNonNull(listenerId, "listenerId");
@@ -63,7 +63,7 @@ public final class RatchetReceiverContext extends Observation.Context {
      *
      * @return the delivery
      */
-    public Delivery getDelivery() {
+    public IncomingMessage getDelivery() {
         return delivery;
     }
 }
