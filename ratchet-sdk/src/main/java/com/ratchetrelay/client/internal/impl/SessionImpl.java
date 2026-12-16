@@ -127,7 +127,7 @@ final class SessionImpl implements Session {
                 throw new NullPointerException("message " + i + " is null");
             }
 
-            long size = PublishFrame.messageBytes(topicBytes, m.value().length);
+            long size = PublishFrame.messageBytes(topicBytes, m);
             checkSize(m, size, limits);
 
             if (chunk.size() == PublishFrame.COUNT_MAX

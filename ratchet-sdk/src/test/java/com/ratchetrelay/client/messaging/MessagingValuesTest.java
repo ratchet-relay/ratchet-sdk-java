@@ -13,9 +13,15 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.util.AbstractMap;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -179,6 +185,150 @@ class MessagingValuesTest {
         assertTrue(OutgoingMessage.of(id, new byte[0]).value().length == 0);
         assertThrows(NullPointerException.class, () -> OutgoingMessage.of(null, value));
         assertThrows(NullPointerException.class, () -> OutgoingMessage.of(id, null));
+        assertTrue(m.headers().isEmpty());
+        assertFalse(m.toString().contains("headers"));
+    }
+
+    private static Map<String, byte[]> headers(Object... namesAndValues) {
+        Map<String, byte[]> out = new LinkedHashMap<>();
+
+        for (int i = 0; i < namesAndValues.length; i += 2) {
+            out.put((String) namesAndValues[i], (byte[]) namesAndValues[i + 1]);
+        }
+
+        return out;
+    }
+
+    @Test
+    void messageHeadersKeepTheOrderAndTheValueArrays() {
+        MessageId id = MessageId.fromParts("m");
+        byte[] trace = {1, 2};
+        byte[] empty = new byte[0];
+        Map<String, byte[]> given = headers("trace-id", trace, "Empty", empty, "z", new byte[512]);
+        OutgoingMessage m = OutgoingMessage.of(id, new byte[] {9}, given);
+        assertEquals(
+                Arrays.asList("trace-id", "Empty", "z"), new ArrayList<>(m.headers().keySet()));
+        assertSame(trace, m.headers().get("trace-id"));
+        assertSame(empty, m.headers().get("Empty"));
+
+        // The map is copied: a later change to the given map changes nothing.
+        given.put("late", new byte[0]);
+        assertEquals(3, m.headers().size());
+        assertThrows(UnsupportedOperationException.class, () -> m.headers().put("x", new byte[0]));
+        assertThrows(UnsupportedOperationException.class, () -> m.headers().remove("z"));
+        assertThrows(UnsupportedOperationException.class, () -> m.headers().clear());
+        assertThrows(
+                UnsupportedOperationException.class,
+                () -> m.headers().entrySet().iterator().next().setValue(new byte[0]));
+
+        assertTrue(m.toString().contains("headers=3"), m.toString());
+        assertFalse(m.headers().toString().contains("[1, 2]"));
+        assertTrue(m.headers().toString().contains("trace-id=2 bytes"), m.headers().toString());
+        assertTrue(OutgoingMessage.of(id, new byte[0], Collections.emptyMap()).headers().isEmpty());
+        assertThrows(NullPointerException.class, () -> OutgoingMessage.of(id, new byte[0], null));
+    }
+
+    @Test
+    void messageHeaderNamesIgnoreCase() {
+        MessageId id = MessageId.fromParts("m");
+        OutgoingMessage m =
+                OutgoingMessage.of(id, new byte[0], headers("Trace-Id", new byte[] {1}));
+        assertArrayEquals(new byte[] {1}, m.headers().get("trace-id"));
+        assertArrayEquals(new byte[] {1}, m.headers().get("TRACE-ID"));
+        assertTrue(m.headers().containsKey("tRaCe-iD"));
+        assertTrue(m.headers().keySet().contains("trace-id"));
+        assertFalse(m.headers().containsKey("trace_id"));
+        assertFalse(m.headers().containsKey(null));
+        assertFalse(m.headers().containsKey(1));
+        // Only ASCII letters fold: DEL is not '_', the Kelvin sign is not 'K'.
+        OutgoingMessage n = OutgoingMessage.of(id, new byte[0], headers("a_k", new byte[0]));
+        assertFalse(n.headers().containsKey("a\u007fk"));
+        assertFalse(n.headers().containsKey("a_\u212a"));
+        assertEquals("Trace-Id", m.headers().keySet().iterator().next(), "kept as given");
+    }
+
+    @Test
+    void messageHeadersCompareByContentAndWithoutCase() {
+        MessageId id = MessageId.fromParts("m");
+        OutgoingMessage a =
+                OutgoingMessage.of(
+                        id, new byte[] {1}, headers("a", new byte[] {1}, "b", new byte[0]));
+        OutgoingMessage sameOtherOrderAndCase =
+                OutgoingMessage.of(
+                        id, new byte[] {1}, headers("B", new byte[0], "A", new byte[] {1}));
+        assertEquals(a, sameOtherOrderAndCase);
+        assertEquals(a.hashCode(), sameOtherOrderAndCase.hashCode());
+        assertEquals(a.headers(), sameOtherOrderAndCase.headers());
+        assertNotEquals(
+                a,
+                OutgoingMessage.of(
+                        id, new byte[] {1}, headers("a", new byte[] {2}, "b", new byte[0])));
+        assertNotEquals(a, OutgoingMessage.of(id, new byte[] {1}, headers("a", new byte[] {1})));
+        assertNotEquals(a, OutgoingMessage.of(id, new byte[] {1}));
+        // Against a plain map: equal when that map holds the names as given.
+        Map<String, byte[]> plain = new HashMap<>();
+        plain.put("a", new byte[] {1});
+        plain.put("b", new byte[0]);
+        assertEquals(a.headers(), plain);
+        assertEquals(OutgoingMessage.of(id, new byte[0]).headers(), Collections.emptyMap());
+        assertNotEquals(a.headers(), Collections.singletonMap("a", new byte[] {1}));
+        assertNotEquals(a.headers(), "a");
+    }
+
+    @Test
+    void messageHeadersFollowTheServerRules() {
+        MessageId id = MessageId.fromParts("m");
+        byte[] v = new byte[0];
+        Map<String, byte[]> eight = new LinkedHashMap<>();
+
+        for (int i = 0; i < 8; i++) {
+            eight.put("h" + i, new byte[512]);
+        }
+
+        assertEquals(8, OutgoingMessage.of(id, v, eight).headers().size());
+        eight.put("h8", v);
+        refused(id, eight, "9 headers");
+
+        String longest = "abcdefghijklmnopqrstuvwxyz012345";
+        assertEquals(32, longest.length());
+        OutgoingMessage.of(id, v, headers(longest, v, "A.Z_0-9", v));
+        refused(id, headers(longest + "6", v), "is not 1 to 32 characters");
+        refused(id, headers("", v), "is not 1 to 32");
+        refused(id, headers("a b", v), "is not 1 to 32");
+        refused(id, headers("a/b", v), "is not 1 to 32");
+        refused(id, headers("caf\u00e9", v), "is not 1 to 32");
+        refused(id, headers("rr.trace", v), "kept for the broker");
+        refused(id, headers("RR.trace", v), "kept for the broker");
+        refused(id, headers("Rr.", v), "kept for the broker");
+        OutgoingMessage.of(id, v, headers("rr", v, "rr-trace", v, "rrr.x", v));
+        refused(id, headers("trace-id", v, "x", v, "Trace-ID", v), "header 3");
+        refused(id, headers("trace-id", v, "x", v, "Trace-ID", v), "repeats header 1");
+        refused(id, headers("a", new byte[513]), "513 bytes");
+        refused(id, headers("a", null), "null value");
+        refused(id, headers(null, v), "null name");
+        // A map whose size and entries disagree.
+        refused(
+                id,
+                new AbstractMap<String, byte[]>() {
+                    @Override
+                    public int size() {
+                        return 2;
+                    }
+
+                    @Override
+                    public Set<Map.Entry<String, byte[]>> entrySet() {
+                        return Collections.singletonMap("a", v).entrySet();
+                    }
+                },
+                "changed while they were read");
+    }
+
+    private static void refused(MessageId id, Map<String, byte[]> headers, String message) {
+        IllegalArgumentException e =
+                assertThrows(
+                        IllegalArgumentException.class,
+                        () -> OutgoingMessage.of(id, new byte[0], headers));
+        assertTrue(e.getMessage().contains(message), e.getMessage());
     }
 
     @Test

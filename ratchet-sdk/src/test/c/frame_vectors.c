@@ -14,6 +14,7 @@
 
 #include "ratchet/core/endian.h"
 #include "ratchet/format/acl.h"
+#include "ratchet/format/hdrblock.h"
 #include "ratchet/format/record.h"
 #include "ratchet/net/client_frame.h"
 #include "ratchet/net/frame.h"
@@ -173,6 +174,45 @@ static bool batch_entry(uint8_t *body, size_t cap, size_t *pos, uint64_t sequenc
 	}
 	*pos += n;
 	return true;
+}
+
+/*
+ * A BATCH body as batch_one (subscription 7, generation 3, delivery count 1, sequence 10, time
+ * 1733400000123456 us, first and last of its transaction, id 0x01..0x10, empty value) whose one
+ * record carries the given header block as is: rr_record_encode checks a block, so the record is
+ * made with an empty one and the block is put in its place. Returns its size, 0 when it does not
+ * fit.
+ */
+static size_t batch_with_block(uint8_t *body, size_t cap, const uint8_t *block, size_t block_len)
+{
+	rr_net_batch_t bh;
+	rr_record_t rec;
+	size_t pos = RR_NET_BATCH_FIXED;
+
+	memset(&bh, 0, sizeof(bh));
+	bh.subscription_id = 7u;
+	bh.generation = 3u;
+	bh.delivery_count = 1;
+	bh.first_sequence = 10;
+	bh.count = 1;
+	rr_net_batch_head_encode(&bh, body);
+	memset(&rec, 0, sizeof(rec));
+	for (int i = 0; i < 16; i++) {
+		rec.idem_key[i] = (uint8_t) (i + 1);
+	}
+	rec.value = (const uint8_t *) "";
+	if (!batch_entry(body, cap, &pos, 10, 1733400000123456ull,
+	                 RR_NET_DELIVER_TXN_FIRST | RR_NET_DELIVER_TXN_LAST, &rec)) {
+		return 0;
+	}
+	/* The empty block (2 bytes), then key and value lengths (4 each, zero). */
+	pos = RR_NET_BATCH_FIXED + RR_NET_BATCH_ENTRY_FIXED + RR_RECORD_FIXED_BYTES;
+	if (cap - pos < block_len + 8u) {
+		return 0;
+	}
+	memcpy(body + pos, block, block_len);
+	memset(body + pos + block_len, 0, 8);
+	return pos + block_len + 8u;
 }
 
 int main(void)
@@ -549,6 +589,49 @@ int main(void)
 		frame("publish_alone_none", RR_NET_FRAME_PUBLISH, body, RR_NET_PUBLISH_FIXED + m);
 	}
 
+	/* publish_headers: request 21, ALONE, ack COMMIT, one message to t: id 01..10, value "v", three
+	 * headers in this order from rr_hdrblock_encode: trace-id=abc, Empty with an empty value, big
+	 * with 512 bytes of 0x5a */
+	{
+		rr_net_publish_t ph = {21u, RR_NET_PUBLISH_ALONE, RR_NET_ACK_COMMIT, 1u};
+		static uint8_t big[RR_HDR_VALUE_MAX];
+		static uint8_t block[RR_HDRBLOCK_MAX_BYTES];
+		rr_header_t h[3];
+		rr_record_t rec;
+		size_t blen = 0;
+		size_t m = 0;
+
+		memset(big, 0x5A, sizeof(big));
+		memset(h, 0, sizeof(h));
+		h[0].name = "trace-id";
+		h[0].name_len = 8;
+		h[0].value = (const uint8_t *) "abc";
+		h[0].value_len = 3;
+		h[1].name = "Empty";
+		h[1].name_len = 5;
+		h[2].name = "big";
+		h[2].name_len = 3;
+		h[2].value = big;
+		h[2].value_len = RR_HDR_VALUE_MAX;
+		if (rr_hdrblock_encode(h, 3, block, sizeof(block), &blen) != RR_OK) {
+			return 1;
+		}
+		rr_net_publish_head_encode(&ph, body);
+		memset(&rec, 0, sizeof(rec));
+		for (int i = 0; i < 16; i++) {
+			rec.idem_key[i] = (uint8_t) (i + 1);
+		}
+		rec.hdr_block = block;
+		rec.hdr_block_len = blen;
+		rec.value = (const uint8_t *) "v";
+		rec.value_len = 1u;
+		if (rr_net_publish_msg_encode("t", &rec, body + RR_NET_PUBLISH_FIXED,
+		                              sizeof(body) - RR_NET_PUBLISH_FIXED, &m) != RR_OK) {
+			return 1;
+		}
+		frame("publish_headers", RR_NET_FRAME_PUBLISH, body, RR_NET_PUBLISH_FIXED + m);
+	}
+
 	/* publish_ok: request 18, statuses OK, CONFLICT */
 	{
 		const uint8_t st[2] = {RR_NET_MSG_OK, RR_NET_MSG_CONFLICT};
@@ -862,6 +945,44 @@ int main(void)
 	}
 	frame("sample_ok_omitted", RR_NET_FRAME_SAMPLE_OK, body, n);
 
+	/* sample_ok_omitted_headers: request 39, sequence 2, time 1000002 us, value of 70000 bytes left
+	 * out, id 0x21..0x30, headers Trace-Id=abc and tenant=t1 (sent also when the value is left out) */
+	{
+		static uint8_t block[64];
+		rr_header_t h[2];
+		size_t blen = 0;
+
+		memset(h, 0, sizeof(h));
+		h[0].name = "Trace-Id";
+		h[0].name_len = 8;
+		h[0].value = (const uint8_t *) "abc";
+		h[0].value_len = 3;
+		h[1].name = "tenant";
+		h[1].name_len = 6;
+		h[1].value = (const uint8_t *) "t1";
+		h[1].value_len = 2;
+		if (rr_hdrblock_encode(h, 2, block, sizeof(block), &blen) != RR_OK) {
+			return 1;
+		}
+		memset(&so, 0, sizeof(so));
+		so.request_id = 39u;
+		so.count = 1;
+		so.flags = RR_NET_SAMPLE_VALUE_OMITTED;
+		so.sequence = 2;
+		so.commit_time_us = 1000002ull;
+		so.value_size = 70000u;
+		for (int i = 0; i < 16; i++) {
+			so.rec.idem_key[i] = (uint8_t) (0x21 + i);
+		}
+		so.rec.hdr_block = block;
+		so.rec.hdr_block_len = blen;
+		so.rec.value = (const uint8_t *) "";
+		if (rr_net_sample_ok_encode(&so, body, sizeof(body), &n) != RR_OK) {
+			return 1;
+		}
+		frame("sample_ok_omitted_headers", RR_NET_FRAME_SAMPLE_OK, body, n);
+	}
+
 	/* sample_ok_empty: request 38, a topic with no message */
 	memset(&so, 0, sizeof(so));
 	so.request_id = 38u;
@@ -1094,6 +1215,86 @@ int main(void)
 	}
 	frame("batch_many", RR_NET_FRAME_BATCH, body, pos);
 	check("batch", "many", batch_ok(body, pos), body, pos);
+
+	/* batch_broker_headers: as batch_one with sequence 11, id 0x31..0x40, value "w" and headers
+	 * from rr_hdrblock_encode: rr.hop=0x01 (a name the broker keeps) and Trace=xyz */
+	{
+		static uint8_t block[64];
+		static const uint8_t hop[1] = {1};
+		rr_header_t h[2];
+		size_t blen = 0;
+
+		memset(h, 0, sizeof(h));
+		h[0].name = "rr.hop";
+		h[0].name_len = 6;
+		h[0].value = hop;
+		h[0].value_len = 1;
+		h[1].name = "Trace";
+		h[1].name_len = 5;
+		h[1].value = (const uint8_t *) "xyz";
+		h[1].value_len = 3;
+		if (rr_hdrblock_encode(h, 2, block, sizeof(block), &blen) != RR_OK) {
+			return 1;
+		}
+		memset(&bh, 0, sizeof(bh));
+		bh.subscription_id = 7u;
+		bh.generation = 3u;
+		bh.delivery_count = 1;
+		bh.first_sequence = 11;
+		bh.count = 1;
+		rr_net_batch_head_encode(&bh, body);
+		pos = RR_NET_BATCH_FIXED;
+		memset(&rec, 0, sizeof(rec));
+		for (int i = 0; i < 16; i++) {
+			rec.idem_key[i] = (uint8_t) (0x31 + i);
+		}
+		rec.hdr_block = block;
+		rec.hdr_block_len = blen;
+		rec.value = (const uint8_t *) "w";
+		rec.value_len = 1;
+		if (!batch_entry(body, sizeof(body), &pos, 11, 1733400000123456ull,
+		                 RR_NET_DELIVER_TXN_FIRST | RR_NET_DELIVER_TXN_LAST, &rec)) {
+			return 1;
+		}
+		frame("batch_broker_headers", RR_NET_FRAME_BATCH, body, pos);
+		check("batch", "broker_headers", batch_ok(body, pos), body, pos);
+	}
+
+	/* Header blocks the C decoder refuses (rr_hdrblock_parse), each in a batch as batch_one, and a
+	 * value of the longest size, which it accepts. */
+	{
+		static const uint8_t name_char[] = {1, 0, 5, 0, 't', 'r', ' ', 'c', 'e', 0, 0};
+		static const uint8_t name_empty[] = {1, 0, 0, 0, 0, 0};
+		static uint8_t value_long[2 + 2 + 1 + 2 + RR_HDR_VALUE_MAX + 1];
+		size_t len;
+
+		len = batch_with_block(body, sizeof(body), name_char, sizeof(name_char));
+		if (len == 0) {
+			return 1;
+		}
+		check("batch", "header_name_char", batch_ok(body, len), body, len);
+		len = batch_with_block(body, sizeof(body), name_empty, sizeof(name_empty));
+		if (len == 0) {
+			return 1;
+		}
+		check("batch", "header_name_empty", batch_ok(body, len), body, len);
+		memset(value_long, 0x61, sizeof(value_long));
+		rr_put_le16(value_long, 1);
+		rr_put_le16(value_long + 2, 1);
+		value_long[4] = 'v';
+		rr_put_le16(value_long + 5, RR_HDR_VALUE_MAX + 1u);
+		len = batch_with_block(body, sizeof(body), value_long, sizeof(value_long));
+		if (len == 0) {
+			return 1;
+		}
+		check("batch", "header_value_above_max", batch_ok(body, len), body, len);
+		rr_put_le16(value_long + 5, RR_HDR_VALUE_MAX);
+		len = batch_with_block(body, sizeof(body), value_long, sizeof(value_long) - 1u);
+		if (len == 0) {
+			return 1;
+		}
+		check("batch", "header_value_max", batch_ok(body, len), body, len);
+	}
 
 	/* group_list: request 47, index 0x80000001 */
 	rr_net_group_list_t gl = {47u, 0x80000001u};

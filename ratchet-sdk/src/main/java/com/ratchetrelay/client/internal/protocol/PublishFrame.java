@@ -8,9 +8,10 @@ import java.util.List;
 /**
  * {@code PUBLISH}: request id (4), mode (1), ack (1), count (2), then each message: topic length
  * (1), topic, one record. A record ({@code include/ratchet/format/record.h}, zero deltas): offset,
- * sequence and time deltas (4 each, zero), payload tag (4, zero), id (16), header block (2: an empty
- * one), key length (4, zero: the SDK sends no key), value length (4), value. And its reply
- * {@code PUBLISH_OK}: request id (4), count (2), reserved (2), one status byte per message.
+ * sequence and time deltas (4 each, zero), payload tag (4, zero), id (16), header block ({@link
+ * HeaderBlock}, the message's headers in their order), key length (4, zero: the SDK sends no key),
+ * value length (4), value. And its reply {@code PUBLISH_OK}: request id (4), count (2), reserved
+ * (2), one status byte per message.
  */
 public final class PublishFrame {
 
@@ -40,21 +41,26 @@ public final class PublishFrame {
 
     private static final int OK_FIXED = 8;
     private static final int RECORD_FIXED = 32;
-    private static final int HEADER_BLOCK_EMPTY = 2;
     private static final int ID_OFFSET = 16;
     private static final int ID_BYTES = 16;
 
     private PublishFrame() {}
 
     /**
-     * The bytes one message takes in a {@code PUBLISH}.
+     * The bytes one message takes in a {@code PUBLISH}: its headers count, as they do in the frame
+     * limit of the server (not in the topic's maximum message size).
      *
      * @param topicBytes the length of the topic name
-     * @param valueBytes the length of the value
+     * @param message    the message
      * @return the size
      */
-    public static long messageBytes(int topicBytes, long valueBytes) {
-        return 1L + topicBytes + RECORD_FIXED + HEADER_BLOCK_EMPTY + 8 + valueBytes;
+    public static long messageBytes(int topicBytes, OutgoingMessage message) {
+        return 1L
+                + topicBytes
+                + RECORD_FIXED
+                + HeaderBlock.size(message.headers())
+                + 8
+                + message.value().length;
     }
 
     /**
@@ -78,7 +84,7 @@ public final class PublishFrame {
         long size = FIXED;
 
         for (OutgoingMessage m : messages) {
-            size += messageBytes(name.length, m.value().length);
+            size += messageBytes(name.length, m);
         }
 
         if (size > Integer.MAX_VALUE) {
@@ -98,7 +104,7 @@ public final class PublishFrame {
             at += 1 + name.length;
             // Deltas and the payload tag stay zero.
             System.arraycopy(m.id().toBytes(), 0, out, at + ID_OFFSET, ID_BYTES);
-            at += RECORD_FIXED + HEADER_BLOCK_EMPTY; // the empty header block: a count of zero
+            at = HeaderBlock.write(out, at + RECORD_FIXED, m.headers());
             LittleEndian.putInt(out, at + 4, m.value().length); // the key length stays zero
             at += 8;
             System.arraycopy(m.value(), 0, out, at, m.value().length);
@@ -131,8 +137,9 @@ public final class PublishFrame {
     }
 
     /**
-     * Decodes a {@code PUBLISH} made by {@link #encode}: records with no key and an empty header
-     * block. Tests use it to play a server.
+     * Decodes a {@code PUBLISH} made by {@link #encode}: records with no key, headers checked as
+     * {@link OutgoingMessage#of(MessageId, byte[], java.util.Map)} does. Tests use it to play a
+     * server.
      *
      * @param body the body
      * @return the request
@@ -154,18 +161,16 @@ public final class PublishFrame {
             byte[] id = new byte[ID_BYTES];
             System.arraycopy(body, at + ID_OFFSET, id, 0, ID_BYTES);
 
-            if (LittleEndian.getShort(body, at + RECORD_FIXED) != 0) {
-                throw FrameCodec.corrupt("PUBLISH with headers");
-            }
-
-            at += RECORD_FIXED + HEADER_BLOCK_EMPTY;
+            int headersAt = at + RECORD_FIXED;
+            at = HeaderBlock.end(body, headersAt, "PUBLISH");
+            HeaderMap headers = HeaderBlock.read(body, headersAt);
             int keyLength = LittleEndian.getInt(body, at);
             int valueLength = LittleEndian.getInt(body, at + 4);
             at += 8 + keyLength;
             byte[] value = new byte[valueLength];
             System.arraycopy(body, at, value, 0, valueLength);
             at += valueLength;
-            messages.add(OutgoingMessage.of(MessageId.fromBytes(id), value));
+            messages.add(OutgoingMessage.of(MessageId.fromBytes(id), value, headers));
         }
 
         if (at != body.length) {

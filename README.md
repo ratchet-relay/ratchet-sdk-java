@@ -89,6 +89,11 @@ public final class Example {
 
 The topic must exist first: `client.admin().topics().create(...)`, or the server's own tools.
 
+A message may carry up to 8 headers: `OutgoingMessage.of(id, value, Map.of("trace-id", bytes))`.
+Names are 1 to 32 characters of `[A-Za-z0-9._-]`, compared without case, and none starts with
+`rr.`; values are up to 512 bytes. `IncomingMessage.headers()` and `SampledMessage.headers()` give
+them back in the order sent, looked up ignoring case. Write names in lower case.
+
 ## Spring Boot
 
 ```xml
@@ -152,8 +157,8 @@ make that work safe to repeat, or stop it when the future you returned is cancel
 With an `ObservationRegistry` bean (for example from Boot's actuator),
 `ratchet.template.observation-enabled` and `ratchet.listener.observation-enabled` turn on Micrometer
 observations: `ratchet.template` for each send, `ratchet.listener` for each delivery to a single
-listener (batch listeners are not observed). The server has no message headers yet, so a send and
-its delivery are separate traces.
+listener (batch listeners are not observed). The trace context is not carried in message headers
+yet, so a send and its delivery are separate traces.
 
 ## Building
 

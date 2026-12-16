@@ -1,5 +1,7 @@
 package com.ratchetrelay.client.internal.protocol;
 
+import java.util.Map;
+
 /**
  * {@code SAMPLE}: request id (4), flags (2, zero), name length (2), byte budget (4, 0 for the server
  * default), topic name. And its reply {@code SAMPLE_OK}: request id (4), count (1: 0 or 1), flags (1:
@@ -7,7 +9,8 @@ package com.ratchetrelay.client.internal.protocol;
  * microseconds (8), value size (4), then one record ({@code include/ratchet/format/record.h}, zero
  * deltas): three deltas (4 each), payload tag (4, the schema version), id (16), header block, key
  * length (4), value length (4), key, value. With VALUE_OMITTED the value is empty and the value size
- * is the real size. From {@code src/net/client_sample_frame.c}. The key and headers are skipped.
+ * is the real size; the headers are sent also then. From {@code src/net/client_sample_frame.c}. The
+ * key is skipped.
  */
 public final class Sample {
 
@@ -25,9 +28,13 @@ public final class Sample {
     private final long valueSize;
     private final long schemaVersion;
     private final byte[] id;
+    private final Map<String, byte[]> headers;
     private final byte[] value;
 
-    /** Makes a {@code SAMPLE_OK}. Tests use it to play a server; {@code id} null for no message. */
+    /**
+     * Makes a {@code SAMPLE_OK} with no header. Tests use it to play a server; {@code id} null for
+     * no message.
+     */
     public Sample(
             int requestId,
             boolean valueOmitted,
@@ -37,6 +44,32 @@ public final class Sample {
             long schemaVersion,
             byte[] id,
             byte[] value) {
+        this(
+                requestId,
+                valueOmitted,
+                sequence,
+                commitTimeMicros,
+                valueSize,
+                schemaVersion,
+                id,
+                HeaderMap.EMPTY,
+                value);
+    }
+
+    /**
+     * Makes a {@code SAMPLE_OK}. Tests use it to play a server; {@code id} null for no message;
+     * {@code headers} are encoded in their iteration order, unchecked.
+     */
+    public Sample(
+            int requestId,
+            boolean valueOmitted,
+            long sequence,
+            long commitTimeMicros,
+            long valueSize,
+            long schemaVersion,
+            byte[] id,
+            Map<String, byte[]> headers,
+            byte[] value) {
         this.requestId = requestId;
         this.found = id != null;
         this.valueOmitted = valueOmitted;
@@ -45,6 +78,7 @@ public final class Sample {
         this.valueSize = valueSize;
         this.schemaVersion = schemaVersion;
         this.id = id;
+        this.headers = headers;
         this.value = value;
     }
 
@@ -94,7 +128,7 @@ public final class Sample {
                 throw FrameCodec.corrupt("SAMPLE_OK with no message and " + body.length + " bytes");
             }
 
-            return new Sample(requestId, false, 0, 0, 0, 0, null, null);
+            return new Sample(requestId, false, 0, 0, 0, 0, null, HeaderMap.EMPTY, null);
         }
 
         boolean omitted = (body[5] & VALUE_OMITTED) != 0;
@@ -131,10 +165,11 @@ public final class Sample {
                 valueSize,
                 r.payloadTag,
                 r.id,
+                r.headers,
                 r.valueLength == 0 ? NONE : r.value(body));
     }
 
-    /** Encodes the {@code SAMPLE_OK}: no key and no header. Tests use it to play a server. */
+    /** Encodes the {@code SAMPLE_OK}: no key. Tests use it to play a server. */
     public byte[] encode() {
         if (!found) {
             byte[] out = new byte[OK_FIXED];
@@ -143,14 +178,14 @@ public final class Sample {
         }
 
         int r = OK_FIXED + ENTRY_FIXED;
-        byte[] out = new byte[r + RecordReader.size(value)];
+        byte[] out = new byte[r + RecordReader.size(headers, value)];
         LittleEndian.putInt(out, 0, requestId);
         out[4] = 1;
         out[5] = (byte) (valueOmitted ? VALUE_OMITTED : 0);
         LittleEndian.putLong(out, OK_FIXED, sequence);
         LittleEndian.putLong(out, OK_FIXED + 8, commitTimeMicros);
         LittleEndian.putInt(out, OK_FIXED + 16, (int) valueSize);
-        RecordReader.write(out, r, schemaVersion, id, value);
+        RecordReader.write(out, r, schemaVersion, id, headers, value);
         return out;
     }
 
@@ -188,6 +223,14 @@ public final class Sample {
     /** The 16 id bytes, or null for no message. */
     public byte[] id() {
         return id;
+    }
+
+    /**
+     * The headers, in the order sent, looked up ignoring case; a repeated name keeps its first value.
+     * Empty for no message.
+     */
+    public Map<String, byte[]> headers() {
+        return headers;
     }
 
     /** The value, empty when omitted; null for no message. */

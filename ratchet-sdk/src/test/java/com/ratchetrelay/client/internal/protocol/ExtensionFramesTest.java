@@ -11,7 +11,9 @@ import com.ratchetrelay.client.exception.ConnectionException;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -303,17 +305,49 @@ class ExtensionFramesTest {
 
         assertArrayEquals(id, s.id());
         assertArrayEquals("hello".getBytes(StandardCharsets.US_ASCII), s.value());
+        assertEquals(1, s.headers().size());
+        assertArrayEquals(
+                "abc".getBytes(StandardCharsets.US_ASCII), s.headers().get("TRACE"), "key skipped");
 
         Sample omitted = Sample.decode(body("sample_ok_omitted"));
         assertTrue(omitted.valueOmitted());
         assertEquals(70000L, omitted.valueSize());
         assertEquals(0, omitted.value().length);
         assertEquals(0L, omitted.schemaVersion());
+        assertTrue(omitted.headers().isEmpty());
         sameFrame("sample_ok_omitted", FrameType.SAMPLE_OK, omitted.encode());
+
+        Sample omittedWithHeaders = Sample.decode(body("sample_ok_omitted_headers"));
+        assertEquals(39, omittedWithHeaders.requestId());
+        assertTrue(omittedWithHeaders.valueOmitted());
+        assertEquals(70000L, omittedWithHeaders.valueSize());
+        assertEquals(0, omittedWithHeaders.value().length);
+        assertEquals(
+                Arrays.asList("Trace-Id", "tenant"),
+                Arrays.asList(omittedWithHeaders.headers().keySet().toArray()));
+        assertArrayEquals(
+                "t1".getBytes(StandardCharsets.US_ASCII),
+                omittedWithHeaders.headers().get("Tenant"));
+        Map<String, byte[]> headers = new LinkedHashMap<>(omittedWithHeaders.headers());
+        sameFrame(
+                "sample_ok_omitted_headers",
+                FrameType.SAMPLE_OK,
+                new Sample(
+                                39,
+                                true,
+                                2,
+                                1000002,
+                                70000,
+                                0,
+                                omittedWithHeaders.id(),
+                                headers,
+                                new byte[0])
+                        .encode());
 
         Sample empty = Sample.decode(body("sample_ok_empty"));
         assertFalse(empty.found());
         assertNull(empty.id());
+        assertTrue(empty.headers().isEmpty());
         sameFrame("sample_ok_empty", FrameType.SAMPLE_OK, empty.encode());
 
         byte[] count = body("sample_ok_empty");

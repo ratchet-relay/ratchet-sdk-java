@@ -38,7 +38,9 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -274,6 +276,62 @@ class SubscribeTest {
             assertEquals(Instant.ofEpochSecond(1733400000L, 1000L), d.commitTime());
             assertFalse(d.isRedelivered());
             b.ack();
+            sub.close();
+            client.close();
+            server.done.get(5, TimeUnit.SECONDS);
+        }
+    }
+
+    @Test
+    void eachMessageCarriesItsHeaders() throws Exception {
+        Map<String, byte[]> headers = new LinkedHashMap<>();
+        headers.put("Trace-Id", new byte[] {1, 2});
+        headers.put("rr.hop", new byte[] {3});
+        headers.put("empty", new byte[0]);
+
+        try (FakeServer server =
+                        server(
+                                SubscribeTest::idle,
+                                p -> {
+                                    hello(p);
+                                    subscribeOk(p, 5, 1);
+                                    List<BatchFrame.Entry> es =
+                                            Arrays.asList(
+                                                    new BatchFrame.Entry(
+                                                            7,
+                                                            1,
+                                                            BatchFrame.TXN_FIRST,
+                                                            0,
+                                                            MessageId.fromParts("a").toBytes(),
+                                                            headers,
+                                                            new byte[] {9}),
+                                                    new BatchFrame.Entry(
+                                                            8,
+                                                            1,
+                                                            BatchFrame.TXN_LAST,
+                                                            0,
+                                                            MessageId.fromParts("b").toBytes(),
+                                                            new byte[0]));
+                                    p.send(
+                                            FrameType.BATCH,
+                                            new BatchFrame(5, 1, 0, 1, es).encode());
+                                    untilClosed(p);
+                                });
+                RatchetClient client = client(server).build();
+                Subscription sub = client.subscribe("orders", "billing")) {
+            List<IncomingMessage> ds = sub.take().messages();
+            Map<String, byte[]> h = ds.get(0).headers();
+            assertEquals(
+                    Arrays.asList("Trace-Id", "rr.hop", "empty"),
+                    Arrays.asList(h.keySet().toArray()),
+                    "in the order sent, the broker's names included");
+            assertArrayEquals(new byte[] {1, 2}, h.get("trace-id"));
+            assertArrayEquals(new byte[] {3}, h.get("RR.HOP"));
+            assertArrayEquals(new byte[0], h.get("empty"));
+            assertArrayEquals(new byte[] {9}, ds.get(0).value());
+            assertTrue(ds.get(0).toString().contains("headers=3"), ds.get(0).toString());
+            assertTrue(ds.get(1).headers().isEmpty());
+            assertThrows(UnsupportedOperationException.class, () -> h.remove("empty"));
             sub.close();
             client.close();
             server.done.get(5, TimeUnit.SECONDS);

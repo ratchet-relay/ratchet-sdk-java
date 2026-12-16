@@ -4,6 +4,7 @@ import com.ratchetrelay.client.internal.impl.Values;
 import com.ratchetrelay.client.messaging.MessageId;
 import java.time.Instant;
 import java.util.Arrays;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -21,6 +22,7 @@ public final class SampledMessage {
     private final Instant commitTime;
     private final MessageId messageId;
     private final byte[] value;
+    private final Map<String, byte[]> headers;
     private final long valueSize;
     private final long schemaVersion;
 
@@ -29,12 +31,14 @@ public final class SampledMessage {
             Instant commitTime,
             MessageId messageId,
             byte[] value,
+            Map<String, byte[]> headers,
             long valueSize,
             long schemaVersion) {
         this.sequence = sequence;
         this.commitTime = commitTime;
         this.messageId = messageId;
         this.value = value;
+        this.headers = headers;
         this.valueSize = valueSize;
         this.schemaVersion = schemaVersion;
     }
@@ -76,6 +80,20 @@ public final class SampledMessage {
     }
 
     /**
+     * The headers the publisher sent, also when {@link #value()} is empty: an unmodifiable map in
+     * the order sent, that looks names up ignoring ASCII case ({@code get("trace-id")} finds {@code Trace-Id}). It may hold more than 8
+     * headers and names that start with {@code rr.}, which the broker may add. A message stored
+     * before the server refused repeated names may repeat one: the map keeps its first value. Its
+     * {@code equals} compares names without case and values by content, so it is not symmetric with
+     * the {@code equals} of a map that compares otherwise.
+     *
+     * @return the headers, empty for none; the values are the SDK's own arrays, not copies
+     */
+    public Map<String, byte[]> headers() {
+        return headers;
+    }
+
+    /**
      * The size of the value, also when {@link #value()} is empty.
      *
      * @return the size in bytes
@@ -110,13 +128,15 @@ public final class SampledMessage {
                 && schemaVersion == other.schemaVersion
                 && commitTime.equals(other.commitTime)
                 && messageId.equals(other.messageId)
-                && Arrays.equals(value, other.value);
+                && Arrays.equals(value, other.value)
+                && headers.equals(other.headers);
     }
 
     @Override
     public int hashCode() {
         return Objects.hash(sequence, commitTime, messageId, valueSize, schemaVersion) * 31
-                + Arrays.hashCode(value);
+                + Arrays.hashCode(value) * 17
+                + headers.hashCode();
     }
 
     @Override
@@ -130,6 +150,7 @@ public final class SampledMessage {
                 + ", valueSize="
                 + valueSize
                 + (value == null ? " (omitted)" : "")
+                + (headers.isEmpty() ? "" : ", headers=" + headers.size())
                 + ", schemaVersion="
                 + schemaVersion
                 + "}";

@@ -79,8 +79,7 @@ public final class ClientImpl implements RatchetClient {
     public void send(String topic, OutgoingMessage message) {
         Names.topicName("topic name", topic);
         Objects.requireNonNull(message, "message");
-        SessionImpl.checkSize(
-                message, PublishFrame.messageBytes(topic.length(), message.value().length), limits);
+        SessionImpl.checkSize(message, PublishFrame.messageBytes(topic.length(), message), limits);
         List<OutgoingMessage> one = Collections.singletonList(message);
         router.sendNoReply(
                 topic,

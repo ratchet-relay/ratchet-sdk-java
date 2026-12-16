@@ -182,6 +182,7 @@ public final class Values {
                 Instant commitTime,
                 MessageId messageId,
                 byte[] value,
+                Map<String, byte[]> headers,
                 long valueSize,
                 long schemaVersion);
     }
@@ -209,12 +210,13 @@ public final class Values {
     /** Makes a {@link IncomingMessage}. */
     @FunctionalInterface
     public interface DeliveryFactory {
-        /** {@code value} kept as given. */
+        /** {@code value} and {@code headers} kept as given. */
         IncomingMessage create(
                 long sequence,
                 Instant commitTime,
                 MessageId messageId,
                 byte[] value,
+                Map<String, byte[]> headers,
                 long schemaVersion,
                 boolean redelivered,
                 boolean transactionStart,
