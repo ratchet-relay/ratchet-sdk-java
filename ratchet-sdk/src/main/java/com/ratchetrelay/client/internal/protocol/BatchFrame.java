@@ -3,13 +3,14 @@ package com.ratchetrelay.client.internal.protocol;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 /**
  * {@code BATCH}, pushed by the server: subscription id (4), generation (4), flags (1: bit 0
  * REDELIVERED, for the first message), reserved (1), delivery count (2, of the first message), first
  * topic sequence (8), count (4, 1 to 4096), then count entries: topic sequence (8), commit time in
  * microseconds (8), flags (1: bit 0 REDELIVERED, bit 1 first and bit 2 last of its transaction),
- * reserved (1), record (zero deltas). From {@code src/net/client_consume_frame.c}; the flags as
+ * reserved (1), record (zero deltas, headers read as {@link HeaderBlock} says). From {@code src/net/client_consume_frame.c}; the flags as
  * {@code src/server/server_deliver.c} sets them: each entry carries its own REDELIVERED (server
  * {@code 9fe9e03}), and the head's flag and delivery count follow the first entry.
  */
@@ -37,9 +38,10 @@ public final class BatchFrame {
         private final int flags;
         private final long schemaVersion;
         private final byte[] id;
+        private final Map<String, byte[]> headers;
         private final byte[] value;
 
-        /** Makes one. Tests use it to play a server. */
+        /** Makes one with no header. Tests use it to play a server. */
         public Entry(
                 long sequence,
                 long commitTimeMicros,
@@ -47,11 +49,27 @@ public final class BatchFrame {
                 long schemaVersion,
                 byte[] id,
                 byte[] value) {
+            this(sequence, commitTimeMicros, flags, schemaVersion, id, HeaderMap.EMPTY, value);
+        }
+
+        /**
+         * Makes one. Tests use it to play a server: {@code headers} are encoded in their iteration
+         * order, unchecked.
+         */
+        public Entry(
+                long sequence,
+                long commitTimeMicros,
+                int flags,
+                long schemaVersion,
+                byte[] id,
+                Map<String, byte[]> headers,
+                byte[] value) {
             this.sequence = sequence;
             this.commitTimeMicros = commitTimeMicros;
             this.flags = flags;
             this.schemaVersion = schemaVersion;
             this.id = id;
+            this.headers = headers;
             this.value = value;
         }
 
@@ -75,6 +93,14 @@ public final class BatchFrame {
 
         public byte[] id() {
             return id;
+        }
+
+        /**
+         * The headers, in the order sent, looked up ignoring case; a repeated name keeps its first
+         * value.
+         */
+        public Map<String, byte[]> headers() {
+            return headers;
         }
 
         public byte[] value() {
@@ -134,7 +160,8 @@ public final class BatchFrame {
             long ts = LittleEndian.getLong(body, p + 8);
             int entryFlags = body[p + 16] & 0xFF;
             RecordReader r = RecordReader.read(body, p + ENTRY_FIXED, "BATCH");
-            entries.add(new Entry(seq, ts, entryFlags, r.payloadTag, r.id, r.value(body)));
+            entries.add(
+                    new Entry(seq, ts, entryFlags, r.payloadTag, r.id, r.headers, r.value(body)));
             p = r.end;
         }
 
@@ -151,12 +178,12 @@ public final class BatchFrame {
                 Collections.unmodifiableList(entries));
     }
 
-    /** Encodes the {@code BATCH}: records with no key and no header. Tests use it to play a server. */
+    /** Encodes the {@code BATCH}: records with no key. Tests use it to play a server. */
     public byte[] encode() {
         int size = FIXED;
 
         for (Entry e : entries) {
-            size += ENTRY_FIXED + RecordReader.size(e.value);
+            size += ENTRY_FIXED + RecordReader.size(e.headers, e.value);
         }
 
         byte[] out = new byte[size];
@@ -173,7 +200,7 @@ public final class BatchFrame {
             LittleEndian.putLong(out, p + 8, e.commitTimeMicros);
             out[p + 16] = (byte) e.flags;
             p += ENTRY_FIXED;
-            p += RecordReader.write(out, p, e.schemaVersion, e.id, e.value);
+            p += RecordReader.write(out, p, e.schemaVersion, e.id, e.headers, e.value);
         }
 
         return out;

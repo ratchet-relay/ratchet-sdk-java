@@ -840,6 +840,7 @@ final class SubscriptionImpl implements Subscription {
                                     commitTime,
                                     id,
                                     e.value(),
+                                    e.headers(),
                                     e.schemaVersion(),
                                     (e.flags() & BatchFrame.REDELIVERED) != 0,
                                     (e.flags() & BatchFrame.TXN_FIRST) != 0,

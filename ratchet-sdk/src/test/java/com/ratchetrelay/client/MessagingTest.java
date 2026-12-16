@@ -34,7 +34,9 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -235,6 +237,103 @@ class MessagingTest {
             assertEquals(0, leaderConnections.get(), "no resend past the limit");
             client.close();
             follower.done.get(5, TimeUnit.SECONDS);
+        }
+    }
+
+    @Test
+    void sendCarriesTheHeadersInTheirOrder() throws Exception {
+        Map<String, byte[]> headers = new LinkedHashMap<>();
+        headers.put("trace-id", new byte[] {1});
+        headers.put("Tenant", new byte[0]);
+        OutgoingMessage m = OutgoingMessage.of(MessageId.fromParts("h"), new byte[] {7}, headers);
+
+        try (FakeServer server =
+                        server(p -> {
+                            hello(p);
+                            PublishFrame.Request r =
+                                    PublishFrame.decode(read(p, FrameType.PUBLISH).body);
+                            assertEquals(Arrays.asList(m), r.messages);
+                            assertEquals(
+                                    Arrays.asList("trace-id", "Tenant"),
+                                    Arrays.asList(r.messages.get(0).headers().keySet().toArray()));
+                            untilClosed(p);
+                        });
+                RatchetClient client = client(server).build()) {
+            client.send("orders", m);
+            client.close();
+            server.done.get(5, TimeUnit.SECONDS);
+        }
+    }
+
+    /** 8 headers of 512 bytes, named h0 to h7, or h0 to h6 and h7x with {@code oneMore}. */
+    private static Map<String, byte[]> fullHeaders(boolean oneMore) {
+        Map<String, byte[]> headers = new LinkedHashMap<>();
+
+        for (int i = 0; i < 8; i++) {
+            headers.put("h" + i + (oneMore && i == 7 ? "x" : ""), new byte[512]);
+        }
+
+        return headers;
+    }
+
+    @Test
+    void headerBytesCountInTheFrameNotInTheMessageSize() throws Exception {
+        // A value of the largest size with 8 headers of 512 bytes: 4146 header bytes.
+        OutgoingMessage full =
+                OutgoingMessage.of(MessageId.fromParts("a"), new byte[100], fullHeaders(false));
+        OutgoingMessage oneByteMore =
+                OutgoingMessage.of(MessageId.fromParts("b"), new byte[100], fullHeaders(true));
+        long frame = PublishFrame.FIXED + PublishFrame.messageBytes(6, full);
+        assertEquals(PublishFrame.FIXED + 1 + 6 + 32 + 2 + 8 * (4 + 2 + 512) + 8 + 100, frame);
+        // The largest message is 100 bytes, and a frame holds exactly one such message.
+        ServerHello hello = new ServerHello(1, 0, 9L, 100L, frame, 0xFFFFFFFFL, 1000L, 30000L, 16L);
+        FakeServer.Script helloSmall =
+                p -> {
+                    assertEquals(FrameType.CLIENT_HELLO, p.read().type);
+                    p.send(FrameType.SERVER_HELLO, hello.encode());
+                };
+
+        try (FakeServer server =
+                        server(
+                                p -> {
+                                    helloSmall.run(p);
+                                    PublishFrame.Request r =
+                                            PublishFrame.decode(read(p, FrameType.PUBLISH).body);
+                                    assertEquals(Arrays.asList(full), r.messages);
+                                    untilClosed(p);
+                                },
+                                p -> {
+                                    helloSmall.run(p);
+                                    begin(p, "orders");
+                                    assertEquals(
+                                            Arrays.asList(full), publishOk(p).messages, "first");
+                                    assertEquals(
+                                            Arrays.asList(full), publishOk(p).messages, "second");
+                                    commitOk(p);
+                                    untilClosed(p);
+                                });
+                RatchetClient client = client(server).build()) {
+            client.send("orders", full);
+            IllegalArgumentException tooLarge =
+                    assertThrows(
+                            IllegalArgumentException.class,
+                            () -> client.send("orders", oneByteMore));
+            assertTrue(tooLarge.getMessage().contains("does not fit in a frame"));
+
+            try (Session session = client.openSession()) {
+                session.begin();
+                assertThrows(
+                        IllegalArgumentException.class,
+                        () -> session.publish("orders", Arrays.asList(full, oneByteMore)));
+                assertEquals(
+                        Arrays.asList(PublishResult.PUBLISHED, PublishResult.PUBLISHED),
+                        session.publish("orders", Arrays.asList(full, full)),
+                        "one request each: the headers fill the frame");
+                session.commit();
+            }
+
+            client.close();
+            server.done.get(5, TimeUnit.SECONDS);
         }
     }
 

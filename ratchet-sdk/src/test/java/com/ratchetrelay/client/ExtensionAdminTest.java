@@ -390,6 +390,8 @@ class ExtensionAdminTest {
                                                     70000,
                                                     0,
                                                     id,
+                                                    Collections.singletonMap(
+                                                            "Trace", new byte[] {4}),
                                                     new byte[0])
                                             .encode());
 
@@ -430,11 +432,15 @@ class ExtensionAdminTest {
             assertArrayEquals(new byte[] {1, 2, 3}, m.value().orElseThrow(AssertionError::new));
             assertEquals(3L, m.valueSize());
             assertEquals(2L, m.schemaVersion());
+            assertTrue(m.headers().isEmpty());
 
             SampledMessage omitted =
                     client.admin().topics().sample("orders", 100).orElseThrow(AssertionError::new);
             assertFalse(omitted.value().isPresent());
             assertEquals(70000L, omitted.valueSize());
+            assertArrayEquals(
+                    new byte[] {4}, omitted.headers().get("trace"), "also with the value omitted");
+            assertTrue(omitted.toString().contains("headers=1"), omitted.toString());
 
             assertFalse(client.admin().topics().sample("orders").isPresent());
             // An all-zero id is not a valid message id: a protocol error.

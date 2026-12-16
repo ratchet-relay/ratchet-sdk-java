@@ -3,6 +3,7 @@ package com.ratchetrelay.client.messaging;
 import com.ratchetrelay.client.internal.impl.Values;
 import java.time.Instant;
 import java.util.Arrays;
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -18,6 +19,7 @@ public final class IncomingMessage {
     private final Instant commitTime;
     private final MessageId messageId;
     private final byte[] value;
+    private final Map<String, byte[]> headers;
     private final long schemaVersion;
     private final boolean redelivered;
     private final boolean transactionStart;
@@ -28,6 +30,7 @@ public final class IncomingMessage {
             Instant commitTime,
             MessageId messageId,
             byte[] value,
+            Map<String, byte[]> headers,
             long schemaVersion,
             boolean redelivered,
             boolean transactionStart,
@@ -36,6 +39,7 @@ public final class IncomingMessage {
         this.commitTime = commitTime;
         this.messageId = messageId;
         this.value = value;
+        this.headers = headers;
         this.schemaVersion = schemaVersion;
         this.redelivered = redelivered;
         this.transactionStart = transactionStart;
@@ -76,6 +80,20 @@ public final class IncomingMessage {
      */
     public byte[] value() {
         return value;
+    }
+
+    /**
+     * The headers the publisher sent: an unmodifiable map in the order sent, that looks names up
+     * ignoring ASCII case ({@code get("trace-id")} finds {@code Trace-Id}). It may hold more than 8
+     * headers and names that start with {@code rr.}, which the broker may add. A message stored
+     * before the server refused repeated names may repeat one: the map keeps its first value. Its
+     * {@code equals} compares names without case and values by content, so it is not symmetric with
+     * the {@code equals} of a map that compares otherwise.
+     *
+     * @return the headers, empty for none; the values are the SDK's own arrays, not copies
+     */
+    public Map<String, byte[]> headers() {
+        return headers;
     }
 
     /**
@@ -140,7 +158,8 @@ public final class IncomingMessage {
                 && transactionEnd == other.transactionEnd
                 && commitTime.equals(other.commitTime)
                 && messageId.equals(other.messageId)
-                && Arrays.equals(value, other.value);
+                && Arrays.equals(value, other.value)
+                && headers.equals(other.headers);
     }
 
     @Override
@@ -154,7 +173,8 @@ public final class IncomingMessage {
                                 transactionStart,
                                 transactionEnd)
                         * 31
-                + Arrays.hashCode(value);
+                + Arrays.hashCode(value) * 17
+                + headers.hashCode();
     }
 
     @Override
@@ -168,6 +188,7 @@ public final class IncomingMessage {
                 + ", "
                 + value.length
                 + " bytes"
+                + (headers.isEmpty() ? "" : ", headers=" + headers.size())
                 + (schemaVersion != 0 ? ", schemaVersion=" + schemaVersion : "")
                 + (redelivered ? ", redelivered" : "")
                 + (transactionStart ? ", txnStart" : "")

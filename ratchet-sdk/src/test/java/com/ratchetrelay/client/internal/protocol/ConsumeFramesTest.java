@@ -9,7 +9,9 @@ import com.ratchetrelay.client.exception.ConnectionException;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
 
@@ -202,13 +204,16 @@ class ConsumeFramesTest {
         assertEquals(BatchFrame.REDELIVERED | BatchFrame.TXN_FIRST, es.get(0).flags());
         assertEquals(2, es.get(0).schemaVersion());
         assertArrayEquals(id(0x01), es.get(0).id());
-        assertArrayEquals(text("a"), es.get(0).value(), "the key and the header are skipped");
+        assertArrayEquals(text("a"), es.get(0).value(), "the key is skipped");
+        assertEquals(1, es.get(0).headers().size());
+        assertArrayEquals(text("abc"), es.get(0).headers().get("trace"));
 
         assertEquals(0x8000000000000002L, es.get(1).sequence());
         assertEquals(BatchFrame.REDELIVERED, es.get(1).flags());
         assertEquals(0, es.get(1).schemaVersion());
         assertArrayEquals(id(0x11), es.get(1).id());
         assertEquals(0, es.get(1).value().length);
+        assertTrue(es.get(1).headers().isEmpty());
 
         assertEquals(0x8000000000000003L, es.get(2).sequence());
         assertEquals(1000003L, es.get(2).commitTimeMicros());
@@ -216,6 +221,43 @@ class ConsumeFramesTest {
         assertEquals(0xFFFFFFFFL, es.get(2).schemaVersion());
         assertArrayEquals(id(0x21), es.get(2).id());
         assertArrayEquals(text("ccc"), es.get(2).value());
+    }
+
+    @Test
+    void batchWithHeadersTheBrokerKeeps() {
+        BatchFrame b = BatchFrame.decode(body("batch_broker_headers"));
+        BatchFrame.Entry e = b.entries().get(0);
+        assertEquals(11, e.sequence());
+        assertArrayEquals(id(0x31), e.id());
+        assertArrayEquals(text("w"), e.value());
+        assertEquals(
+                Arrays.asList("rr.hop", "Trace"), Arrays.asList(e.headers().keySet().toArray()));
+        assertArrayEquals(new byte[] {1}, e.headers().get("rr.hop"));
+        assertArrayEquals(text("xyz"), e.headers().get("trace"));
+        sameFrame("batch_broker_headers", FrameType.BATCH, b.encode());
+    }
+
+    @Test
+    void aRepeatedHeaderNameKeepsItsFirstValue() {
+        // A message stored before the server refused repeats: the C decoder accepts it.
+        Map<String, byte[]> repeated = new LinkedHashMap<>();
+        repeated.put("trace", text("first"));
+        repeated.put("x", text("x"));
+        repeated.put("TRACE", text("second"));
+        repeated.put("Trace", text("third"));
+        byte[] body =
+                new BatchFrame(
+                                1,
+                                1,
+                                0,
+                                1,
+                                Collections.singletonList(
+                                        new BatchFrame.Entry(
+                                                1, 1, 0, 0, id(1), repeated, text("v"))))
+                        .encode();
+        Map<String, byte[]> h = BatchFrame.decode(body).entries().get(0).headers();
+        assertEquals(Arrays.asList("trace", "x"), Arrays.asList(h.keySet().toArray()));
+        assertArrayEquals(text("first"), h.get("Trace"));
     }
 
     @Test
@@ -261,7 +303,10 @@ class ConsumeFramesTest {
                     "sequence_delta",
                     "time_delta",
                     "trailing_byte",
-                    "short"
+                    "short",
+                    "header_name_char",
+                    "header_name_empty",
+                    "header_value_above_max"
                 }) {
             assertTrue(cs.stream().anyMatch(c -> c.name.equals(n) && !c.cAccepts), n);
         }

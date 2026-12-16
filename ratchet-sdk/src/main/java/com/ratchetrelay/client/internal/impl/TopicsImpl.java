@@ -396,6 +396,7 @@ final class TopicsImpl implements Topics {
                                 commitTime,
                                 id,
                                 s.valueOmitted() ? null : s.value(),
+                                s.headers(),
                                 s.valueSize(),
                                 s.schemaVersion()));
     }

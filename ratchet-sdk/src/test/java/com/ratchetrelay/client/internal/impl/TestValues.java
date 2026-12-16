@@ -9,6 +9,7 @@ import com.ratchetrelay.client.admin.TopicChange;
 import com.ratchetrelay.client.admin.TopicInfo;
 import com.ratchetrelay.client.admin.TopicSetting;
 import com.ratchetrelay.client.admin.UpdateImpact;
+import com.ratchetrelay.client.internal.protocol.HeaderMap;
 import com.ratchetrelay.client.messaging.Batch;
 import com.ratchetrelay.client.messaging.IncomingMessage;
 import com.ratchetrelay.client.messaging.MessageId;
@@ -18,6 +19,7 @@ import java.time.Instant;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
 import java.util.function.LongConsumer;
 
 /** Lets tests make value classes that have no public constructor. */
@@ -117,12 +119,36 @@ public final class TestValues {
             boolean redelivered,
             boolean transactionStart,
             boolean transactionEnd) {
+        return delivery(
+                sequence,
+                commitTime,
+                id,
+                value,
+                HeaderMap.EMPTY,
+                schemaVersion,
+                redelivered,
+                transactionStart,
+                transactionEnd);
+    }
+
+    /** {@code headers} kept as given, unchecked. */
+    public static IncomingMessage delivery(
+            long sequence,
+            Instant commitTime,
+            MessageId id,
+            byte[] value,
+            Map<String, byte[]> headers,
+            long schemaVersion,
+            boolean redelivered,
+            boolean transactionStart,
+            boolean transactionEnd) {
         return Values.delivery()
                 .create(
                         sequence,
                         commitTime,
                         id,
                         value,
+                        headers,
                         schemaVersion,
                         redelivered,
                         transactionStart,

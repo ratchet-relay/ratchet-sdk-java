@@ -10,7 +10,9 @@ import com.ratchetrelay.client.messaging.OutgoingMessage;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -74,8 +76,8 @@ class MessagingFramesTest {
         assertEquals(
                 b.length,
                 PublishFrame.FIXED
-                        + PublishFrame.messageBytes(9, 3)
-                        + PublishFrame.messageBytes(9, 0));
+                        + PublishFrame.messageBytes(9, messages.get(0))
+                        + PublishFrame.messageBytes(9, messages.get(1)));
 
         PublishFrame.Request r = PublishFrame.decode(body("publish_txn"));
         assertEquals(18, r.requestId);
@@ -97,6 +99,41 @@ class MessagingFramesTest {
                         "t",
                         Collections.singletonList(
                                 OutgoingMessage.of(id(1), new byte[] {0, (byte) 0xFF}))));
+    }
+
+    @Test
+    void publishWithHeaders() {
+        byte[] big = new byte[512];
+        Arrays.fill(big, (byte) 0x5A);
+        Map<String, byte[]> headers = new LinkedHashMap<>();
+        headers.put("trace-id", "abc".getBytes(StandardCharsets.US_ASCII));
+        headers.put("Empty", new byte[0]);
+        headers.put("big", big);
+        OutgoingMessage m =
+                OutgoingMessage.of(id(1), "v".getBytes(StandardCharsets.US_ASCII), headers);
+        byte[] b =
+                PublishFrame.encode(
+                        21,
+                        PublishFrame.MODE_ALONE,
+                        PublishFrame.ACK_COMMIT,
+                        "t",
+                        Collections.singletonList(m));
+        sameFrame("publish_headers", FrameType.PUBLISH, b);
+        assertEquals(b.length, PublishFrame.FIXED + PublishFrame.messageBytes(1, m));
+        assertEquals(
+                PublishFrame.messageBytes(1, OutgoingMessage.of(id(1), new byte[1]))
+                        + (4 + 8 + 3)
+                        + (4 + 5)
+                        + (4 + 3 + 512),
+                PublishFrame.messageBytes(1, m),
+                "each header adds its two lengths, its name and its value");
+
+        PublishFrame.Request r = PublishFrame.decode(body("publish_headers"));
+        assertEquals(Collections.singletonList(m), r.messages);
+        assertEquals(
+                Arrays.asList("trace-id", "Empty", "big"),
+                Arrays.asList(r.messages.get(0).headers().keySet().toArray()));
+        assertArrayEquals(big, r.messages.get(0).headers().get("BIG"));
     }
 
     @Test
