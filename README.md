@@ -12,7 +12,7 @@ native library and has no runtime dependencies.
   transaction later). Subscribe with acks and seeks. Administer topics, ACLs and the cluster.
 - Spring Boot 4 support: auto-configuration, `@RatchetListener` and `RatchetTemplate`.
 
-The API may still change before 1.0.
+The API may still change before version 1.0.
 
 ## What you need
 
