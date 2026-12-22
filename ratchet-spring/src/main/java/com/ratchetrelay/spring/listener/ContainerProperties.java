@@ -68,7 +68,7 @@ public class ContainerProperties {
 
     /**
      * Sets how long a stop waits for the deliveries in hand before it interrupts the threads. Default 30
-     * seconds. For async listeners it is when the open futures are cancelled, which does not stop the
+     * seconds. For async listeners it is when the open futures are canceled, which does not stop the
      * work behind them (see {@link AsyncDeliveryListener}).
      *
      * @param shutdownTimeout zero or more

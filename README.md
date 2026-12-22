@@ -151,8 +151,8 @@ A listener method may return a `CompletableFuture`: the delivery counts as handl
 completes, a failed future goes to the error handler, and the batch is acked when every future has
 completed. `delivery-concurrency` (or the annotation's `deliveryConcurrency`) bounds the futures in
 flight; the default of 1 keeps sequence order. A stop that outlasts `shutdown-timeout` cancels the
-open futures and does not ack, but cancelling a `CompletableFuture` does not stop the work behind it:
-make that work safe to repeat, or stop it when the future you returned is cancelled.
+open futures and does not ack, but canceling a `CompletableFuture` does not stop the work behind it:
+make that work safe to repeat, or stop it when the future you returned is canceled.
 
 With an `ObservationRegistry` bean (for example from Boot's actuator),
 `ratchet.template.observation-enabled` and `ratchet.listener.observation-enabled` turn on Micrometer
