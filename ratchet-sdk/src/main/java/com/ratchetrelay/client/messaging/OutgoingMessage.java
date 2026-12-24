@@ -24,7 +24,7 @@ public final class OutgoingMessage {
     }
 
     /**
-     * Makes a message with no header.
+     * Makes a message without headers.
      *
      * @param id    the id, which the server uses to drop a message it already has
      * @param value the value, possibly empty; kept, not copied

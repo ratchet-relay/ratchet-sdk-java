@@ -7,7 +7,7 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * One message delivered to a subscription, in a {@link Batch}.
+ * One message delivered to a subscription, as part of a {@link Batch}.
  */
 public final class IncomingMessage {
 

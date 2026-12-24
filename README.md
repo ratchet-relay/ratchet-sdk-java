@@ -14,6 +14,8 @@ native library and has no runtime dependencies.
 
 The API may still change before 1.0.
 
+Scratch edit: this line exists only to test a tool.
+
 ## What you need
 
 A running Ratchet Relay Server. The server is not public yet: see [ratchetrelay.com](https://ratchetrelay.com).
