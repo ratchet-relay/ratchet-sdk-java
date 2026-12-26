@@ -6,7 +6,7 @@ package com.ratchetrelay.client;
  * or Docker port mapping cannot reach.
  */
 @FunctionalInterface
-public interface AddressResolver {
+public interface AddressResolver { // scratch edit 1
 
     /**
      * Maps an address.

@@ -6,7 +6,7 @@ import java.time.Duration;
 /**
  * The limits the server sent when the client connected.
  */
-public final class ServerLimits {
+public final class ServerLimits { // scratch edit 3
 
     static {
         Values.registerServerLimits(ServerLimits::new);
