@@ -34,3 +34,5 @@ failure there is reported on the pull request.
 - Keep `ratchet-sdk` free of runtime dependencies.
 - Add tests for what you change.
 - Keep a pull request to one change.
+
+<!-- Test edit for a throwaway pull request. Do not merge. -->
