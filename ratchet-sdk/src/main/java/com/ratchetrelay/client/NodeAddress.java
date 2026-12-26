@@ -6,7 +6,7 @@ import java.util.Objects;
  * The address of a node: a host and a TCP port. An IPv6 host is kept without brackets; its text form
  * puts them back ({@code [::1]:7443}).
  */
-public final class NodeAddress {
+public final class NodeAddress { // scratch edit 2
 
     private final String host;
     private final int port;
