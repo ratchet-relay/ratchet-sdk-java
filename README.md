@@ -172,3 +172,5 @@ The integration tests (`*IT`) start a locally built server, so they need its bin
 ## License
 
 Apache License 2.0: see [LICENSE](LICENSE) and [NOTICE](NOTICE).
+
+<!-- Second test edit for a throwaway pull request. Do not merge. -->
