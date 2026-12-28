@@ -723,7 +723,7 @@ public class DefaultRatchetListenerContainer implements RatchetListenerContainer
         }
 
         if (failure instanceof CancellationException && run.stopRequested) {
-            // Cancelled by the stop: not handled, so neither recovered nor acked.
+            // Canceled by the stop: not handled, so neither recovered nor acked.
             return Outcome.stop(failure);
         }
 
