@@ -15,7 +15,7 @@ import java.util.concurrent.CompletableFuture;
  *
  * <p>A stop that outlasts the {@linkplain ContainerProperties#setShutdownTimeout(Duration) shutdown
  * timeout} cancels the returned future and does not ack, so the same batch comes again at the next
- * start. Cancelling a {@code CompletableFuture} does not stop the work behind it: make that work safe
+ * start. Canceling a {@code CompletableFuture} does not stop the work behind it: make that work safe
  * to repeat (for example, keyed on the message id), or stop it when the returned future is cancelled
  * ({@code whenComplete} and {@code isCancelled()}). The cancel reaches only the future returned here,
  * not the stages it was built from.
